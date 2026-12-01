@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Cube Crash</title>
+<style>
+  :root{
+    --bg:#0d0b1f; --panel:#1a1636; --cell:#241f48; --cellLine:#2f2960;
+    --text:#f3f0ff; --muted:#9d94d6; --accent:#ffd23f;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:radial-gradient(circle at 50% 0%,#2a1f63 0%,var(--bg) 60%);color:var(--text);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;touch-action:none;user-select:none}
+  #app{max-width:460px;margin:0 auto;padding:16px;display:flex;flex-direction:column;align-items:center;gap:14px;height:100%}
+  header{width:100%;display:flex;justify-content:space-between;align-items:flex-end}
+  .lbl{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+  #score{font-size:44px;font-weight:900;line-height:1;text-shadow:0 0 18px #8a6cff}
+  #best{font-size:20px;font-weight:800;color:var(--accent)}
+  h1{margin:0;font-size:18px;font-weight:900;letter-spacing:.08em;background:linear-gradient(90deg,#ff5fa2,#ffd23f,#3ff2c8);
+    -webkit-background-clip:text;background-clip:text;color:transparent}
+  #board{position:relative;width:min(100%,428px);aspect-ratio:1;background:var(--panel);border-radius:14px;padding:6px;
+    display:grid;grid-template-columns:repeat(8,1fr);gap:3px;box-shadow:0 10px 40px #0008, inset 0 0 0 2px #3b3380}
+  .c{border-radius:5px;background:var(--cell);box-shadow:inset 0 0 0 1px var(--cellLine);transition:transform .15s}
+  .blk{box-shadow:inset 0 -4px 0 #0004, inset 0 3px 0 #fff5, 0 0 8px var(--glow,#0000)}
+  .ghost{opacity:.45}
+  .willclear{filter:brightness(1.5);transform:scale(.92)}
+  .pop{animation:pop .35s ease-out forwards}
+  @keyframes pop{0%{transform:scale(1);opacity:1}60%{transform:scale(1.25);opacity:.8;filter:brightness(2.2)}100%{transform:scale(0);opacity:0}}
+  #tray{width:min(100%,428px);height:130px;display:flex;justify-content:space-around;align-items:center}
+  .slot{flex:1;height:100%;display:flex;justify-content:center;align-items:center}
+  .piece{display:grid;gap:2px;cursor:grab;touch-action:none;transition:transform .12s}
+  .piece.dead{opacity:.3;filter:grayscale(1)}
+  .piece .p{border-radius:4px}
+  #drag{position:fixed;left:0;top:0;pointer-events:none;display:grid;gap:3px;z-index:10;filter:drop-shadow(0 8px 12px #000a)}
+  #drag .p{border-radius:5px}
+  #toast{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);font-size:34px;font-weight:900;pointer-events:none;
+    color:#fff;text-shadow:0 0 14px #ff5fa2,0 3px 0 #0008;opacity:0;white-space:nowrap}
+  #toast.show{animation:toast 1s ease-out}
+  @keyframes toast{0%{opacity:0;transform:translate(-50%,-30%) scale(.6)}20%{opacity:1;transform:translate(-50%,-50%) scale(1.1)}100%{opacity:0;transform:translate(-50%,-110%) scale(1)}}
+  #over{position:fixed;inset:0;background:#0d0b1fdd;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;z-index:20;padding:16px;text-align:center}
+  #over.on{display:flex}
+  #over h2{margin:0;font-size:40px;font-weight:900}
+  #over .big{font-size:56px;font-weight:900;color:var(--accent)}
+  button{font:inherit;font-weight:900;font-size:18px;padding:14px 34px;border:0;border-radius:999px;cursor:pointer;color:#1a1036;
+    background:linear-gradient(90deg,#ffd23f,#ff8c42);box-shadow:0 6px 0 #a8501c}
+  button:active{transform:translateY(4px);box-shadow:0 2px 0 #a8501c}
+  #streak{font-size:13px;color:var(--muted);height:16px}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div><div class="lbl">Score</div><div id="score">0</div></div>
+    <h1>CUBE CRASH</h1>
+    <div style="text-align:right"><div class="lbl">Best</div><div id="best">0</div></div>
+  </header>
+  <div id="board"><div id="toast"></div></div>
+  <div id="streak"></div>
+  <div id="tray"><div class="slot"></div><div class="slot"></div><div class="slot"></div></div>
+</div>
+<div id="drag"></div>
+<div id="over">
+  <h2>NO MOVES 💀</h2>
+  <div class="lbl">Final score</div>
+  <div class="big" id="final">0</div>
+  <div id="newbest" style="color:#3ff2c8;font-weight:800"></div>
+  <button id="again">PLAY AGAIN</button>
+</div>
+<script>
+(() => {
+  const N = 8;
+  const COLORS = ['#ff5fa2','#ffd23f','#3ff2c8','#8a6cff','#ff8c42','#4fb3ff','#7dff6a'];
+  // Shapes as [row,col] offsets
+  const SHAPES = [
+    [[0,0]],
+    [[0,0],[0,1]], [[0,0],[1,0]],
+    [[0,0],[0,1],[0,2]], [[0,0],[1,0],[2,0]],
+    [[0,0],[0,1],[0,2],[0,3]], [[0,0],[1,0],[2,0],[3,0]],
+    [[0,0],[0,1],[0,2],[0,3],[0,4]], [[0,0],[1,0],[2,0],[3,0],[4,0]],
+    [[0,0],[0,1],[1,0],[1,1]],
+    [[0,0],[0,1],[0,2],[1,0],[1,1],[1,2],[2,0],[2,1],[2,2]],
+    [[0,0],[0,1],[0,2],[1,0],[1,1],[1,2]], [[0,0],[0,1],[1,0],[1,1],[2,0],[2,1]],
+    [[0,0],[1,0],[1,1]], [[0,1],[1,0],[1,1]], [[0,0],[0,1],[1,0]], [[0,0],[0,1],[1,1]],
+    [[0,0],[1,0],[2,0],[2,1]], [[0,1],[1,1],[2,1],[2,0]], [[0,0],[0,1],[1,0],[2,0]], [[0,0],[0,1],[1,1],[2,1]],
+    [[0,0],[0,1],[0,2],[1,0]], [[0,0],[0,1],[0,2],[1,2]], [[0,0],[1,0],[1,1],[1,2]], [[0,2],[1,0],[1,1],[1,2]],
+    [[0,0],[0,1],[0,2],[1,1]], [[1,0],[1,1],[1,2],[0,1]], [[0,0],[1,0],[2,0],[1,1]], [[0,1],[1,1],[2,1],[1,0]],
+    [[0,0],[0,1],[1,1],[1,2]], [[0,1],[0,2],[1,0],[1,1]], [[0,0],[1,0],[1,1],[2,1]], [[0,1],[1,1],[1,0],[2,0]],
+    [[0,0],[1,0],[2,0],[2,1],[2,2]], [[0,0],[0,1],[0,2],[1,0],[2,0]], [[0,2],[1,2],[2,2],[2,1],[2,0]], [[0,0],[0,1],[0,2],[1,2],[2,2]],
+    [[0,0],[1,1]], [[0,1],[1,0]], [[0,0],[1,1],[2,2]], [[0,2],[1,1],[2,0]],
+  ];
+
+  const boardEl = document.getElementById('board');
+  const toastEl = document.getElementById('toast');
+  const slots = [...document.querySelectorAll('.slot')];
+  const dragEl = document.getElementById('drag');
+  const scoreEl = document.getElementById('score');
+  const bestEl = document.getElementById('best');
+  const streakEl = document.getElementById('streak');
+
+  let grid, cells = [], tray, score, best = 0, streak, drag = null, ghost = [];
+
+  try { best = +localStorage.getItem('cubecrash-best') || 0; } catch (e) {}
+
+  for (let i = 0; i < N * N; i++) {
+    const d = document.createElement('div'); d.className = 'c'; boardEl.insertBefore(d, toastEl); cells.push(d);
+  }
+
+  const dims = s => [Math.max(...s.map(p => p[0])) + 1, Math.max(...s.map(p => p[1])) + 1];
+  const rnd = a => a[Math.floor(Math.random() * a.length)];
+
+  function fits(shape, r, c) {
+    return shape.every(([dr, dc]) => {
+      const rr = r + dr, cc = c + dc;
+      return rr >= 0 && cc >= 0 && rr < N && cc < N && !grid[rr][cc];
+    });
+  }
+  function canPlaceAnywhere(shape) {
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (fits(shape, r, c)) return true;
+    return false;
+  }
+  function linesFor(shape, r, c) {
+    const g = grid.map(row => row.slice());
+    shape.forEach(([dr, dc]) => g[r + dr][c + dc] = 1);
+    const rows = [], cols = [];
+    for (let i = 0; i < N; i++) {
+      if (g[i].every(Boolean)) rows.push(i);
+      if (g.every(row => row[i])) cols.push(i);
+    }
+    return { rows, cols };
+  }
+
+  function paintCell(el, color) {
+    if (color) { el.style.background = color; el.style.setProperty('--glow', color + '66'); el.classList.add('blk'); }
+    else { el.style.background = ''; el.classList.remove('blk'); }
+  }
+  function render() {
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+      const el = cells[r * N + c]; el.className = 'c'; paintCell(el, grid[r][c]);
+    }
+    scoreEl.textContent = score; bestEl.textContent = Math.max(best, score);
+    streakEl.textContent = streak > 1 ? `🔥 streak x${streak}` : '';
+  }
+
+  function buildPiece(p, size, gap) {
+    const el = document.createElement('div'); el.className = 'piece';
+    const [h, w] = dims(p.shape);
+    el.style.gridTemplateColumns = `repeat(${w},${size}px)`; el.style.gridTemplateRows = `repeat(${h},${size}px)`; el.style.gap = gap + 'px';
+    p.shape.forEach(([r, c]) => {
+      const b = document.createElement('div'); b.className = 'p blk';
+      b.style.gridRow = r + 1; b.style.gridColumn = c + 1; b.style.background = p.color; b.style.setProperty('--glow', p.color + '66');
+      el.appendChild(b);
+    });
+    return el;
+  }
+
+  function newTray() {
+    // Bias toward at least one piece that fits so runs don't die instantly
+    tray = [0, 1, 2].map(() => ({ shape: rnd(SHAPES), color: rnd(COLORS) }));
+    if (!tray.some(p => canPlaceAnywhere(p.shape))) {
+      const ok = SHAPES.filter(canPlaceAnywhere);
+      if (ok.length) tray[0].shape = rnd(ok);
+    }
+    renderTray();
+  }
+  function renderTray() {
+    slots.forEach((s, i) => {
+      s.innerHTML = '';
+      const p = tray[i]; if (!p) return;
+      const el = buildPiece(p, 20, 2);
+      if (!canPlaceAnywhere(p.shape)) el.classList.add('dead');
+      el.addEventListener('pointerdown', e => startDrag(e, i));
+      s.appendChild(el);
+    });
+  }
+
+  function cellSize() { return cells[0].getBoundingClientRect().width; }
+
+  function startDrag(e, i) {
+    e.preventDefault();
+    const p = tray[i]; const cs = cellSize();
+    dragEl.innerHTML = ''; const pe = buildPiece(p, cs, 3);
+    [...pe.children].forEach(ch => dragEl.appendChild(ch));
+    dragEl.style.gridTemplateColumns = pe.style.gridTemplateColumns; dragEl.style.gridTemplateRows = pe.style.gridTemplateRows;
+    dragEl.style.display = 'grid';
+    slots[i].firstChild.style.visibility = 'hidden';
+    const [h, w] = dims(p.shape);
+    drag = { i, p, w, h, cs, lift: e.pointerType === 'touch' ? cs * 2.2 : 0, pos: null };
+    moveDrag(e);
+    window.addEventListener('pointermove', moveDrag);
+    window.addEventListener('pointerup', endDrag);
+    window.addEventListener('pointercancel', endDrag);
+  }
+
+  function clearGhost() {
+    ghost.forEach(el => { el.classList.remove('ghost', 'willclear'); });
+    ghost = [];
+    render();
+  }
+
+  function moveDrag(e) {
+    if (!drag) return;
+    const { cs, w, h, lift } = drag;
+    const pw = w * cs + (w - 1) * 3, ph = h * cs + (h - 1) * 3;
+    const x = e.clientX - pw / 2, y = e.clientY - ph / 2 - lift;
+    dragEl.style.transform = `translate(${x}px,${y}px)`;
+    // Snap: piece top-left -> nearest cell
+    const first = cells[0].getBoundingClientRect();
+    const step = cs + 3;
+    const c = Math.round((x - first.left) / step), r = Math.round((y - first.top) / step);
+    const key = r + ',' + c;
+    if (drag.key === key) return;
+    drag.key = key; clearGhost();
+    if (fits(drag.p.shape, r, c)) {
+      drag.pos = [r, c];
+      drag.p.shape.forEach(([dr, dc]) => { const el = cells[(r + dr) * N + c + dc]; paintCell(el, drag.p.color); el.classList.add('ghost'); ghost.push(el); });
+      const { rows, cols } = linesFor(drag.p.shape, r, c);
+      rows.forEach(rr => { for (let k = 0; k < N; k++) { const el = cells[rr * N + k]; if (!el.classList.contains('ghost')) { el.classList.add('willclear'); ghost.push(el); } } });
+      cols.forEach(cc => { for (let k = 0; k < N; k++) { const el = cells[k * N + cc]; if (!el.classList.contains('ghost')) { el.classList.add('willclear'); ghost.push(el); } } });
+    } else drag.pos = null;
+  }
+
+  function endDrag() {
+    window.removeEventListener('pointermove', moveDrag);
+    window.removeEventListener('pointerup', endDrag);
+    window.removeEventListener('pointercancel', endDrag);
+    if (!drag) return;
+    const d = drag; drag = null; dragEl.style.display = 'none'; clearGhost();
+    if (!d.pos) { renderTray(); return; }
+    place(d.i, d.p, d.pos[0], d.pos[1]);
+  }
+
+  function toast(msg) {
+    toastEl.textContent = msg; toastEl.classList.remove('show'); void toastEl.offsetWidth; toastEl.classList.add('show');
+  }
+
+  function place(i, p, r, c) {
+    p.shape.forEach(([dr, dc]) => grid[r + dr][c + dc] = p.color);
+    score += p.shape.length;
+    const { rows, cols } = (() => {
+      const rows = [], cols = [];
+      for (let k = 0; k < N; k++) { if (grid[k].every(Boolean)) rows.push(k); if (grid.every(row => row[k])) cols.push(k); }
+      return { rows, cols };
+    })();
+    const lines = rows.length + cols.length;
+    tray[i] = null;
+    render();
+    if (lines) {
+      streak++;
+      const gained = lines * 10 * lines * Math.max(1, streak);
+      score += gained;
+      const kill = new Set();
+      rows.forEach(rr => { for (let k = 0; k < N; k++) kill.add(rr * N + k); });
+      cols.forEach(cc => { for (let k = 0; k < N; k++) kill.add(k * N + cc); });
+      kill.forEach(idx => cells[idx].classList.add('pop'));
+      const words = ['', 'NICE', 'GREAT', 'SHEESH', 'GOATED', 'UNREAL', 'LEGENDARY'];
+      toast(`${words[Math.min(lines, 6)]}! +${gained}${streak > 1 ? ` x${streak}` : ''}`);
+      setTimeout(() => {
+        kill.forEach(idx => grid[Math.floor(idx / N)][idx % N] = null);
+        if (grid.every(row => row.every(v => !v))) { score += 300; toast('BOARD WIPED! +300'); }
+        render(); afterMove();
+      }, 330);
+    } else {
+      streak = 0;
+      afterMove();
+    }
+  }
+
+  function afterMove() {
+    if (tray.every(t => !t)) newTray(); else renderTray();
+    render();
+    if (!tray.some(t => t && canPlaceAnywhere(t.shape))) setTimeout(gameOver, 500);
+  }
+
+  function gameOver() {
+    const isBest = score > best;
+    if (isBest) { best = score; try { localStorage.setItem('cubecrash-best', best); } catch (e) {} }
+    document.getElementById('final').textContent = score;
+    document.getElementById('newbest').textContent = isBest ? '🏆 NEW PERSONAL BEST' : `Best: ${best}`;
+    document.getElementById('over').classList.add('on');
+  }
+
+  function start() {
+    grid = Array.from({ length: N }, () => Array(N).fill(null));
+    score = 0; streak = 0;
+    document.getElementById('over').classList.remove('on');
+    newTray(); render();
+  }
+  document.getElementById('again').addEventListener('click', start);
+  start();
+})();
+</script>
+</body>
+</html>
