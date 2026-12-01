@@ -30,6 +30,16 @@ const AuthContext = createContext<AuthState>({
   signOut: async () => {},
 });
 
+// Demo mode: when enabled, a visitor with no session of their own is signed
+// into a shared, low-stakes demo account automatically instead of ever
+// being shown a login wall. Anyone who already has their own session keeps
+// it untouched (this only fires when getSession() comes back empty), and
+// /login still works normally for signing in as a real account — this just
+// removes the *requirement* to do that before using the app at all.
+const DEMO_MODE_ENABLED = process.env.NEXT_PUBLIC_DEMO_MODE === "true";
+const DEMO_EMAIL = process.env.NEXT_PUBLIC_DEMO_EMAIL;
+const DEMO_PASSWORD = process.env.NEXT_PUBLIC_DEMO_PASSWORD;
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -70,9 +80,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    supabase.auth.getSession().then(({ data }) => {
-      const initialUserId = data.session?.user?.id ?? null;
-      setUser(data.session?.user ?? null);
+    supabase.auth.getSession().then(async ({ data }) => {
+      let session = data.session;
+
+      if (!session && DEMO_MODE_ENABLED && DEMO_EMAIL && DEMO_PASSWORD) {
+        try {
+          const { data: demoSignIn } = await supabase!.auth.signInWithPassword({ email: DEMO_EMAIL, password: DEMO_PASSWORD });
+          session = demoSignIn.session;
+        } catch {
+          // Demo sign-in failing (e.g. network hiccup) should never block a
+          // real visitor from reaching the app — just fall through with no
+          // session, same as demo mode being off.
+        }
+      }
+
+      const initialUserId = session?.user?.id ?? null;
+      setUser(session?.user ?? null);
       lastUserIdRef.current = initialUserId;
       if (initialUserId) {
         loadProfile(initialUserId).finally(() => setLoading(false));
