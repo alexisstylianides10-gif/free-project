@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Moonpond</title>
+<meta name="claude:search" content="Moonpond is a cozy, no-pressure relaxing game. You guide a glowing koi fish around a moonlit pond, catch drifting paper lanterns to bloom lotus flowers, and tap the water to make ripples that play soft notes. Deep indigo water, warm gold lanterns and pink lotuses, with gentle ambient music. A chill zen game with no timer and no way to lose.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: hushed, warm, unhurried — a lullaby, not an arcade.
+   IDEA: a lacquered night pond seen from a garden bridge.
+   PICTURE: the pond itself fills the stage; koi, lily pads, lanterns, moon reflection.
+   COLOUR and TYPE: one night palette — indigo water, lantern gold accent, lotus pink support; Fraunces + Nunito.
+   LAYOUT: small title, big pond, a calm row of controls under it; stacks on phones. */
+:root{color-scheme:dark;--bg:#0b1230;--deep:#070c22;--ink:#e9ecff;--soft:#a9b1dc;--gold:#ffc861;--pink:#ff8fb5;--line:#26305e}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:radial-gradient(120% 80% at 50% 0%,#18245a 0%,var(--bg) 55%,var(--deep) 100%);color:var(--ink);font:16px/1.55 Nunito,system-ui,sans-serif;overflow-x:clip;min-height:100vh}
+.band{padding:clamp(18px,3vw,36px) max(4vw,14px);max-width:1240px;margin:0 auto}
+header{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 24px;margin-bottom:14px}
+h1{font:600 clamp(32px,5vw,48px)/1.05 Fraunces,Georgia,serif;margin:0;text-wrap:balance}
+.tag{color:var(--soft);margin:0;max-width:60ch}
+.fig{position:relative;height:clamp(380px,68vh,720px);border-radius:22px;overflow:hidden;box-shadow:0 30px 80px -30px #000c,inset 0 0 0 1px var(--line);touch-action:none;cursor:none}
+.fig>canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.start{position:absolute;inset:0;display:grid;place-items:center;background:#070c22aa;backdrop-filter:blur(3px);transition:opacity .8s;cursor:default}
+.start.gone{opacity:0;pointer-events:none}
+.card{text-align:center;padding:28px;max-width:420px}
+.card h2{font:600 30px/1.1 Fraunces,Georgia,serif;margin:0 0 8px}
+.card p{color:var(--soft);margin:0 0 20px}
+button{font:700 16px Nunito,system-ui,sans-serif;min-height:44px;padding:0 20px;border-radius:999px;border:1px solid var(--line);background:#141d47;color:var(--ink);cursor:pointer}
+button:hover{background:#1c2760}
+button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.go{background:var(--gold);color:#2a1a00;border:0;font-size:18px;padding:0 30px}
+.go:hover{background:#ffd78a}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-top:16px}
+.stat{display:flex;align-items:baseline;gap:8px;margin-right:auto}
+.stat b{font:600 32px/1 Fraunces,Georgia,serif;color:var(--pink)}
+.stat span{color:var(--soft)}
+.help{color:var(--soft);font-size:14px;margin:14px 0 0}
+kbd{font:600 13px Nunito,sans-serif;border:1px solid var(--line);border-radius:6px;padding:1px 6px;background:#121a40}
+.toast{position:absolute;left:50%;top:18px;transform:translateX(-50%);background:#0b1230cc;border:1px solid var(--line);padding:8px 18px;border-radius:999px;color:var(--ink);font-weight:600;opacity:0;transition:opacity .6s;pointer-events:none;white-space:nowrap}
+.toast.on{opacity:1}
+@media(max-width:600px){.fig{height:62vh;cursor:default}.stat{width:100%}}
+@media(prefers-reduced-motion:reduce){.start{transition:none}}
+</style>
+</head>
+<body>
+<main class="band">
+  <header>
+    <h1>Moonpond</h1>
+    <p class="tag">No timer. No enemies. No losing. Just a koi, some lanterns, and the moon.</p>
+  </header>
+  <div class="fig" id="fig">
+    <canvas id="c"></canvas>
+    <div class="toast" id="toast"></div>
+    <div class="start" id="start">
+      <div class="card">
+        <h2>Take a breath</h2>
+        <p>Guide your koi with the mouse, a finger, or the arrow keys. Catch lanterns to bloom lotus flowers. Tap the water to make it sing.</p>
+        <button class="go" id="go">Enter the pond</button>
+      </div>
+    </div>
+  </div>
+  <div class="bar">
+    <div class="stat"><b id="count">0</b><span>lotus flowers bloomed</span></div>
+    <button id="snd" aria-pressed="true">Sound: on</button>
+    <button id="breath" aria-pressed="false">Breathing guide: off</button>
+    <button id="clear">Clear the pond</button>
+  </div>
+  <p class="help">Move: mouse / touch / <kbd>←</kbd><kbd>↑</kbd><kbd>→</kbd><kbd>↓</kbd> or <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> · Ripple: click, tap or <kbd>Space</kbd> · Your pond is remembered on this device.</p>
+</main>
+<script>
+{
+const fig=document.getElementById('fig'),cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const countEl=document.getElementById('count'),toastEl=document.getElementById('toast');
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let W=0,H=0,DPR=1;
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const KEY='moonpond.v1';
+let save={blooms:0,lotus:[]};
+try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.lotus))save=s}catch(e){}
+const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(save))}catch(e){}};
+countEl.textContent=save.blooms;
+
+// ---------- world ----------
+const koi={x:.5,y:.6,vx:0,vy:0,a:0,t:0,tx:.5,ty:.6};
+let pads=[],lanterns=[],ripples=[],sparks=[],flies=[],stars=[];
+function makeWorld(){
+  pads=[];let tries=0;
+  while(pads.length<9&&tries++<400){
+    const p={x:rnd(.06,.94),y:rnd(.12,.92),r:rnd(.035,.06),rot:rnd(0,6.28),bob:rnd(0,6.28)};
+    if(pads.every(q=>Math.hypot(q.x-p.x,(q.y-p.y)*.7)>q.r+p.r+.04))pads.push(p);
+  }
+  flies=Array.from({length:22},()=>({x:rnd(0,1),y:rnd(0,1),p:rnd(0,6.28),s:rnd(.4,1)}));
+  stars=Array.from({length:70},()=>({x:rnd(0,1),y:rnd(0,1),r:rnd(.4,1.4),p:rnd(0,6.28)}));
+}
+makeWorld();
+
+function resize(){
+  DPR=Math.min(devicePixelRatio||1,2);W=fig.clientWidth;H=fig.clientHeight;
+  cv.width=W*DPR;cv.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0);
+}
+const ro=new ResizeObserver(resize);ro.observe(fig);resize();
+
+// ---------- audio ----------
+let ac=null,master=null,delay=null,soundOn=true,padNodes=[];
+const scale=[0,2,4,7,9,12,14,16,19,21,24]; // major pentatonic, never a wrong note
+const hz=n=>220*Math.pow(2,n/12);
+function initAudio(){
+  if(ac)return;
+  try{ac=new (window.AudioContext||window.webkitAudioContext)()}catch(e){return}
+  master=ac.createGain();master.gain.value=.55;master.connect(ac.destination);
+  delay=ac.createDelay(1);delay.delayTime.value=.42;
+  const fb=ac.createGain();fb.gain.value=.38;const lp=ac.createBiquadFilter();lp.frequency.value=2200;
+  delay.connect(lp);lp.connect(fb);fb.connect(delay);lp.connect(master);
+  // warm drone pad
+  const padGain=ac.createGain();padGain.gain.value=.05;
+  const f=ac.createBiquadFilter();f.type='lowpass';f.frequency.value=600;
+  const lfo=ac.createOscillator(),lfoG=ac.createGain();lfo.frequency.value=.07;lfoG.gain.value=250;
+  lfo.connect(lfoG);lfoG.connect(f.frequency);lfo.start();
+  padGain.connect(f);f.connect(master);
+  [[0,0],[7,4],[12,-5],[16,3]].forEach(([n,det])=>{
+    const o=ac.createOscillator();o.type=n?'sine':'triangle';o.frequency.value=hz(n-12);o.detune.value=det;
+    o.connect(padGain);o.start();padNodes.push(o);
+  });
+  let step=0;const roots=[0,-3,-5,-7];
+  setInterval(()=>{if(!ac)return;step=(step+1)%roots.length;const r=roots[step];
+    padNodes.forEach((o,i)=>o.frequency.setTargetAtTime(hz([0,7,12,16][i]+r-12),ac.currentTime,2));},9000);
+}
+function chime(xn,vol=.18){
+  if(!ac||!soundOn)return;
+  const n=scale[Math.max(0,Math.min(scale.length-1,Math.floor(xn*scale.length)))];
+  const t=ac.currentTime,g=ac.createGain();
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.01);g.gain.exponentialRampToValueAtTime(.0001,t+2.4);
+  [[1,'sine'],[2.01,'sine'],[3,'triangle']].forEach(([m,type],i)=>{
+    const o=ac.createOscillator();o.type=type;o.frequency.value=hz(n+12)*m;
+    const og=ac.createGain();og.gain.value=[1,.25,.08][i];o.connect(og);og.connect(g);o.start(t);o.stop(t+2.5);
+  });
+  g.connect(master);g.connect(delay);
+}
+function setSound(on){soundOn=on;if(master)master.gain.setTargetAtTime(on?.55:0,ac.currentTime,.2);
+  const b=document.getElementById('snd');b.textContent='Sound: '+(on?'on':'off');b.setAttribute('aria-pressed',on);}
+
+// ---------- input ----------
+const keys={};let usingKeys=false,playing=false;
+function local(e){const r=fig.getBoundingClientRect();return[(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height]}
+fig.addEventListener('pointermove',e=>{if(!playing)return;const[x,y]=local(e);koi.tx=x;koi.ty=y;usingKeys=false});
+fig.addEventListener('pointerdown',e=>{if(!playing)return;const[x,y]=local(e);koi.tx=x;koi.ty=y;usingKeys=false;ripple(x,y,true)});
+addEventListener('keydown',e=>{
+  if(!playing)return;
+  const k=e.key.toLowerCase();
+  if(['arrowup','arrowdown','arrowleft','arrowright','w','a','s','d',' '].includes(k)){e.preventDefault()}
+  if(k===' '&&!keys[' '])ripple(koi.x,koi.y,true);
+  keys[k]=true;usingKeys=true;
+});
+addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false});
+
+function ripple(x,y,sing){ripples.push({x,y,r:0,life:1});if(sing)chime(x,.14)}
+function toast(msg){toastEl.textContent=msg;toastEl.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>toastEl.classList.remove('on'),2600)}
+const kind=['Sleepy','Glowing','Dreamy','Soft','Starlit','Velvet','Quiet','Moonlit','Cozy','Hazy'];
+
+function bloom(lx,ly){
+  // put the lotus on a pad, or float it freely once pads are full
+  const pad=pads[save.lotus.length%pads.length];
+  const off=Math.floor(save.lotus.length/pads.length);
+  const a=rnd(0,6.28),d=off?pad.r*.55:0;
+  save.lotus.push({x:pad.x+Math.cos(a)*d,y:pad.y+Math.sin(a)*d*.7,h:rnd(-15,15),s:rnd(.8,1.15),age:0});
+  if(save.lotus.length>60)save.lotus.shift();
+  save.blooms++;countEl.textContent=save.blooms;persist();
+  for(let i=0;i<18;i++){const a=rnd(0,6.28),v=rnd(.0008,.003);sparks.push({x:lx,y:ly,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:1})}
+  ripple(lx,ly,false);
+  const n=save.blooms;
+  if([1,5,10,25,50,100].includes(n))toast(n===1?'Your first lotus. Nice and slow.':`${n} lotus flowers. The pond is happy.`);
+  else if(Math.random()<.25)toast(kind[Math.floor(Math.random()*kind.length)]+' lantern caught');
+}
+
+function spawnLantern(){
+  const fromLeft=Math.random()<.5;
+  lanterns.push({x:fromLeft?-.05:1.05,y:rnd(.12,.88),vx:(fromLeft?1:-1)*rnd(.00012,.00025),ph:rnd(0,6.28),hue:rnd(28,48),life:0});
+}
+
+// ---------- breathing guide ----------
+let breathOn=false;
+document.getElementById('breath').onclick=e=>{breathOn=!breathOn;e.currentTarget.textContent='Breathing guide: '+(breathOn?'on':'off');e.currentTarget.setAttribute('aria-pressed',breathOn)};
+
+// ---------- drawing ----------
+function drawWater(t){
+  const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#14215a');g.addColorStop(.55,'#0d1745');g.addColorStop(1,'#060b24');
+  ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  // star reflections
+  for(const s of stars){ctx.globalAlpha=.25+.25*Math.sin(t*.0012+s.p);ctx.fillStyle='#dfe6ff';ctx.beginPath();ctx.arc(s.x*W,s.y*H,s.r,0,6.28);ctx.fill()}
+  ctx.globalAlpha=1;
+  // moon reflection, wobbling
+  const mx=W*.72,my=H*.26,mr=Math.min(W,H)*.09;
+  const halo=ctx.createRadialGradient(mx,my,mr*.2,mx,my,mr*3.2);halo.addColorStop(0,'#fff6d855');halo.addColorStop(1,'#fff6d800');
+  ctx.fillStyle=halo;ctx.fillRect(mx-mr*3.2,my-mr*3.2,mr*6.4,mr*6.4);
+  for(let i=0;i<14;i++){
+    const yy=my-mr+i*(mr*2/14),w=Math.sqrt(Math.max(0,mr*mr-(yy-my)**2))*(1+.12*Math.sin(t*.002+i));
+    ctx.fillStyle=`rgba(255,246,216,${.75-i*.02})`;ctx.fillRect(mx-w+Math.sin(t*.0015+i*.8)*4,yy,w*2,mr*2/14-1.5);
+  }
+  // slow water streaks
+  ctx.strokeStyle='#ffffff10';ctx.lineWidth=1.2;
+  for(let i=0;i<10;i++){const y=(i/10+t*.00002)%1*H;ctx.beginPath();for(let x=0;x<=W;x+=24)ctx.lineTo(x,y+Math.sin(x*.012+t*.001+i)*4);ctx.stroke()}
+}
+function drawPad(p,t){
+  const x=p.x*W,y=p.y*H+Math.sin(t*.0008+p.bob)*2,r=p.r*Math.min(W,H)*1.6;
+  ctx.save();ctx.translate(x,y);ctx.scale(1,.72);ctx.rotate(p.rot);
+  ctx.fillStyle='#02051488';ctx.beginPath();ctx.arc(4,7,r,.25,6.03);ctx.lineTo(4,7);ctx.fill();
+  const g=ctx.createRadialGradient(-r*.3,-r*.3,r*.1,0,0,r);g.addColorStop(0,'#3f9a6e');g.addColorStop(1,'#1d5a45');
+  ctx.fillStyle=g;ctx.beginPath();ctx.arc(0,0,r,.25,6.03);ctx.lineTo(0,0);ctx.fill();
+  ctx.strokeStyle='#7fd0a333';ctx.lineWidth=1;
+  for(let i=0;i<7;i++){const a=.4+i*.8;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(Math.cos(a)*r*.9,Math.sin(a)*r*.9);ctx.stroke()}
+  ctx.restore();
+}
+function drawLotus(l,t){
+  const x=l.x*W,y=l.y*H+Math.sin(t*.0008+l.x*9)*2,s=Math.min(W,H)*.03*l.s*Math.min(1,l.age);
+  if(s<=0)return;
+  ctx.save();ctx.translate(x,y);
+  const glow=ctx.createRadialGradient(0,0,0,0,0,s*3);glow.addColorStop(0,'#ff8fb540');glow.addColorStop(1,'#ff8fb500');
+  ctx.fillStyle=glow;ctx.fillRect(-s*3,-s*3,s*6,s*6);
+  const ring=(n,len,wid,col,off)=>{for(let i=0;i<n;i++){ctx.save();ctx.rotate(off+i*6.283/n);ctx.fillStyle=col;ctx.beginPath();ctx.ellipse(0,-len*.5,wid,len*.55,0,0,6.28);ctx.fill();ctx.restore()}};
+  ring(8,s*1.9,s*.42,`hsl(${340+l.h},80%,78%)`,0);
+  ring(6,s*1.4,s*.38,`hsl(${345+l.h},90%,86%)`,.3);
+  ring(5,s*.9,s*.3,'#fff0f5',.1);
+  ctx.fillStyle='#ffd36b';ctx.beginPath();ctx.arc(0,0,s*.28,0,6.28);ctx.fill();
+  ctx.restore();
+}
+function drawLantern(L,t){
+  const x=L.x*W,y=L.y*H+Math.sin(t*.0012+L.ph)*8,s=Math.min(W,H)*.028;
+  const fl=.85+.15*Math.sin(t*.01+L.ph*3);
+  ctx.save();ctx.translate(x,y);
+  const g=ctx.createRadialGradient(0,0,0,0,0,s*4);g.addColorStop(0,`hsla(${L.hue},100%,70%,${.45*fl})`);g.addColorStop(1,`hsla(${L.hue},100%,60%,0)`);
+  ctx.fillStyle=g;ctx.fillRect(-s*4,-s*4,s*8,s*8);
+  // reflection streak
+  ctx.fillStyle=`hsla(${L.hue},100%,70%,.18)`;ctx.fillRect(-s*.35,s*1.2,s*.7,s*2.6);
+  ctx.fillStyle='#5a2b10';ctx.fillRect(-s*.7,-s*1.25,s*1.4,s*.3);ctx.fillRect(-s*.7,s*.95,s*1.4,s*.3);
+  const body=ctx.createLinearGradient(-s,0,s,0);body.addColorStop(0,`hsl(${L.hue-10},90%,48%)`);body.addColorStop(.5,`hsl(${L.hue},100%,${68*fl}%)`);body.addColorStop(1,`hsl(${L.hue-10},90%,45%)`);
+  ctx.fillStyle=body;ctx.beginPath();ctx.ellipse(0,0,s*.9,s*1.05,0,0,6.28);ctx.fill();
+  ctx.strokeStyle='#7a3a1255';ctx.lineWidth=1;for(let i=-1;i<=1;i++){ctx.beginPath();ctx.ellipse(0,0,s*.9*Math.abs(i*.55+(i?0:.01)),s*1.05,0,0,6.28);ctx.stroke()}
+  ctx.restore();
+}
+function drawKoi(t){
+  const x=koi.x*W,y=koi.y*H,s=Math.min(W,H)*.05,sw=Math.sin(koi.t)*.35;
+  ctx.save();ctx.translate(x,y);ctx.rotate(koi.a);
+  const glow=ctx.createRadialGradient(0,0,0,0,0,s*2.6);glow.addColorStop(0,'#ffb06a30');glow.addColorStop(1,'#ffb06a00');
+  ctx.fillStyle=glow;ctx.fillRect(-s*3,-s*3,s*6,s*6);
+  // shadow
+  ctx.fillStyle='#00000040';ctx.beginPath();ctx.ellipse(-s*.1,s*.35,s*1.1,s*.38,0,0,6.28);ctx.fill();
+  // tail (swishes)
+  ctx.save();ctx.translate(-s*.95,0);ctx.rotate(sw);
+  ctx.fillStyle='#ffd9c0dd';ctx.beginPath();ctx.moveTo(0,0);ctx.quadraticCurveTo(-s*.7,-s*.7,-s*1.05,-s*.45);ctx.quadraticCurveTo(-s*.6,0,-s*1.05,s*.45);ctx.quadraticCurveTo(-s*.7,s*.7,0,0);ctx.fill();
+  ctx.restore();
+  // fins
+  ctx.fillStyle='#ffe6d6cc';
+  for(const d of[-1,1]){ctx.save();ctx.translate(s*.25,d*s*.3);ctx.rotate(d*(.9+Math.sin(koi.t*1.3)*.25));ctx.beginPath();ctx.ellipse(-s*.2,0,s*.32,s*.13,0,0,6.28);ctx.fill();ctx.restore()}
+  // body
+  const g=ctx.createLinearGradient(0,-s*.4,0,s*.4);g.addColorStop(0,'#fff6ee');g.addColorStop(1,'#f3d9c8');
+  ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(s,0);ctx.bezierCurveTo(s*.85,-s*.42,-s*.3,-s*.42,-s,-s*.05+sw*s*.1);ctx.lineTo(-s,s*.05+sw*s*.1);ctx.bezierCurveTo(-s*.3,s*.42,s*.85,s*.42,s,0);ctx.fill();
+  // orange patches
+  ctx.fillStyle='#ff7a2f';
+  ctx.beginPath();ctx.ellipse(s*.45,-s*.08,s*.26,s*.18,.3,0,6.28);ctx.fill();
+  ctx.beginPath();ctx.ellipse(-s*.25,s*.06,s*.3,s*.15,-.2,0,6.28);ctx.fill();
+  ctx.fillStyle='#e24a1f';ctx.beginPath();ctx.ellipse(-s*.62,-s*.05,s*.14,s*.1,0,0,6.28);ctx.fill();
+  // eyes
+  ctx.fillStyle='#1b1030';for(const d of[-1,1]){ctx.beginPath();ctx.arc(s*.72,d*s*.17,s*.055,0,6.28);ctx.fill()}
+  ctx.restore();
+}
+
+// ---------- loop ----------
+let last=performance.now(),spawnT=0;
+for(let i=0;i<3;i++){spawnLantern();lanterns[i].x=rnd(.15,.85)}
+function step(now){
+  const dt=Math.min(50,now-last);last=now;
+  if(playing){
+    if(usingKeys){
+      const sp=.0006*dt;
+      if(keys.arrowleft||keys.a)koi.tx=koi.x-sp*40;if(keys.arrowright||keys.d)koi.tx=koi.x+sp*40;
+      if(keys.arrowup||keys.w)koi.ty=koi.y-sp*40;if(keys.arrowdown||keys.s)koi.ty=koi.y+sp*40;
+    }
+    koi.tx=Math.max(.03,Math.min(.97,koi.tx));koi.ty=Math.max(.05,Math.min(.95,koi.ty));
+  }else{koi.tx=.5+Math.cos(now*.0003)*.25;koi.ty=.55+Math.sin(now*.0006)*.18}
+  const dx=koi.tx-koi.x,dy=(koi.ty-koi.y)*H/W;
+  koi.vx+=dx*.0009*dt;koi.vy+=dy*.0009*dt;koi.vx*=.9;koi.vy*=.9;
+  koi.x+=koi.vx*dt*.06;koi.y+=koi.vy*dt*.06*W/H;
+  const spd=Math.hypot(koi.vx,koi.vy);
+  if(spd>.0004){let ta=Math.atan2(koi.vy,koi.vx),da=ta-koi.a;da=Math.atan2(Math.sin(da),Math.cos(da));koi.a+=da*Math.min(1,.006*dt)}
+  koi.t+=dt*(.004+spd*1.2);
+  if(playing&&spd>.004&&Math.random()<.02)ripples.push({x:koi.x,y:koi.y,r:0,life:.5});
+
+  spawnT+=dt;if(spawnT>3200&&lanterns.length<6){spawnT=0;spawnLantern()}
+  for(const L of lanterns){L.x+=L.vx*dt;L.life+=dt;
+    const ly=L.y+Math.sin(now*.0012+L.ph)*8/H;
+    if(playing&&Math.hypot((L.x-koi.x)*W,(ly-koi.y)*H)<Math.min(W,H)*.07){L.dead=1;chime(L.x,.2);setTimeout(()=>chime(Math.min(.99,L.x+.2),.12),180);bloom(L.x,ly)}
+    if(L.x<-.1||L.x>1.1)L.dead=1;}
+  lanterns=lanterns.filter(L=>!L.dead);
+  for(const r of ripples){r.r+=dt*.06;r.life-=dt*.00045}ripples=ripples.filter(r=>r.life>0);
+  for(const p of sparks){p.x+=p.vx*dt;p.y+=p.vy*dt;p.life-=dt*.0012}sparks=sparks.filter(p=>p.life>0);
+  for(const l of save.lotus)if(l.age<1)l.age+=dt*.0015;
+  for(const f of flies){f.x+=Math.sin(now*.0004*f.s+f.p)*.0002;f.y+=Math.cos(now*.0003*f.s+f.p)*.0002}
+
+  drawWater(now);
+  for(const r of ripples){ctx.strokeStyle=`rgba(200,215,255,${r.life*.45})`;ctx.lineWidth=1.5;ctx.beginPath();ctx.ellipse(r.x*W,r.y*H,r.r,r.r*.55,0,0,6.28);ctx.stroke();
+    if(r.r>14){ctx.beginPath();ctx.ellipse(r.x*W,r.y*H,r.r-12,(r.r-12)*.55,0,0,6.28);ctx.stroke()}}
+  for(const p of pads)drawPad(p,now);
+  for(const l of save.lotus)drawLotus(l,now);
+  drawKoi(now);
+  for(const L of lanterns)drawLantern(L,now);
+  for(const p of sparks){ctx.fillStyle=`rgba(255,220,150,${p.life})`;ctx.beginPath();ctx.arc(p.x*W,p.y*H,2,0,6.28);ctx.fill()}
+  for(const f of flies){ctx.fillStyle=`rgba(255,240,160,${.35+.35*Math.sin(now*.003*f.s+f.p)})`;ctx.beginPath();ctx.arc(f.x%1*W,f.y%1*H,1.8,0,6.28);ctx.fill()}
+  if(playing&&!usingKeys&&matchMedia('(pointer:fine)').matches){ctx.strokeStyle='#ffffff55';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(koi.tx*W,koi.ty*H,8,0,6.28);ctx.stroke()}
+  if(breathOn){
+    const cyc=(now%10000)/10000,inhale=cyc<.4,hold=cyc>=.4&&cyc<.5,k=inhale?cyc/.4:hold?1:1-(cyc-.5)/.5;
+    const R=Math.min(W,H)*(.08+.12*k);
+    ctx.strokeStyle='#ffc86188';ctx.lineWidth=2;ctx.beginPath();ctx.arc(W/2,H/2,R,0,6.28);ctx.stroke();
+    ctx.fillStyle='#ffe9c2';ctx.font='600 18px Nunito,sans-serif';ctx.textAlign='center';ctx.fillText(inhale?'breathe in':hold?'hold':'breathe out',W/2,H/2+6);
+  }
+  requestAnimationFrame(step);
+}
+requestAnimationFrame(step);
+
+// ---------- buttons ----------
+document.getElementById('go').onclick=()=>{playing=true;initAudio();if(ac&&ac.state==='suspended')ac.resume();document.getElementById('start').classList.add('gone');fig.focus?.();chime(.5,.15)};
+document.getElementById('snd').onclick=()=>{initAudio();setSound(!soundOn)};
+document.getElementById('clear').onclick=()=>{save.lotus=[];persist();toast('Fresh water. Start again whenever.')};
+}
+</script>
+</body>
+</html>
