@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Torque Yard</title>
-<meta name="claude:search" content="Torque Yard is a website for a made-up independent car garage, styled bold and industrial in charcoal and safety yellow with chunky condensed type. It has a home page with an animated rev counter that sweeps to the redline on load, a services list with sample prices, a problem checker that matches car symptoms to a service, an about page and a booking form. Similar to a local auto repair shop or mechanic website.">
+<meta name="claude:search" content="Torque Yard is a website for a made-up independent car garage, in a light workshop style: concrete-white pages, black type and dial plates, safety-yellow accents and wide heavy headings. It has a home page with an animated rev counter that sweeps to the redline on load, a services list with sample prices, a problem checker that matches car symptoms to a service, an about page and a booking form. Similar to a local auto repair shop or mechanic website.">
 <meta name="robots" content="noindex">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600;700&family=Big+Shoulders+Display:wght@700;800;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,600..900&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 <script>document.documentElement.classList.remove('no-js')</script>
 </head>
@@ -27,11 +27,12 @@
 <section class="hero" style="padding:0">
   <div class="wrap">
     <div>
+      <div class="tag">Demo garage · open weekdays</div>
       <h1>Built for<span>full throttle.</span></h1>
       <p class="lead">An independent garage for honest diagnostics, straight quotes and repairs done right the first time. Cars, vans and the odd project car nobody else will touch.</p>
       <div class="row"><a class="btn" href="contact.html">Book a slot</a><a class="btn ghost" href="checker.html">Check a problem</a></div>
     </div>
-    <div>
+    <div class="dash">
       <div class="gauge" id="gauge">
         <svg viewBox="0 0 400 400" role="img" aria-label="Rev counter sweeping to the redline then settling at idle"></svg>
         <div class="rpm"><b>0</b><small>RPM</small></div>
@@ -40,8 +41,7 @@
     </div>
   </div>
 </section>
-<div class="hazard"></div>
-<section>
+<section style="padding-top:0">
   <div class="wrap">
     <div class="stats">
       <div><b>10</b><span>core services under one roof</span></div>
@@ -70,7 +70,7 @@
     </ol>
   </div>
 </section>
-<div class="cta"><div class="wrap"><h2>Strange noise? Start here.</h2><a class="btn" href="checker.html">Open the problem checker</a></div></div>
+<div class="cta"><div class="wrap"><div><h2>Strange noise? Start here.</h2><a class="btn" href="checker.html">Open the problem checker</a></div></div></div>
 
 </main>
 <div class="hazard"></div>

@@ -76,16 +76,16 @@
       ticks += `<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="${v >= RED ? '#ff4b2b' : '#f2f0ea'}" stroke-width="${major ? 6 : 3}"/>`;
       if (major) {
         const [tx, ty] = pt(ang(v), 112);
-        ticks += `<text x="${tx}" y="${ty + 12}" text-anchor="middle" font-family="Big Shoulders Display,Impact,sans-serif" font-weight="900" font-size="34" fill="${v >= 7 ? '#ff4b2b' : '#f2f0ea'}">${v}</text>`;
+        ticks += `<text x="${tx}" y="${ty + 12}" text-anchor="middle" font-family="Archivo,Arial Black,sans-serif" font-weight="800" font-size="28" fill="${v >= 7 ? '#ff4b2b' : '#f2f0ea'}">${v}</text>`;
       }
     }
     g.querySelector('svg').innerHTML = `
-      <circle cx="200" cy="200" r="196" fill="#111214"/>
+      <circle cx="200" cy="200" r="196" fill="#0d0d0d"/>
       <circle cx="200" cy="200" r="186" fill="none" stroke="#ffc400" stroke-width="6"/>
       <path d="${arc(RED, MAX, 172)}" fill="none" stroke="#ff4b2b" stroke-width="16"/>
       <path id="sweep" d="${arc(0, MAX, 180)}" fill="none" stroke="#ffc400" stroke-width="6" pathLength="100" stroke-dasharray="0 100"/>
       ${ticks}
-      <text x="200" y="128" text-anchor="middle" font-family="Barlow,Arial,sans-serif" font-weight="700" font-size="15" fill="#a9a69e" letter-spacing="2">X1000 RPM</text>
+      <text x="200" y="128" text-anchor="middle" font-family="IBM Plex Sans,Arial,sans-serif" font-weight="600" font-size="13" fill="#a9a69e" letter-spacing="2">X1000 RPM</text>
       <g id="needle"><path d="M194 214L198 52h4l4 162z" fill="#ffc400"/><circle cx="200" cy="200" r="22" fill="#25272a" stroke="#ffc400" stroke-width="5"/></g>`;
     const needle = g.querySelector('#needle'), sweep = g.querySelector('#sweep'), out = g.querySelector('.rpm b');
     const set = v => {
