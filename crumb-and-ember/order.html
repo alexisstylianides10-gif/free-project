@@ -6,7 +6,7 @@
 <title>Crumb & Ember order (demo)</title>
 <meta name="claude:search" content="Order page for Crumb &amp; Ember, a made-up wood-fired bakery. Pick loaves, pastry and lunch items with plus and minus buttons, see a running basket total in euros, choose a pickup day and time and place a demo order. Cream and burnt orange design with a hand-drawn paper bag of bread.">
 <script>document.documentElement.className="js"</script>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Fraunces:ital,opsz,wght,SOFT,WONK@0,9..144,400..700,0..100,0..1;1,9..144,400..700,0..100,0..1&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Instrument+Serif:ital@0;1&family=Fraunces:ital,opsz,wght,SOFT,WONK@0,9..144,400..700,0..100,0..1;1,9..144,400..700,0..100,0..1&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -17,9 +17,9 @@
 <filter id="rough"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="3.5"/></filter>
 <linearGradient id="crust" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--crust-lt)"/><stop offset="1" stop-color="var(--crust)"/></linearGradient>
 <linearGradient id="wood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--wood)"/><stop offset="1" stop-color="var(--wood-dk)"/></linearGradient>
-</defs></svg><section class="band"><div class="wrap hero">
+</defs></svg><section class="band lead"><div class="wrap hero">
 <div><h1>Order for pickup</h1><p class="lede">Choose what you'd like, pick a morning, and we'll have it wrapped and waiting at the counter. On a real site you would pay at pickup. This is a demo: the form works, but no order is sent.</p></div>
-<div class="art small"><svg viewBox="0 0 400 260" role="img" aria-labelledby="bg-t"><title id="bg-t">Hand-drawn paper bag with a baguette and a loaf peeking out</title>
+<div class="art small"><svg viewBox="0 0 400 260" role="img" aria-labelledby="bg-t"><title id="bg-t">Hand-drawn paper bag with a baguette and a loaf peeking out</title><circle cx="200" cy="140" r="118" fill="var(--ember-deep)" stroke="var(--line)" stroke-width="4"/>
 <g filter="url(#rough)" stroke="var(--line)" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round">
 <ellipse cx="200" cy="246" rx="150" ry="10" fill="var(--line)" opacity=".15" stroke="none"/>
 <path d="M140 110l40-90c6-12 22-10 24 4l-24 96z" fill="url(#crust)"/>
@@ -59,7 +59,7 @@
 </form>
 </div></section>
 </main>
-<footer class="band"><div class="wrap"><div class="cols">
+<footer class="band"><div class="wrap"><p class="mark" aria-hidden="true">Crumb &amp; Ember</p><div class="cols">
 <div><h3>Crumb &amp; Ember</h3><p>Wood-fired bakery &amp; counter</p><p>123 Example Street, Sampletown</p></div>
 <div><h3>Hours</h3><p>Tue–Fri 07:00–18:00</p><p>Sat 07:00–16:00</p><p>Sun 08:00–13:00</p><p>Mon closed</p></div>
 <div><h3>Say hello</h3><p>+00 000 000 000 (fake)</p><p>hello@example.com (fake)</p></div>

@@ -6,7 +6,7 @@
 <title>Crumb & Ember (demo)</title>
 <meta name="claude:search" content="Home page of Crumb &amp; Ember, a made-up wood-fired bakery. It shows a hand-drawn loaf with animated steam, today's favourite bakes with euro prices, the bakery's daily timetable and links to order or visit. Warm editorial look in cream and burnt orange with big serif headlines.">
 <script>document.documentElement.className="js"</script>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Fraunces:ital,opsz,wght,SOFT,WONK@0,9..144,400..700,0..100,0..1;1,9..144,400..700,0..100,0..1&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Instrument+Serif:ital@0;1&family=Fraunces:ital,opsz,wght,SOFT,WONK@0,9..144,400..700,0..100,0..1;1,9..144,400..700,0..100,0..1&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -18,7 +18,7 @@
 <linearGradient id="crust" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--crust-lt)"/><stop offset="1" stop-color="var(--crust)"/></linearGradient>
 <linearGradient id="wood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--wood)"/><stop offset="1" stop-color="var(--wood-dk)"/></linearGradient>
 </defs></svg>
-<section class="band"><div class="wrap hero">
+<section class="band lead"><div class="wrap hero">
 <div>
 <h1>Wood-fired bread, baked before the city wakes</h1>
 <p class="lede">Crumb &amp; Ember is a fictional bakery on Example Street. We feed the sourdough at 03:30, light the oven at five, and open the doors at seven with everything still warm.</p>
@@ -31,8 +31,8 @@
 <linearGradient id="crust" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--crust-lt)"/><stop offset="1" stop-color="var(--crust)"/></linearGradient>
 <linearGradient id="wood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--wood)"/><stop offset="1" stop-color="var(--wood-dk)"/></linearGradient>
 </defs>
-<circle cx="285" cy="235" r="210" fill="var(--ember)"/>
-<circle cx="285" cy="235" r="150" fill="var(--crust-lt)" opacity=".35"/>
+<circle cx="285" cy="235" r="210" fill="var(--ember-deep)" stroke="var(--line)" stroke-width="4"/>
+<circle cx="285" cy="235" r="150" fill="var(--crust)" opacity=".55"/>
 <g class="steam" transform="translate(0,0)">
 <path d="M230 170c-22-26 22-40 0-70s18-44 6-64"/>
 <path d="M285 160c-22-26 22-40 0-70s18-44 6-64"/>
@@ -56,22 +56,23 @@
 <path d="M30 300c10-60 30-110 70-150"/>
 <path d="M58 222c-14-10-14-24-6-34 10 8 12 22 6 34zM70 200c-14-10-14-24-6-34 10 8 12 22 6 34zM82 180c-12-12-10-26-2-34 10 10 10 22 2 34zM62 214c14-6 26-2 32 8-12 6-24 2-32-8zM76 192c14-6 26-2 32 8-12 6-24 2-32-8z" fill="var(--wood)"/>
 </g>
-<g font-family="var(--hand)" fill="var(--ink)">
+<g font-family="var(--hand)" fill="var(--flour)">
 <text x="388" y="92" font-size="30" font-family="Caveat, cursive">out of the oven</text>
 <text x="408" y="124" font-size="30" font-family="Caveat, cursive">at 06:40</text>
-<path d="M430 136c-10 30-30 44-60 52" fill="none" stroke="var(--ink)" stroke-width="3" stroke-linecap="round"/>
-<path d="M378 178l-10 10 14 2" fill="none" stroke="var(--ink)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M430 136c-10 30-30 44-60 52" fill="none" stroke="var(--flour)" stroke-width="3" stroke-linecap="round"/>
+<path d="M378 178l-10 10 14 2" fill="none" stroke="var(--flour)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 </g>
 </svg></div>
 </div></section>
+<div class="ticker" aria-label="Some of today's bakes"><div><p>Pain de campagne €6.50<b aria-hidden="true">✺</b>Butter croissant €2.90<b aria-hidden="true">✺</b>Burnt-orange morning bun €3.80<b aria-hidden="true">✺</b>Fire baguette €3.20<b aria-hidden="true">✺</b>Cardamom knot €3.60<b aria-hidden="true">✺</b>Rosemary focaccia €5.80<b aria-hidden="true">✺</b></p><p aria-hidden="true">Pain de campagne €6.50<b aria-hidden="true">✺</b>Butter croissant €2.90<b aria-hidden="true">✺</b>Burnt-orange morning bun €3.80<b aria-hidden="true">✺</b>Fire baguette €3.20<b aria-hidden="true">✺</b>Cardamom knot €3.60<b aria-hidden="true">✺</b>Rosemary focaccia €5.80<b aria-hidden="true">✺</b></p></div></div>
 
 <section class="band paper"><div class="wrap">
 <h2>Today from the oven</h2>
 <p class="lede">Three bakes to start with. The full list, with prices, is on the menu.</p>
 <div class="grid3">
-<article class="item"><svg viewBox="0 0 200 120" aria-hidden="true"><g filter="url(#rough)" stroke="var(--line)" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"><ellipse cx="100" cy="104" rx="88" ry="8" fill="var(--line)" opacity=".15" stroke="none"/><path d="M20 100C12 60 50 30 100 30s88 30 80 70c-2 8-158 8-160 0z" fill="url(#crust)"/><path d="M60 70c20-16 50-22 80-18M70 90c24-14 56-20 86-14" fill="none" stroke="var(--flour)" stroke-width="5"/></g></svg><h3>Pain de campagne</h3><p>Wheat and a little rye, fermented 48 hours, blistered dark crust.</p><span class="price">€6.50</span></article>
-<article class="item"><svg viewBox="0 0 200 120" aria-hidden="true"><g filter="url(#rough)" stroke="var(--line)" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"><ellipse cx="100" cy="104" rx="88" ry="8" fill="var(--line)" opacity=".15" stroke="none"/><path d="M20 96c10-40 40-60 80-62s70 22 80 62c-14-4-24-12-30-22-8 18-28 26-50 26s-42-8-50-26c-6 10-16 18-30 22z" fill="url(#crust)"/><path d="M70 50c4 20 4 34 0 48M100 38v58M130 50c-4 20-4 34 0 48" fill="none" stroke="var(--line)" stroke-width="3"/></g></svg><h3>Butter croissant</h3><p>Cultured butter, laminated over three days. It will get on your coat.</p><span class="price">€2.90</span></article>
-<article class="item"><svg viewBox="0 0 200 120" aria-hidden="true"><g filter="url(#rough)" stroke="var(--line)" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"><ellipse cx="100" cy="104" rx="88" ry="8" fill="var(--line)" opacity=".15" stroke="none"/><path d="M30 96c-6-40 30-64 70-64s76 24 70 64c-2 6-138 6-140 0z" fill="url(#crust)"/><path d="M60 60c30 20 50 20 80 0M60 84c30-20 50-20 80 0" fill="none" stroke="var(--flour)" stroke-width="5"/><circle cx="100" cy="72" r="6" fill="var(--ember)"/></g></svg><h3>Burnt-orange morning bun</h3><p>Candied orange, brown sugar, a caramel edge right on the line of burnt.</p><span class="price">€3.80</span></article>
+<article class="item card"><svg viewBox="0 0 200 120" aria-hidden="true"><g filter="url(#rough)" stroke="var(--line)" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"><ellipse cx="100" cy="104" rx="88" ry="8" fill="var(--line)" opacity=".15" stroke="none"/><path d="M20 100C12 60 50 30 100 30s88 30 80 70c-2 8-158 8-160 0z" fill="url(#crust)"/><path d="M60 70c20-16 50-22 80-18M70 90c24-14 56-20 86-14" fill="none" stroke="var(--flour)" stroke-width="5"/></g></svg><h3>Pain de campagne</h3><p>Wheat and a little rye, fermented 48 hours, blistered dark crust.</p><span class="price">€6.50</span></article>
+<article class="item card"><svg viewBox="0 0 200 120" aria-hidden="true"><g filter="url(#rough)" stroke="var(--line)" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"><ellipse cx="100" cy="104" rx="88" ry="8" fill="var(--line)" opacity=".15" stroke="none"/><path d="M20 96c10-40 40-60 80-62s70 22 80 62c-14-4-24-12-30-22-8 18-28 26-50 26s-42-8-50-26c-6 10-16 18-30 22z" fill="url(#crust)"/><path d="M70 50c4 20 4 34 0 48M100 38v58M130 50c-4 20-4 34 0 48" fill="none" stroke="var(--line)" stroke-width="3"/></g></svg><h3>Butter croissant</h3><p>Cultured butter, laminated over three days. It will get on your coat.</p><span class="price">€2.90</span></article>
+<article class="item card"><svg viewBox="0 0 200 120" aria-hidden="true"><g filter="url(#rough)" stroke="var(--line)" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"><ellipse cx="100" cy="104" rx="88" ry="8" fill="var(--line)" opacity=".15" stroke="none"/><path d="M30 96c-6-40 30-64 70-64s76 24 70 64c-2 6-138 6-140 0z" fill="url(#crust)"/><path d="M60 60c30 20 50 20 80 0M60 84c30-20 50-20 80 0" fill="none" stroke="var(--flour)" stroke-width="5"/><circle cx="100" cy="72" r="6" fill="var(--ember)"/></g></svg><h3>Burnt-orange morning bun</h3><p>Candied orange, brown sugar, a caramel edge right on the line of burnt.</p><span class="price">€3.80</span></article>
 </div>
 </div></section>
 
@@ -93,7 +94,7 @@
 </div></section>
 
 </main>
-<footer class="band"><div class="wrap"><div class="cols">
+<footer class="band"><div class="wrap"><p class="mark" aria-hidden="true">Crumb &amp; Ember</p><div class="cols">
 <div><h3>Crumb &amp; Ember</h3><p>Wood-fired bakery &amp; counter</p><p>123 Example Street, Sampletown</p></div>
 <div><h3>Hours</h3><p>Tue–Fri 07:00–18:00</p><p>Sat 07:00–16:00</p><p>Sun 08:00–13:00</p><p>Mon closed</p></div>
 <div><h3>Say hello</h3><p>+00 000 000 000 (fake)</p><p>hello@example.com (fake)</p></div>
