@@ -1,24 +1,28 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="no-js">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Torque Yard</title>
 <meta name="claude:search" content="Torque Yard is a website for a made-up independent car garage, styled bold and industrial in charcoal and safety yellow with chunky condensed type. It has a home page with an animated rev counter that sweeps to the redline on load, a services list with sample prices, a problem checker that matches car symptoms to a service, an about page and a booking form. Similar to a local auto repair shop or mechanic website.">
+<meta name="robots" content="noindex">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600;700&family=Big+Shoulders+Display:wght@700;800;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
+<script>document.documentElement.classList.remove('no-js')</script>
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="demo" role="note"><strong>Demo</strong>Torque Yard is a made-up garage. This is a demo website: nothing here is a real business, and no form sends anything.</div>
 <header class="top">
   <div class="wrap">
     <a class="logo" href="index.html"><b>TY</b> Torque Yard</a>
     <button class="menu" type="button" aria-expanded="false" aria-controls="mainnav">Menu</button>
-    <nav id="mainnav" aria-label="Main"><ul><li><a href="index.html" aria-current=page>Home</a></li><li><a href="services.html">Services</a></li><li><a href="checker.html">Problem checker</a></li><li><a href="about.html">About</a></li><li><a href="contact.html">Contact</a></li></ul></nav>
+    <nav id="mainnav" aria-label="Main"><ul class="links"><li><a href="index.html" aria-current=page>Home</a></li><li><a href="services.html">Services</a></li><li><a href="checker.html">Problem checker</a></li><li><a href="about.html">About</a></li><li><a href="contact.html">Contact</a></li></ul></nav>
   </div>
 </header>
-<main>
+<main id="main">
 
 <section class="hero" style="padding:0">
   <div class="wrap">
@@ -51,7 +55,7 @@
   <div class="wrap">
     <h2>What we fix most</h2>
     <p>Sample prices. Every job starts with a free written quote.</p>
-    <div class="grid" id="services" data-only="diagnostics,brakes,cooling,suspension"></div>
+    <div class="grid three" id="services" data-only="diagnostics,brakes,oil,cooling,electrical,suspension"></div>
     <div class="row" style="margin-top:24px"><a class="btn ghost" href="services.html">All services</a></div>
   </div>
 </section>
@@ -72,8 +76,22 @@
 <div class="hazard"></div>
 <footer>
   <div class="wrap">
-    <div><a class="logo" href="index.html"><b>TY</b> Torque Yard</a><p style="margin:10px 0 0">Unit 4, Foundry Lane · Mon to Fri 7:30 to 6, Sat 8 to 1</p></div>
-    <div><p style="margin:0">Torque Yard is a made-up garage. Names, prices and the address on this site are samples.</p></div>
+    <div>
+      <a class="logo" href="index.html"><b>TY</b> Torque Yard</a>
+      <p style="margin-top:10px">A demo website for a made-up car garage.</p>
+    </div>
+    <nav aria-label="Footer">
+      <h2>Pages</h2>
+      <ul><li><a href="index.html">Home</a></li><li><a href="services.html">Services</a></li><li><a href="checker.html">Problem checker</a></li><li><a href="about.html">About</a></li><li><a href="contact.html">Contact</a></li></ul>
+    </nav>
+    <div>
+      <h2>Fake contact details</h2>
+      <p>123 Example Street, Demo Town</p>
+      <p>(555) 555-0142</p>
+      <p>hello@torque-yard.example</p>
+      <p>Mon to Fri 7:30 to 6:00, Sat 8:00 to 1:00</p>
+    </div>
+    <p class="legal">Demo only. Torque Yard, its staff, prices, address, phone number and email are invented. The address, 555 number and .example email do not reach anyone.</p>
   </div>
 </footer>
 <script src="main.js"></script>

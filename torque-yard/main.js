@@ -50,11 +50,14 @@
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   /* ---------- mobile menu ---------- */
-  const menu = document.querySelector('.menu'), nav = document.querySelector('header nav');
-  if (menu && nav) menu.addEventListener('click', () => {
-    const open = nav.classList.toggle('open');
-    menu.setAttribute('aria-expanded', open);
-  });
+  const menu = document.querySelector('.menu'), nav = document.getElementById('mainnav');
+  if (menu && nav) {
+    const setOpen = open => { nav.classList.toggle('open', open); menu.setAttribute('aria-expanded', open); menu.textContent = open ? 'Close' : 'Menu'; };
+    menu.addEventListener('click', () => setOpen(!nav.classList.contains('open')));
+    nav.addEventListener('click', e => { if (e.target.closest('a')) setOpen(false); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && nav.classList.contains('open')) { setOpen(false); menu.focus(); } });
+    matchMedia('(min-width: 880px)').addEventListener('change', e => { if (e.matches) setOpen(false); });
+  }
 
   /* ---------- rev gauge ---------- */
   const g = document.getElementById('gauge');
@@ -180,7 +183,7 @@
       const name = form.querySelector('#name').value.trim() || 'there';
       const done = document.getElementById('done');
       done.hidden = false;
-      done.textContent = `Thanks, ${name}. This is a demo site, so nothing was sent — but at a real Torque Yard, the service desk would call you back within one working hour.`;
+      done.textContent = `Thanks, ${name}. This is a demo site, so nothing was sent and nobody will call. On a real garage site, this is where your booking would go through.`;
       form.reset();
       done.focus();
     });
