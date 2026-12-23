@@ -14,16 +14,16 @@
     ac:'<path d="M24 4v40M7 14l34 20M7 34l34-20M18 6l6 5 6-5M18 42l6-5 6 5" stroke="currentColor" stroke-width="3.5" fill="none"/>'
   };
   const SERVICES = [
-    {id:'diagnostics',icon:'engine',name:'Engine diagnostics',price:'$89',time:'1 hr',text:'Full code scan, live sensor data and a road test. You get a plain-English report and a quote before we touch a bolt.'},
-    {id:'brakes',icon:'brakes',name:'Brake service',price:'$149',time:'2 hrs',text:'Pads, discs, calipers and fluid. We measure everything and only swap what is actually worn.'},
-    {id:'oil',icon:'oil',name:'Oil and filter',price:'$59',time:'45 min',text:'Correct-spec oil, new filter, and a 20-point check of fluids, belts and lights while it drains.'},
-    {id:'cooling',icon:'cooling',name:'Cooling system',price:'$129',time:'2 to 4 hrs',text:'Pressure test, thermostat, radiator, hoses and water pump. Stops a hot engine turning into a dead one.'},
-    {id:'electrical',icon:'electrical',name:'Battery and electrical',price:'$79',time:'1 hr',text:'Battery load test, alternator output, starter draw and the wiring gremlins nobody else will chase.'},
-    {id:'suspension',icon:'suspension',name:'Suspension and steering',price:'$119',time:'2 to 3 hrs',text:'Shocks, struts, bushings, ball joints and tie rods, checked on the lift with the wheels loaded.'},
-    {id:'transmission',icon:'transmission',name:'Clutch and transmission',price:'$139',time:'Half day',text:'Fluid service, clutch inspection, slip and shift diagnosis for manuals and automatics.'},
-    {id:'tires',icon:'tires',name:'Tires and alignment',price:'$99',time:'1.5 hrs',text:'Fitting, balancing and a four-wheel laser alignment so the car tracks straight and tires last.'},
-    {id:'exhaust',icon:'exhaust',name:'Exhaust and emissions',price:'$95',time:'1 to 2 hrs',text:'Leaks, hangers, catalytic converters and O2 sensors. We prep you to pass inspection first time.'},
-    {id:'ac',icon:'ac',name:'A/C recharge',price:'$109',time:'1 hr',text:'Leak test, vacuum, recharge to spec and a vent temperature check. Cold air back by lunchtime.'}
+    {id:'diagnostics',icon:'engine',name:'Engine diagnostics',price:'€89',time:'1 hr',text:'Full code scan, live sensor data and a road test. You get a plain-English report and a quote before we touch a bolt.'},
+    {id:'brakes',icon:'brakes',name:'Brake service',price:'€149',time:'2 hrs',text:'Pads, discs, calipers and fluid. We measure everything and only swap what is actually worn.'},
+    {id:'oil',icon:'oil',name:'Oil and filter',price:'€59',time:'45 min',text:'Correct-spec oil, new filter, and a 20-point check of fluids, belts and lights while it drains.'},
+    {id:'cooling',icon:'cooling',name:'Cooling system',price:'€129',time:'2 to 4 hrs',text:'Pressure test, thermostat, radiator, hoses and water pump. Stops a hot engine turning into a dead one.'},
+    {id:'electrical',icon:'electrical',name:'Battery and electrical',price:'€79',time:'1 hr',text:'Battery load test, alternator output, starter draw and the wiring gremlins nobody else will chase.'},
+    {id:'suspension',icon:'suspension',name:'Suspension and steering',price:'€119',time:'2 to 3 hrs',text:'Shocks, struts, bushings, ball joints and tie rods, checked on the lift with the wheels loaded.'},
+    {id:'transmission',icon:'transmission',name:'Clutch and transmission',price:'€139',time:'Half day',text:'Fluid service, clutch inspection, slip and shift diagnosis for manuals and automatics.'},
+    {id:'tires',icon:'tires',name:'Tires and alignment',price:'€99',time:'1.5 hrs',text:'Fitting, balancing and a four-wheel laser alignment so the car tracks straight and tires last.'},
+    {id:'exhaust',icon:'exhaust',name:'Exhaust and emissions',price:'€95',time:'1 to 2 hrs',text:'Leaks, hangers, catalytic converters and O2 sensors. We prep you to pass inspection first time.'},
+    {id:'ac',icon:'ac',name:'A/C recharge',price:'€109',time:'1 hr',text:'Leak test, vacuum, recharge to spec and a vent temperature check. Cold air back by lunchtime.'}
   ];
   const SYMPTOMS = [
     {area:'Brakes',s:'Squealing or grinding when I brake',svc:'brakes',u:3,why:'Grinding usually means the pads are down to metal and are chewing into the discs.',check:['Pad thickness','Disc scoring and run-out','Caliper slide pins']},
