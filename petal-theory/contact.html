@@ -3,18 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Contact · Petal Theory</title>
+<title>Contact · Petal Theory (demo)</title>
 <meta name="claude:search" content="Contact page of Petal Theory, a fictional flower studio, with an enquiry form for bouquets, weddings and events, studio opening hours and address. Gallery style in deep plum and soft pink with blooming SVG flowers.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css">
+<script>document.documentElement.classList.add('js')</script>
 </head>
 <body>
+<p class="demo"><strong>Demo website.</strong> Petal Theory is a made-up flower studio: nothing here can be ordered, and all details are fake.</p>
 <header>
   <div class="wrap">
     <a class="logo" href="index.html">Petal Theory</a>
-    <nav aria-label="Main">
+    <button class="menu" type="button" aria-expanded="false" aria-controls="nav"><span class="bars" aria-hidden="true"></span>Menu</button>
+    <nav id="nav" aria-label="Main">
       <a href="index.html">Home</a>
       <a href="bouquets.html">Bouquets</a>
       <a href="weddings.html">Weddings &amp; Events</a>
@@ -36,7 +39,7 @@
 </section>
 
 <section>
-  <div class="wrap split" style="align-items:start">
+  <div class="wrap split top">
     <form id="enquiry">
       <label>Name<input id="name" name="name" autocomplete="name" required></label>
       <label>Email<input id="email" name="email" type="email" autocomplete="email" required></label>
@@ -47,20 +50,20 @@
       </label>
       <label>Date needed<input id="date" name="date" type="date"></label>
       <label class="full">Message<textarea id="message" name="message" placeholder="Colours, budget, venue, anything that helps"></textarea></label>
-      <div class="full"><button class="btn" type="submit">Send enquiry</button></div>
+      <div class="full"><button class="btn" type="submit">Send enquiry (demo)</button></div>
       <p class="thanks" id="thanks" role="status"></p>
     </form>
     <div>
       <h2>Visit the studio</h2>
       <dl>
-        <dt>Address</dt><dd>Kade 14, Old Harbour</dd>
+        <dt>Address</dt><dd>12 Example Lane, Sampletown (fictional)</dd>
         <dt>Tue–Fri</dt><dd>9:00–18:00</dd>
         <dt>Saturday</dt><dd>9:00–15:00</dd>
         <dt>Sun–Mon</dt><dd>Closed, events only</dd>
-        <dt>Email</dt><dd>hello@petaltheory.example</dd>
-        <dt>Phone</dt><dd>+32 9 000 00 00</dd>
+        <dt>Email</dt><dd>hello@example.com (placeholder)</dd>
+        <dt>Phone</dt><dd>000 000 0000 (not a real number)</dd>
       </dl>
-      <div data-f="tulip" data-stem="180" style="max-width:220px;margin-top:40px"></div>
+      <div data-f="tulip" data-stem="180" class="side-flower"></div>
     </div>
   </div>
 </section>
@@ -73,20 +76,23 @@
     </div>
     <div>
       <h4>Visit</h4>
-      <p>Kade 14, Old Harbour<br>Tue–Fri 9:00–18:00<br>Sat 9:00–15:00</p>
+      <p>12 Example Lane, Sampletown<br>Tue–Fri 9:00–18:00<br>Sat 9:00–15:00</p>
     </div>
     <div>
       <h4>Explore</h4>
+      <div class="links">
+      <a href="index.html">Home</a>
       <a href="bouquets.html">Bouquets</a>
       <a href="weddings.html">Weddings &amp; Events</a>
       <a href="delivery.html">Delivery</a>
       <a href="contact.html">Contact</a>
+      </div>
     </div>
     <div>
       <h4>Say hello</h4>
-      <p>hello@petaltheory.example<br>+32 9 000 00 00</p>
+      <p>hello@example.com<br>000 000 0000 (not a real number)</p>
     </div>
-    <p class="fine">Petal Theory is a fictional studio. Names, prices, address and contact details are sample content. Every flower on this site is drawn in SVG.</p>
+    <p class="fine">Demo website. Petal Theory is a fictional studio: names, prices, address and contact details are sample content, and nothing can be ordered. Every flower on this site is drawn in SVG.</p>
   </div>
 </footer>
 <script src="js/main.js"></script>

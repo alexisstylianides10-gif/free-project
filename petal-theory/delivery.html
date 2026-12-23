@@ -3,18 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Delivery · Petal Theory</title>
+<title>Delivery · Petal Theory (demo)</title>
 <meta name="claude:search" content="Delivery information for Petal Theory, a fictional flower studio: delivery zones with prices in euros shown as bars, same-day cut-off times, and frequently asked questions. Deep plum and soft pink gallery style with blooming SVG flowers.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css">
+<script>document.documentElement.classList.add('js')</script>
 </head>
 <body>
+<p class="demo"><strong>Demo website.</strong> Petal Theory is a made-up flower studio: nothing here can be ordered, and all details are fake.</p>
 <header>
   <div class="wrap">
     <a class="logo" href="index.html">Petal Theory</a>
-    <nav aria-label="Main">
+    <button class="menu" type="button" aria-expanded="false" aria-controls="nav"><span class="bars" aria-hidden="true"></span>Menu</button>
+    <nav id="nav" aria-label="Main">
       <a href="index.html">Home</a>
       <a href="bouquets.html">Bouquets</a>
       <a href="weddings.html">Weddings &amp; Events</a>
@@ -62,7 +65,7 @@
 </section>
 
 <section>
-  <div class="wrap" style="max-width:860px">
+  <div class="wrap narrow">
     <h2>Questions</h2>
     <details><summary>What if nobody is home?</summary><p>We leave the flowers with a neighbour or in a safe shaded spot you choose, then text a photo of where they are.</p></details>
     <details><summary>Can I choose a time slot?</summary><p>Yes: morning (9–12) or afternoon (13–18) for €4 extra. Exact times are available for weddings and events.</p></details>
@@ -79,20 +82,23 @@
     </div>
     <div>
       <h4>Visit</h4>
-      <p>Kade 14, Old Harbour<br>Tue–Fri 9:00–18:00<br>Sat 9:00–15:00</p>
+      <p>12 Example Lane, Sampletown<br>Tue–Fri 9:00–18:00<br>Sat 9:00–15:00</p>
     </div>
     <div>
       <h4>Explore</h4>
+      <div class="links">
+      <a href="index.html">Home</a>
       <a href="bouquets.html">Bouquets</a>
       <a href="weddings.html">Weddings &amp; Events</a>
       <a href="delivery.html">Delivery</a>
       <a href="contact.html">Contact</a>
+      </div>
     </div>
     <div>
       <h4>Say hello</h4>
-      <p>hello@petaltheory.example<br>+32 9 000 00 00</p>
+      <p>hello@example.com<br>000 000 0000 (not a real number)</p>
     </div>
-    <p class="fine">Petal Theory is a fictional studio. Names, prices, address and contact details are sample content. Every flower on this site is drawn in SVG.</p>
+    <p class="fine">Demo website. Petal Theory is a fictional studio: names, prices, address and contact details are sample content, and nothing can be ordered. Every flower on this site is drawn in SVG.</p>
   </div>
 </footer>
 <script src="js/main.js"></script>

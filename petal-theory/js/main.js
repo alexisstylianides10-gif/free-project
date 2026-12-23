@@ -98,6 +98,14 @@ document.querySelectorAll('.logo').forEach(l => {
   l.classList.add('open');
 });
 
+/* ---------- mobile menu ---------- */
+const hdr = document.querySelector('header'), btn = hdr.querySelector('.menu');
+const setMenu = on => { hdr.classList.toggle('open', on); btn.setAttribute('aria-expanded', on); };
+btn.addEventListener('click', () => setMenu(btn.getAttribute('aria-expanded') !== 'true'));
+hdr.querySelectorAll('nav a').forEach(a => a.addEventListener('click', () => setMenu(false)));
+addEventListener('keydown', e => { if (e.key === 'Escape' && hdr.classList.contains('open')) { setMenu(false); btn.focus(); } });
+matchMedia('(min-width:900px)').addEventListener('change', e => e.matches && setMenu(false));
+
 /* ---------- current nav link ---------- */
 const here = location.pathname.split('/').pop() || 'index.html';
 document.querySelectorAll('nav a').forEach(a => { if (a.getAttribute('href') === here) a.setAttribute('aria-current', 'page'); });
