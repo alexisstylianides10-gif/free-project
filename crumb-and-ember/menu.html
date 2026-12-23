@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crumb & Ember menu</title>
+<meta name="claude:search" content="The menu of Crumb &amp; Ember, a made-up wood-fired bakery: loaves, pastry, sweet bakes, savoury lunch and drinks, each with a description and a price in euros. Editorial layout in cream and burnt orange with a hand-drawn shelf of bread.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Fraunces:ital,opsz,wght,SOFT,WONK@0,9..144,400..700,0..100,0..1;1,9..144,400..700,0..100,0..1&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="wrap"><a class="brand" href="index.html"><svg viewBox="0 0 44 40" aria-hidden="true"><g class="steam"><path d="M16 12c-3-3 3-5 0-9"/><path d="M23 11c-3-3 3-5 0-9"/><path d="M30 12c-3-3 3-5 0-9"/></g><path d="M5 33c-2-10 7-17 17-17s19 7 17 17c-1 3-33 3-34 0z" fill="var(--crust)" stroke="var(--line)" stroke-width="2.2" stroke-linejoin="round"/><path d="M13 24c3-2 5-2 7-1M22 22c3-2 5-2 7-1M28 27c2-1 4-1 6 0" fill="none" stroke="var(--flour)" stroke-width="2" stroke-linecap="round"/></svg><span>Crumb <em>&amp;</em> Ember</span></a><nav class="main" aria-label="Main"><a href="index.html">Home</a><a href="menu.html" aria-current="page">Menu</a><a href="story.html">Our story</a><a href="order.html" class="cta">Order</a><a href="visit.html">Visit us</a></nav></div></header>
+<main>
+<section class="band"><div class="wrap hero">
+<div><h1>The menu</h1><p class="lede">Everything is baked here, that morning, in a wood-fired oven. Prices are in euros and include VAT. When it's gone, it's gone.</p>
+<nav class="row scroll" aria-label="Menu sections"><a class="btn alt" href="#loaves">Loaves</a><a class="btn alt" href="#pastry">Pastry</a><a class="btn alt" href="#sweet">Sweet</a><a class="btn alt" href="#savoury">Savoury</a><a class="btn alt" href="#drinks">Drinks</a></nav></div>
+<div class="art"><svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<filter id="rough"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="3.5"/></filter>
+<linearGradient id="crust" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--crust-lt)"/><stop offset="1" stop-color="var(--crust)"/></linearGradient>
+<linearGradient id="wood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--wood)"/><stop offset="1" stop-color="var(--wood-dk)"/></linearGradient>
+</defs></svg><svg viewBox="0 0 560 300" role="img" aria-labelledby="sh-t"><title id="sh-t">Hand-drawn shelf with a baguette, a round loaf, a croissant and a cardamom knot, each labelled</title>
+<rect x="0" y="0" width="560" height="300" rx="28" fill="var(--ember)"/>
+<g filter="url(#rough)" stroke="var(--line)" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round">
+<rect x="20" y="226" width="520" height="22" rx="6" fill="url(#wood)"/>
+<path d="M40 222c-6-10 0-22 20-30L300 120c24-8 40-4 44 6s-4 22-24 30L80 228c-20 6-36 4-40-6z" fill="url(#crust)"/>
+<path d="M110 186l30-6M170 166l30-8M230 146l30-8" fill="none" stroke="var(--flour)" stroke-width="5"/>
+<path d="M330 224c-8-50 30-84 80-84s88 34 80 84c-2 6-158 6-160 0z" fill="url(#crust)"/>
+<path d="M370 180c20-14 50-18 76-14M380 204c24-12 54-16 80-10" fill="none" stroke="var(--flour)" stroke-width="5"/>
+<path d="M200 226c6-24 24-36 46-36s40 12 46 36c-8-2-14-6-18-12-4 10-16 16-28 16s-24-6-28-16c-4 6-10 10-18 12z" fill="url(#crust)"/>
+</g>
+<g font-family="Caveat, cursive" font-size="28" fill="var(--on-ember)">
+<text x="52" y="100">fire baguette</text><text x="190" y="280">croissant</text><text x="380" y="122">campagne</text>
+</g></svg></div>
+</div></section>
+<section class="band paper"><div class="wrap" id="menu"></div>
+<div class="wrap"><p class="hand">Allergies? Ask us. Everything shares one kitchen with wheat, milk, eggs, nuts and sesame.</p><a class="btn hot" href="order.html">Order for pickup</a></div></section>
+</main>
+<footer class="band"><div class="wrap"><div class="cols">
+<div><h3>Crumb &amp; Ember</h3><p>Wood-fired bakery &amp; counter</p><p>14 Kiln Street, Harbour Quarter</p></div>
+<div><h3>Hours</h3><p>Tue–Fri 07:00–18:00</p><p>Sat 07:00–16:00</p><p>Sun 08:00–13:00</p><p>Mon closed</p></div>
+<div><h3>Say hello</h3><p>+31 20 555 0142</p><p>hello@crumbandember.example</p></div>
+<div><h3>Pages</h3><p><a href="index.html">Home</a></p><p><a href="menu.html">Menu</a></p><p><a href="story.html">Our story</a></p><p><a href="order.html">Order</a></p><p><a href="visit.html">Visit us</a></p></div>
+</div><p class="fine">© <span data-year>2026</span> Crumb &amp; Ember. A made-up bakery: names, address, phone number and email on this site are samples.</p></div></footer>
+<script src="app.js"></script>
+
+</body>
+</html>
