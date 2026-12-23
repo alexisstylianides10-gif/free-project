@@ -98,6 +98,17 @@ document.querySelectorAll('.logo').forEach(l => {
   l.classList.add('open');
 });
 
+/* ---------- floating petals in page headers ---------- */
+const petalCols = ['#f7b6cc', '#f4c6dc', '#e2c1f3', '#ffd3e0', '#f9a9c4'];
+document.querySelectorAll('.hero,.page-hero').forEach(h => {
+  const d = document.createElement('div');
+  d.className = 'drift';
+  d.setAttribute('aria-hidden', 'true');
+  d.innerHTML = [...Array(12)].map((_, i) =>
+    `<i style="left:${(i * 8.3 + Math.random() * 6).toFixed(1)}%;--s:${8 + Math.random() * 10 | 0}px;--c:${petalCols[i % 5]};--t:${(10 + Math.random() * 8).toFixed(1)}s;--dl:-${(Math.random() * 16).toFixed(1)}s"></i>`).join('');
+  h.prepend(d);
+});
+
 /* ---------- mobile menu ---------- */
 const hdr = document.querySelector('header'), btn = hdr.querySelector('.menu');
 const setMenu = on => { hdr.classList.toggle('open', on); btn.setAttribute('aria-expanded', on); };
