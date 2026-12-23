@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Contact · Petal Theory</title>
+<meta name="claude:search" content="Contact page of Petal Theory, a fictional flower studio, with an enquiry form for bouquets, weddings and events, studio opening hours and address. Gallery style in deep plum and soft pink with blooming SVG flowers.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <a class="logo" href="index.html">Petal Theory</a>
+    <nav aria-label="Main">
+      <a href="index.html">Home</a>
+      <a href="bouquets.html">Bouquets</a>
+      <a href="weddings.html">Weddings &amp; Events</a>
+      <a href="delivery.html">Delivery</a>
+      <a href="contact.html">Contact</a>
+    </nav>
+  </div>
+</header>
+<main>
+
+<section class="plum page-hero">
+  <div class="wrap">
+    <div class="copy">
+      <h1>Contact</h1>
+      <p class="lead">Tell us what you have in mind. A bouquet for tomorrow, a wedding next summer, or simply a colour you cannot stop thinking about.</p>
+    </div>
+    <div class="art" data-trio="anemone:pink,poppy:rose/pink,cosmos:lilac"></div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap split" style="align-items:start">
+    <form id="enquiry">
+      <label>Name<input id="name" name="name" autocomplete="name" required></label>
+      <label>Email<input id="email" name="email" type="email" autocomplete="email" required></label>
+      <label>Occasion
+        <select id="occasion" name="occasion">
+          <option>Bouquet</option><option>Wedding</option><option>Event</option><option>Weekly subscription</option><option>Something else</option>
+        </select>
+      </label>
+      <label>Date needed<input id="date" name="date" type="date"></label>
+      <label class="full">Message<textarea id="message" name="message" placeholder="Colours, budget, venue, anything that helps"></textarea></label>
+      <div class="full"><button class="btn" type="submit">Send enquiry</button></div>
+      <p class="thanks" id="thanks" role="status"></p>
+    </form>
+    <div>
+      <h2>Visit the studio</h2>
+      <dl>
+        <dt>Address</dt><dd>Kade 14, Old Harbour</dd>
+        <dt>Tue–Fri</dt><dd>9:00–18:00</dd>
+        <dt>Saturday</dt><dd>9:00–15:00</dd>
+        <dt>Sun–Mon</dt><dd>Closed, events only</dd>
+        <dt>Email</dt><dd>hello@petaltheory.example</dd>
+        <dt>Phone</dt><dd>+32 9 000 00 00</dd>
+      </dl>
+      <div data-f="tulip" data-stem="180" style="max-width:220px;margin-top:40px"></div>
+    </div>
+  </div>
+</section>
+</main>
+<footer>
+  <div class="wrap">
+    <div>
+      <a class="logo" href="index.html">Petal Theory</a>
+      <p>Flowers arranged with the patience of a gallery hang. Studio and shop open Tuesday to Saturday.</p>
+    </div>
+    <div>
+      <h4>Visit</h4>
+      <p>Kade 14, Old Harbour<br>Tue–Fri 9:00–18:00<br>Sat 9:00–15:00</p>
+    </div>
+    <div>
+      <h4>Explore</h4>
+      <a href="bouquets.html">Bouquets</a>
+      <a href="weddings.html">Weddings &amp; Events</a>
+      <a href="delivery.html">Delivery</a>
+      <a href="contact.html">Contact</a>
+    </div>
+    <div>
+      <h4>Say hello</h4>
+      <p>hello@petaltheory.example<br>+32 9 000 00 00</p>
+    </div>
+    <p class="fine">Petal Theory is a fictional studio. Names, prices, address and contact details are sample content. Every flower on this site is drawn in SVG.</p>
+  </div>
+</footer>
+<script src="js/main.js"></script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>

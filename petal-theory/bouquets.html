@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bouquets · Petal Theory</title>
+<meta name="claude:search" content="Bouquet catalogue of Petal Theory, a fictional flower studio, with prices in euros. Filter bouquets by occasion such as birthday, love, sympathy, thank you or new baby, and sort by price. Each bouquet is an original SVG illustration that blooms as you scroll.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <a class="logo" href="index.html">Petal Theory</a>
+    <nav aria-label="Main">
+      <a href="index.html">Home</a>
+      <a href="bouquets.html">Bouquets</a>
+      <a href="weddings.html">Weddings &amp; Events</a>
+      <a href="delivery.html">Delivery</a>
+      <a href="contact.html">Contact</a>
+    </nav>
+  </div>
+</header>
+<main>
+
+<section class="plum page-hero">
+  <div class="wrap">
+    <div class="copy">
+      <h1>Bouquets</h1>
+      <p class="lead">Twelve arrangements, rebuilt each week from what our growers send. Prices include a hand-tied wrap and a written card.</p>
+    </div>
+    <div class="art" data-trio="poppy:pink/blush,rose,tulip"></div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="filters" role="group" aria-label="Filter by occasion">
+      <div id="chips" style="display:contents"></div>
+      <label class="sort">Sort
+        <select id="sort">
+          <option value="feat">Featured</option>
+          <option value="low">Price: low to high</option>
+          <option value="high">Price: high to low</option>
+        </select>
+      </label>
+    </div>
+    <p class="note" id="count" aria-live="polite"></p>
+    <div class="grid" id="list"></div>
+  </div>
+</section>
+
+<section class="soft">
+  <div class="wrap split">
+    <div>
+      <h2>Weekly flowers</h2>
+      <p class="lead">A fresh seasonal bouquet every week, delivered on the same day. Pause or skip whenever you like.</p>
+      <p><span class="big">€35</span> <span class="note">per week, Zone 1 delivery included</span></p>
+      <a class="btn" href="contact.html">Start a subscription</a>
+    </div>
+    <div data-trio="cosmos:lilac,daisy,anemone:pink"></div>
+  </div>
+</section>
+</main>
+<footer>
+  <div class="wrap">
+    <div>
+      <a class="logo" href="index.html">Petal Theory</a>
+      <p>Flowers arranged with the patience of a gallery hang. Studio and shop open Tuesday to Saturday.</p>
+    </div>
+    <div>
+      <h4>Visit</h4>
+      <p>Kade 14, Old Harbour<br>Tue–Fri 9:00–18:00<br>Sat 9:00–15:00</p>
+    </div>
+    <div>
+      <h4>Explore</h4>
+      <a href="bouquets.html">Bouquets</a>
+      <a href="weddings.html">Weddings &amp; Events</a>
+      <a href="delivery.html">Delivery</a>
+      <a href="contact.html">Contact</a>
+    </div>
+    <div>
+      <h4>Say hello</h4>
+      <p>hello@petaltheory.example<br>+32 9 000 00 00</p>
+    </div>
+    <p class="fine">Petal Theory is a fictional studio. Names, prices, address and contact details are sample content. Every flower on this site is drawn in SVG.</p>
+  </div>
+</footer>
+<script src="js/main.js"></script>
+</body>
+</html>
