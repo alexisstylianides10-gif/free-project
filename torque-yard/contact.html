@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Contact · Torque Yard</title>
+<meta name="claude:search" content="Torque Yard is a website for a made-up independent car garage, styled bold and industrial in charcoal and safety yellow with chunky condensed type. It has a home page with an animated rev counter that sweeps to the redline on load, a services list with sample prices, a problem checker that matches car symptoms to a service, an about page and a booking form. Similar to a local auto repair shop or mechanic website.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600;700&family=Big+Shoulders+Display:wght@700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="logo" href="index.html"><b>TY</b> Torque Yard</a>
+    <button class="menu" type="button" aria-expanded="false" aria-controls="mainnav">Menu</button>
+    <nav id="mainnav" aria-label="Main"><ul><li><a href="index.html">Home</a></li><li><a href="services.html">Services</a></li><li><a href="checker.html">Problem checker</a></li><li><a href="about.html">About</a></li><li><a href="contact.html" aria-current=page>Contact</a></li></ul></nav>
+  </div>
+</header>
+<main>
+<div class="band"><div class="wrap"><h1>Contact and booking</h1><p>Tell us the car and the problem. The desk calls back within one working hour.</p></div></div><div class="hazard"></div>
+<section>
+  <div class="wrap two">
+    <form id="book" novalidate>
+      <div class="pair">
+        <label for="name">Name<input id="name" name="name" autocomplete="name" required></label>
+        <label for="phone">Phone<input id="phone" name="phone" type="tel" autocomplete="tel"></label>
+      </div>
+      <div class="pair">
+        <label for="car">Car<input id="car" name="car" placeholder="Make, model, year"></label>
+        <label for="service">Service<select id="service" name="service"></select></label>
+      </div>
+      <label for="day">Preferred day<input id="day" name="day" type="date"></label>
+      <label for="msg">What is it doing?<textarea id="msg" name="msg" placeholder="Noises, lights, smells, when it happens"></textarea></label>
+      <div><button class="btn" type="submit">Request a slot</button></div>
+      <div class="ok" id="done" hidden tabindex="-1"></div>
+    </form>
+    <div class="info">
+      <b>Workshop</b><p>Unit 4, Foundry Lane</p>
+      <b>Phone</b><p>(555) 014-8862</p>
+      <b>Email</b><p>desk@torqueyard.example</p>
+      <table class="hours"><tbody>
+        <tr><td>Monday to Friday</td><td>7:30 to 6:00</td></tr>
+        <tr><td>Saturday</td><td>8:00 to 1:00</td></tr>
+        <tr><td>Sunday</td><td>Closed</td></tr>
+      </tbody></table>
+      <p class="note">Sample address and numbers for a made-up garage. The form does not send anywhere.</p>
+    </div>
+  </div>
+</section>
+
+</main>
+<div class="hazard"></div>
+<footer>
+  <div class="wrap">
+    <div><a class="logo" href="index.html"><b>TY</b> Torque Yard</a><p style="margin:10px 0 0">Unit 4, Foundry Lane · Mon to Fri 7:30 to 6, Sat 8 to 1</p></div>
+    <div><p style="margin:0">Torque Yard is a made-up garage. Names, prices and the address on this site are samples.</p></div>
+  </div>
+</footer>
+<script src="main.js"></script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>

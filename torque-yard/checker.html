@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Problem checker · Torque Yard</title>
+<meta name="claude:search" content="Torque Yard is a website for a made-up independent car garage, styled bold and industrial in charcoal and safety yellow with chunky condensed type. It has a home page with an animated rev counter that sweeps to the redline on load, a services list with sample prices, a problem checker that matches car symptoms to a service, an about page and a booking form. Similar to a local auto repair shop or mechanic website.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600;700&family=Big+Shoulders+Display:wght@700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="logo" href="index.html"><b>TY</b> Torque Yard</a>
+    <button class="menu" type="button" aria-expanded="false" aria-controls="mainnav">Menu</button>
+    <nav id="mainnav" aria-label="Main"><ul><li><a href="index.html">Home</a></li><li><a href="services.html">Services</a></li><li><a href="checker.html" aria-current=page>Problem checker</a></li><li><a href="about.html">About</a></li><li><a href="contact.html">Contact</a></li></ul></nav>
+  </div>
+</header>
+<main>
+<div class="band"><div class="wrap"><h1>Problem checker</h1><p>Pick what your car is doing. See the service that fixes it and how soon to come in.</p></div></div><div class="hazard"></div>
+<section>
+  <div class="wrap checker" id="checker">
+    <div>
+      <h2 style="font-size:32px">What is it doing?</h2>
+      <div class="areas" role="group" aria-label="Filter by area"></div>
+      <div class="sym" role="group" aria-label="Symptoms"></div>
+    </div>
+    <div class="result" aria-live="polite" tabindex="-1"></div>
+  </div>
+  <div class="wrap"><p class="note">A guide, not a diagnosis. If a warning light is red or the brakes feel wrong, stop driving and call us.</p></div>
+</section>
+
+</main>
+<div class="hazard"></div>
+<footer>
+  <div class="wrap">
+    <div><a class="logo" href="index.html"><b>TY</b> Torque Yard</a><p style="margin:10px 0 0">Unit 4, Foundry Lane · Mon to Fri 7:30 to 6, Sat 8 to 1</p></div>
+    <div><p style="margin:0">Torque Yard is a made-up garage. Names, prices and the address on this site are samples.</p></div>
+  </div>
+</footer>
+<script src="main.js"></script>
+
+</body>
+</html>
