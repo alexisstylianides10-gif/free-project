@@ -48,7 +48,8 @@ const draw = (t, cols = [], stem = 160, d0 = 0, sway = 10) => {
 
 const single = (spec, stem) => {
   const {t, c} = parse(spec), {out, h} = draw(t, c, stem);
-  return `<svg class="fl" viewBox="0 0 200 ${h}" aria-hidden="true">${out}</svg>`;
+  // head-only flowers (stem 0) are cropped tight around the bloom
+  return `<svg class="fl" viewBox="${stem ? `0 0 200 ${h}` : '30 26 140 140'}" aria-hidden="true">${out}</svg>`;
 };
 
 // flowers laid out in a W x H scene, bottom-aligned
@@ -77,14 +78,30 @@ const hero = () => scene([
   {f:'daisy:blush',     x:520, s:.55, stem:90,  d:1,  sway:-6},
 ], 640, 560);
 
+// a wide meadow along the bottom of the home hero; flowers open from the centre out
+const meadow = () => scene([
+  {f:'daisy',             x:0,    s:.6,  stem:220, sway:-12},
+  {f:'tulip',             x:90,   s:.75, stem:250, sway:10},
+  {f:'poppy:pink/blush',  x:200,  s:.55, stem:160, sway:-8},
+  {f:'cosmos',            x:270,  s:.7,  stem:280, sway:14},
+  {f:'anemone',           x:390,  s:.8,  stem:230, sway:-10},
+  {f:'daisy:blush',       x:660,  s:.55, stem:150, sway:8},
+  {f:'tulip:pink/blush',  x:720,  s:.8,  stem:270, sway:-12},
+  {f:'anemone:white',     x:840,  s:.7,  stem:200, sway:10},
+  {f:'cosmos:lilac',      x:940,  s:.75, stem:260, sway:-14},
+  {f:'poppy',             x:1060, s:.6,  stem:200, sway:10},
+  {f:'rose',              x:510,  s:.95, stem:230, sway:0},
+].map(it => ({...it, d: +(Math.abs(it.x + 100 * it.s - 600) / 900).toFixed(2)})), 1200, 320);
+
 /* ---------- bloom on scroll ---------- */
 const io = 'IntersectionObserver' in window
   ? new IntersectionObserver(es => es.forEach(e => e.target.classList.toggle('open', e.isIntersecting)), {threshold:.3})
   : null;
 
-const grow = root => root.querySelectorAll('[data-f],[data-trio],[data-hero],.bloom').forEach(el => {
+const grow = root => root.querySelectorAll('[data-f],[data-trio],[data-hero],[data-meadow],.bloom').forEach(el => {
   if (el.dataset.done) return;
   el.dataset.done = 1;
+  if (el.dataset.meadow !== undefined) el.innerHTML = meadow();
   if (el.dataset.hero !== undefined) el.innerHTML = hero();
   else if (el.dataset.trio) el.innerHTML = trio(el.dataset.trio);
   else if (el.dataset.f) el.innerHTML = single(el.dataset.f, +(el.dataset.stem ?? 160));

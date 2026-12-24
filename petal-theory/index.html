@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Petal Theory (demo)</title>
-<meta name="claude:search" content="Home page of Petal Theory, a fictional flower studio, styled as a modern gallery in soft pastel pink and lilac. Original SVG flowers bloom as you scroll. Links to bouquets, weddings and events, delivery and contact pages.">
+<meta name="claude:search" content="Home page of Petal Theory, a fictional flower studio, in a soft, dreamy pastel pink and lilac style. A centred hero with a meadow of original SVG flowers that bloom as you scroll, a quick-links row and a flower gallery. Links to bouquets, weddings and events, delivery and contact pages.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500&family=Nunito:wght@400;600;700&family=Caveat:wght@500;600&display=swap" rel="stylesheet">
@@ -28,18 +28,26 @@
 </header>
 <main>
 
-<section class="plum hero">
+<section class="hero">
   <div class="wrap">
     <div class="copy">
-      <p class="hand">fresh from the studio this morning ✿</p>
-      <h1>Flowers, hung like art.</h1>
+      <h1><span class="script">Flowers</span> for every feeling</h1>
       <p class="lead">Petal Theory is a small flower studio that treats every bouquet like a piece in a gallery: considered colour, generous space, and stems chosen one at a time.</p>
-      <div class="acts">
-        <a class="btn" href="bouquets.html">Shop bouquets</a>
-        <a class="btn ghost" href="weddings.html">Weddings &amp; events</a>
-      </div>
+      <div class="acts"><a class="btn" href="bouquets.html">Shop bouquets</a></div>
     </div>
-    <div class="art" data-hero></div>
+  </div>
+  <div class="art" data-meadow></div>
+</section>
+
+<section class="quick">
+  <div class="wrap">
+    <h2>What are you looking for?</h2>
+    <div class="tiles">
+      <a href="bouquets.html"><span class="ico" data-f="rose" data-stem="0"></span><b>Bouquets</b><small>From €24</small></a>
+      <a href="weddings.html"><span class="ico" data-f="anemone:white" data-stem="0"></span><b>Weddings &amp; events</b><small>From €650</small></a>
+      <a href="delivery.html"><span class="ico" data-f="tulip" data-stem="0"></span><b>Delivery</b><small>Same day by 13:00</small></a>
+      <a href="contact.html"><span class="ico" data-f="daisy" data-stem="0"></span><b>Visit or ask</b><small>Tuesday to Saturday</small></a>
+    </div>
   </div>
 </section>
 
@@ -81,6 +89,23 @@
 </section>
 
 <section>
+  <div class="wrap">
+    <div class="head">
+      <h2>In bloom this season</h2>
+      <p class="note">Every picture on this site is drawn in SVG.</p>
+    </div>
+    <div class="gallery">
+      <figure><div data-trio="rose:pink/rose/wine,rose,rose:blush/pink/rose"></div><figcaption>Garden roses</figcaption></figure>
+      <figure><div data-trio="tulip:blush/white,tulip,tulip:pink/blush"></div><figcaption>Spring tulips</figcaption></figure>
+      <figure><div data-trio="cosmos:lilac,cosmos,cosmos:pink"></div><figcaption>Wild cosmos</figcaption></figure>
+      <figure><div data-trio="anemone:white,anemone,anemone:pink"></div><figcaption>Anemones</figcaption></figure>
+      <figure><div data-trio="poppy:pink/blush,poppy,poppy:wine/rose"></div><figcaption>Poppies</figcaption></figure>
+      <figure><div data-trio="daisy:blush,daisy,daisy:white/pink"></div><figcaption>Daisies</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="soft">
   <div class="wrap">
     <h2>How it works</h2>
     <p class="lead intro">Three steps, no fuss.</p>
