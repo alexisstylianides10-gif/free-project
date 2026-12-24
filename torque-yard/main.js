@@ -1,18 +1,6 @@
 /* Torque Yard: shared script for every page */
 {
   /* ---------- data ---------- */
-  const ICON = {
-    brakes:'<circle cx="24" cy="24" r="17" fill="none" stroke="currentColor" stroke-width="4"/><circle cx="24" cy="24" r="5" fill="currentColor"/><path d="M10 12a19 19 0 0 1 12-6" stroke="currentColor" stroke-width="7" fill="none"/>',
-    engine:'<path d="M6 20h6v-6h14l4 4h6v-4h6v22h-6v-4h-6l-4 4H12v-6H6z" fill="currentColor"/>',
-    oil:'<path d="M24 5c-7 11-12 17-12 24a12 12 0 0 0 24 0c0-7-5-13-12-24z" fill="currentColor"/>',
-    cooling:'<path d="M24 4v40M8 14l32 20M8 34l32-20" stroke="currentColor" stroke-width="4"/><circle cx="24" cy="24" r="6" fill="currentColor"/>',
-    electrical:'<path d="M27 3L9 27h13l-3 18 20-26H26z" fill="currentColor"/>',
-    suspension:'<path d="M24 4v6M16 10h16M18 14l12 4-12 4 12 4-12 4 12 4M16 38h16M24 38v6" stroke="currentColor" stroke-width="4" fill="none"/>',
-    transmission:'<path d="M10 8v32M24 8v32M38 8v16M10 24h28" stroke="currentColor" stroke-width="5" fill="none"/><circle cx="10" cy="8" r="4" fill="currentColor"/><circle cx="24" cy="8" r="4" fill="currentColor"/><circle cx="38" cy="8" r="4" fill="currentColor"/>',
-    tires:'<circle cx="24" cy="24" r="19" fill="none" stroke="currentColor" stroke-width="7" stroke-dasharray="6 3"/><circle cx="24" cy="24" r="6" fill="currentColor"/>',
-    exhaust:'<path d="M4 30h24a6 6 0 0 0 0-12H16" stroke="currentColor" stroke-width="5" fill="none"/><path d="M34 14c4 0 4-6 8-6M36 24c4 0 4-6 8-6M34 34c4 0 4-6 8-6" stroke="currentColor" stroke-width="3" fill="none"/>',
-    ac:'<path d="M24 4v40M7 14l34 20M7 34l34-20M18 6l6 5 6-5M18 42l6-5 6 5" stroke="currentColor" stroke-width="3.5" fill="none"/>'
-  };
   const SERVICES = [
     {id:'diagnostics',icon:'engine',name:'Engine diagnostics',price:'€89',time:'1 hr',text:'Full code scan, live sensor data and a road test. You get a plain-English report and a quote before we touch a bolt.'},
     {id:'brakes',icon:'brakes',name:'Brake service',price:'€149',time:'2 hrs',text:'Pads, discs, calipers and fluid. We measure everything and only swap what is actually worn.'},
@@ -45,7 +33,6 @@
   ];
   const URG = {1:'Book when it suits',2:'Book this week',3:'Stop driving soon'};
   const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const svg = k => `<svg viewBox="0 0 48 48" aria-hidden="true">${ICON[k]}</svg>`;
   const byId = Object.fromEntries(SERVICES.map(s => [s.id, s]));
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -76,7 +63,7 @@
       ticks += `<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="${v >= RED ? '#ff4b2b' : '#f2f0ea'}" stroke-width="${major ? 6 : 3}"/>`;
       if (major) {
         const [tx, ty] = pt(ang(v), 112);
-        ticks += `<text x="${tx}" y="${ty + 12}" text-anchor="middle" font-family="Archivo,Arial Black,sans-serif" font-weight="800" font-size="28" fill="${v >= 7 ? '#ff4b2b' : '#f2f0ea'}">${v}</text>`;
+        ticks += `<text x="${tx}" y="${ty + 12}" text-anchor="middle" font-family="Zilla Slab,Georgia,serif" font-weight="700" font-size="32" fill="${v >= 7 ? '#ff4b2b' : '#f2f0ea'}">${v}</text>`;
       }
     }
     g.querySelector('svg').innerHTML = `
@@ -85,7 +72,7 @@
       <path d="${arc(RED, MAX, 172)}" fill="none" stroke="#ff4b2b" stroke-width="16"/>
       <path id="sweep" d="${arc(0, MAX, 180)}" fill="none" stroke="#ffc400" stroke-width="6" pathLength="100" stroke-dasharray="0 100"/>
       ${ticks}
-      <text x="200" y="128" text-anchor="middle" font-family="IBM Plex Sans,Arial,sans-serif" font-weight="600" font-size="13" fill="#a9a69e" letter-spacing="2">X1000 RPM</text>
+      <text x="200" y="128" text-anchor="middle" font-family="Public Sans,Arial,sans-serif" font-weight="600" font-size="13" fill="#a9a69e" letter-spacing="2">X1000 RPM</text>
       <g id="needle"><path d="M194 214L198 52h4l4 162z" fill="#ffc400"/><circle cx="200" cy="200" r="22" fill="#25272a" stroke="#ffc400" stroke-width="5"/></g>`;
     const needle = g.querySelector('#needle'), sweep = g.querySelector('#sweep'), out = g.querySelector('.rpm b');
     const set = v => {
@@ -128,13 +115,11 @@
   const list = document.getElementById('services');
   if (list) {
     const only = list.dataset.only?.split(',');
-    list.innerHTML = SERVICES.filter(s => !only || only.includes(s.id)).map(s => `
-      <article class="svc" id="${s.id}">
-        ${svg(s.icon)}
-        <h3>${esc(s.name)}</h3>
-        <p>${esc(s.text)}</p>
-        <div class="meta"><span class="p">From ${s.price}</span><span class="t">${s.time}</span></div>
-      </article>`).join('');
+    list.innerHTML = '<ul>' + SERVICES.filter(s => !only || only.includes(s.id)).map(s => `
+      <li class="item" id="${s.id}">
+        <div class="top"><h3>${esc(s.name)}</h3><span class="dots" aria-hidden="true"></span><b class="price">from ${s.price}</b></div>
+        <p>${esc(s.text)} <span class="t">${esc(s.time)}</span></p>
+      </li>`).join('') + '</ul>';
   }
 
   /* ---------- problem checker ---------- */
@@ -147,19 +132,25 @@
     const draw = () => {
       aBox.innerHTML = areas.map(a => `<button type="button" aria-pressed="${a === area}" data-a="${esc(a)}">${esc(a)}</button>`).join('');
       sBox.innerHTML = SYMPTOMS.map((x, i) => (area === 'All' || x.area === area) ?
-        `<button type="button" aria-pressed="${i === pick}" data-i="${i}"><span>${esc(x.s)}</span><span aria-hidden="true">→</span></button>` : '').join('');
-      if (pick < 0) { res.innerHTML = '<p class="empty">Pick the thing your car is doing. We will show you the service that fixes it, what we check and how soon you should come in.</p>'; return; }
+        `<button type="button" aria-pressed="${i === pick}" data-i="${i}"><span>${esc(x.s)}</span><span aria-hidden="true">›</span></button>` : '').join('');
+      const head = '<div class="th"><span>Job card</span><span>Sample · not a diagnosis</span></div>';
+      if (pick < 0) {
+        res.innerHTML = head + `<dl><dt>Complaint</dt><dd class="blank"></dd><dt>Likely job</dt><dd class="blank"></dd><dt>Urgency</dt><dd class="blank"></dd></dl>
+          <p class="empty">Pick what the car is doing and this card fills itself in.</p>`;
+        return;
+      }
       const x = SYMPTOMS[pick], s = byId[x.svc];
-      res.innerHTML = `
-        <div class="kicker">You said: ${esc(x.s)}</div>
-        <h2>${esc(s.name)}</h2>
-        <div class="meter" aria-hidden="true">${[1,2,3].map(n => `<i style="background:${n <= x.u ? (x.u === 3 ? 'var(--red)' : 'var(--yel)') : ''}"></i>`).join('')}</div>
-        <span class="urg u${x.u}">${URG[x.u]}</span>
-        <p>${esc(x.why)}</p>
-        <h3>What we check</h3>
-        <ul>${x.check.map(c => `<li>${esc(c)}</li>`).join('')}</ul>
-        <div class="meta" style="margin-bottom:20px"><span class="p">From ${s.price}</span><span class="t">${s.time}</span></div>
-        <div class="row"><a class="btn" href="contact.html?service=${s.id}">Book this</a><a class="btn ghost" href="services.html#${s.id}">See the service</a></div>`;
+      res.innerHTML = head + `
+        <dl>
+          <dt>Complaint</dt><dd>${esc(x.s)}</dd>
+          <dt>Likely job</dt><dd class="job">${esc(s.name)}</dd>
+          <dt>Urgency</dt><dd><span class="urg u${x.u}">${URG[x.u]}</span></dd>
+          <dt>From</dt><dd>${s.price} · ${esc(s.time)}</dd>
+        </dl>
+        <p class="why">${esc(x.why)}</p>
+        <h3>We'll check</h3>
+        <ul class="checks">${x.check.map(c => `<li>${esc(c)}</li>`).join('')}</ul>
+        <div class="row"><a class="btn" href="contact.html?service=${s.id}">Book this job</a><a class="txt" href="services.html#${s.id}">See it on the price list</a></div>`;
     };
     aBox.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { area = b.dataset.a; draw(); } });
     sBox.addEventListener('click', e => {

@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Problem checker · Torque Yard</title>
-<meta name="claude:search" content="Torque Yard is a website for a made-up independent car garage, in a light workshop style: concrete-white pages, black type and dial plates, safety-yellow accents and wide heavy headings. It has a home page with an animated rev counter that sweeps to the redline on load, a services list with sample prices, a problem checker that matches car symptoms to a service, an about page and a booking form. Similar to a local auto repair shop or mechanic website.">
+<meta name="claude:search" content="Torque Yard is a website for a made-up independent car garage, styled like a real workshop: a painted price board, a job board of cars on the lifts, paper job cards, slab signwriter lettering and safety-yellow tape labels. It has a home page with an animated rev counter that sweeps to the redline on load, a services list with sample prices, a problem checker that matches car symptoms to a service, an about page and a booking form. Similar to a local auto repair shop or mechanic website.">
 <meta name="robots" content="noindex">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,600..900&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Zilla+Slab:wght@500;600;700&family=Public+Sans:wght@400;500;600;700&family=Saira+Stencil+One&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 <script>document.documentElement.classList.remove('no-js')</script>
 </head>
@@ -17,17 +17,17 @@
 <div class="demo" role="note"><strong>Demo</strong>Torque Yard is a made-up garage. This is a demo website: nothing here is a real business, and no form sends anything.</div>
 <header class="top">
   <div class="wrap">
-    <a class="logo" href="index.html"><b>TY</b> Torque Yard</a>
+    <a class="logo" href="index.html"><b>TY</b><span>Torque Yard</span></a>
     <button class="menu" type="button" aria-expanded="false" aria-controls="mainnav">Menu</button>
     <nav id="mainnav" aria-label="Main"><ul class="links"><li><a href="index.html">Home</a></li><li><a href="services.html">Services</a></li><li><a href="checker.html" aria-current=page>Problem checker</a></li><li><a href="about.html">About</a></li><li><a href="contact.html">Contact</a></li></ul></nav>
   </div>
 </header>
 <main id="main">
-<div class="band"><div class="wrap"><h1>Problem checker</h1><p>Pick what your car is doing. See the service that fixes it and how soon to come in.</p></div></div><div class="hazard"></div>
+<div class="band"><div class="wrap"><p class="tape">Self check</p><h1>Problem checker</h1><p class="sub">Pick what your car is doing. We'll fill in the job card: the likely job, how soon to come in, and what we'd check.</p></div></div>
 <section>
   <div class="wrap checker" id="checker">
     <div>
-      <h2 style="font-size:32px">What is it doing?</h2>
+      <h2 class="h3">What is it doing?</h2>
       <div class="areas" role="group" aria-label="Filter by area"></div>
       <div class="sym" role="group" aria-label="Symptoms"></div>
     </div>
@@ -41,7 +41,7 @@
 <footer>
   <div class="wrap">
     <div>
-      <a class="logo" href="index.html"><b>TY</b> Torque Yard</a>
+      <a class="logo" href="index.html"><b>TY</b><span>Torque Yard</span></a>
       <p style="margin-top:10px">A demo website for a made-up car garage.</p>
     </div>
     <nav aria-label="Footer">

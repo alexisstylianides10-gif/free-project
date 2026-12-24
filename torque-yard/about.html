@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>About · Torque Yard</title>
-<meta name="claude:search" content="Torque Yard is a website for a made-up independent car garage, in a light workshop style: concrete-white pages, black type and dial plates, safety-yellow accents and wide heavy headings. It has a home page with an animated rev counter that sweeps to the redline on load, a services list with sample prices, a problem checker that matches car symptoms to a service, an about page and a booking form. Similar to a local auto repair shop or mechanic website.">
+<meta name="claude:search" content="Torque Yard is a website for a made-up independent car garage, styled like a real workshop: a painted price board, a job board of cars on the lifts, paper job cards, slab signwriter lettering and safety-yellow tape labels. It has a home page with an animated rev counter that sweeps to the redline on load, a services list with sample prices, a problem checker that matches car symptoms to a service, an about page and a booking form. Similar to a local auto repair shop or mechanic website.">
 <meta name="robots" content="noindex">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,600..900&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Zilla+Slab:wght@500;600;700&family=Public+Sans:wght@400;500;600;700&family=Saira+Stencil+One&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 <script>document.documentElement.classList.remove('no-js')</script>
 </head>
@@ -17,48 +17,47 @@
 <div class="demo" role="note"><strong>Demo</strong>Torque Yard is a made-up garage. This is a demo website: nothing here is a real business, and no form sends anything.</div>
 <header class="top">
   <div class="wrap">
-    <a class="logo" href="index.html"><b>TY</b> Torque Yard</a>
+    <a class="logo" href="index.html"><b>TY</b><span>Torque Yard</span></a>
     <button class="menu" type="button" aria-expanded="false" aria-controls="mainnav">Menu</button>
     <nav id="mainnav" aria-label="Main"><ul class="links"><li><a href="index.html">Home</a></li><li><a href="services.html">Services</a></li><li><a href="checker.html">Problem checker</a></li><li><a href="about.html" aria-current=page>About</a></li><li><a href="contact.html">Contact</a></li></ul></nav>
   </div>
 </header>
 <main id="main">
-<div class="band"><div class="wrap"><h1>About the yard</h1><p>Six lifts, one rule: tell people the truth about their car.</p></div></div><div class="hazard"></div>
+<div class="band"><div class="wrap"><p class="tape">Since bay 1</p><h1>About the yard</h1><p class="sub">Six lifts on a back street, and one rule: tell people the truth about their car.</p></div></div>
 <section>
-  <div class="wrap two">
-    <div>
+  <div class="wrap split">
+    <div class="prose">
       <h2>Grease, not gloss</h2>
       <p>Torque Yard started in a single rented bay with one lift and a borrowed scan tool. The idea was simple: find the real fault, show the customer, charge a fair price for fixing it.</p>
-      <p>We still work that way. You get photos of what we found, a written quote before any work, and your old parts back if you ask. If something can wait, we tell you. If it cannot, we tell you that too.</p>
+      <p>We still work that way. You get photos of what we found, a written quote before any work, and your old parts back if you ask. If something can wait, we tell you. If it can't, we tell you that too.</p>
     </div>
-    <ol class="timeline">
-      <li><b>Bay 1</b>One lift, one tech, a lot of oil changes.</li>
-      <li><b>Bay 3</b>Added diagnostics and a proper alignment rig.</li>
-      <li><b>Big shed</b>Moved to Example Street. Six lifts, a parts room and coffee that is mostly acceptable.</li>
+    <ol class="years">
+      <li><span class="bayno">Bay 1</span><p>One lift, one tech, a lot of oil changes.</p></li>
+      <li><span class="bayno">Bay 3</span><p>Added diagnostics and a proper alignment rig.</p></li>
+      <li><span class="bayno">Big shed</span><p>Moved to Example Street. Six lifts, a parts room and coffee that is mostly acceptable.</p></li>
     </ol>
   </div>
 </section>
-<section class="alt">
+<section class="ruled">
   <div class="wrap">
-    <h2>The crew</h2>
-    <p class="note" style="margin-top:-6px">Sample team for a made-up garage.</p>
-    <div class="crew">
-      <div><h3>Ray Okafor</h3><em>Workshop lead</em><p>Hears a bad wheel bearing from the car park.</p></div>
-      <div><h3>Mia Lindqvist</h3><em>Diagnostics</em><p>Lives in wiring diagrams. Fears no intermittent fault.</p></div>
-      <div><h3>Dev Patel</h3><em>Brakes and suspension</em><p>Torques every bolt to spec, then checks it again.</p></div>
-      <div><h3>Sam Ortiz</h3><em>Service desk</em><p>The one who calls you back inside the hour.</p></div>
-    </div>
+    <div class="headrow"><h2>The crew</h2><p class="note">Sample team for a made-up garage.</p></div>
+    <ul class="crew">
+      <li><b>Ray Okafor</b><span>Workshop lead</span><p>Hears a bad wheel bearing from the car park.</p></li>
+      <li><b>Mia Lindqvist</b><span>Diagnostics</span><p>Lives in wiring diagrams. Fears no intermittent fault.</p></li>
+      <li><b>Dev Patel</b><span>Brakes and suspension</span><p>Torques every bolt to spec, then checks it again.</p></li>
+      <li><b>Sam Ortiz</b><span>Service desk</span><p>The one who calls you back inside the hour.</p></li>
+    </ul>
   </div>
 </section>
-<section>
-  <div class="wrap">
-    <h2>How we work</h2>
-    <ol class="steps">
-      <li><h3>Show</h3><p>Photos or a look under the car for every fault we report.</p></li>
-      <li><h3>Price</h3><p>Written quote first. No surprise add-ons.</p></li>
-      <li><h3>Prioritise</h3><p>We split jobs into now, soon and can wait.</p></li>
-      <li><h3>Stand by it</h3><p>Parts and labour guaranteed for 12 months.</p></li>
-    </ol>
+<section class="ruled">
+  <div class="wrap split">
+    <h2>House rules</h2>
+    <ul class="rules">
+      <li><b>Show it.</b> Photos, or a look under the car, for every fault we report.</li>
+      <li><b>Price it.</b> Written quote first. No surprise extras on the bill.</li>
+      <li><b>Sort it.</b> We split jobs into now, soon and can wait.</li>
+      <li><b>Stand by it.</b> Parts and labour guaranteed for 12 months.</li>
+    </ul>
   </div>
 </section>
 
@@ -67,7 +66,7 @@
 <footer>
   <div class="wrap">
     <div>
-      <a class="logo" href="index.html"><b>TY</b> Torque Yard</a>
+      <a class="logo" href="index.html"><b>TY</b><span>Torque Yard</span></a>
       <p style="margin-top:10px">A demo website for a made-up car garage.</p>
     </div>
     <nav aria-label="Footer">

@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Services · Torque Yard</title>
-<meta name="claude:search" content="Torque Yard is a website for a made-up independent car garage, in a light workshop style: concrete-white pages, black type and dial plates, safety-yellow accents and wide heavy headings. It has a home page with an animated rev counter that sweeps to the redline on load, a services list with sample prices, a problem checker that matches car symptoms to a service, an about page and a booking form. Similar to a local auto repair shop or mechanic website.">
+<meta name="claude:search" content="Torque Yard is a website for a made-up independent car garage, styled like a real workshop: a painted price board, a job board of cars on the lifts, paper job cards, slab signwriter lettering and safety-yellow tape labels. It has a home page with an animated rev counter that sweeps to the redline on load, a services list with sample prices, a problem checker that matches car symptoms to a service, an about page and a booking form. Similar to a local auto repair shop or mechanic website.">
 <meta name="robots" content="noindex">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,600..900&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Zilla+Slab:wght@500;600;700&family=Public+Sans:wght@400;500;600;700&family=Saira+Stencil+One&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 <script>document.documentElement.classList.remove('no-js')</script>
 </head>
@@ -17,27 +17,29 @@
 <div class="demo" role="note"><strong>Demo</strong>Torque Yard is a made-up garage. This is a demo website: nothing here is a real business, and no form sends anything.</div>
 <header class="top">
   <div class="wrap">
-    <a class="logo" href="index.html"><b>TY</b> Torque Yard</a>
+    <a class="logo" href="index.html"><b>TY</b><span>Torque Yard</span></a>
     <button class="menu" type="button" aria-expanded="false" aria-controls="mainnav">Menu</button>
     <nav id="mainnav" aria-label="Main"><ul class="links"><li><a href="index.html">Home</a></li><li><a href="services.html" aria-current=page>Services</a></li><li><a href="checker.html">Problem checker</a></li><li><a href="about.html">About</a></li><li><a href="contact.html">Contact</a></li></ul></nav>
   </div>
 </header>
 <main id="main">
-<div class="band"><div class="wrap"><h1>Services</h1><p>Ten core jobs, one workshop. Prices are where we start; your written quote is the price you pay.</p></div></div><div class="hazard"></div>
+<div class="band"><div class="wrap"><p class="tape">Price list</p><h1>Services and prices</h1><p class="sub">Ten jobs we do every week. Prices are where we start; after we look at the car, your written quote is the price you pay.</p></div></div>
 <section>
   <div class="wrap">
-    <div class="grid" id="services"></div>
-    <p class="note">Sample prices for a made-up garage. Labour times are typical for a mid-size car.</p>
+    <div class="board" id="services"></div>
+    <p class="note">Sample prices for a made-up garage, in euros. Labour times are typical for a mid-size car.</p>
   </div>
 </section>
-<div class="cta"><div class="wrap"><div><h2>Not sure which one you need?</h2><a class="btn" href="checker.html">Problem checker</a></div></div></div>
+<section class="strip">
+  <div class="wrap"><p>Not sure which one you need?</p><a class="btn" href="checker.html">Use the problem checker</a></div>
+</section>
 
 </main>
 <div class="hazard"></div>
 <footer>
   <div class="wrap">
     <div>
-      <a class="logo" href="index.html"><b>TY</b> Torque Yard</a>
+      <a class="logo" href="index.html"><b>TY</b><span>Torque Yard</span></a>
       <p style="margin-top:10px">A demo website for a made-up car garage.</p>
     </div>
     <nav aria-label="Footer">

@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Contact · Torque Yard</title>
-<meta name="claude:search" content="Torque Yard is a website for a made-up independent car garage, in a light workshop style: concrete-white pages, black type and dial plates, safety-yellow accents and wide heavy headings. It has a home page with an animated rev counter that sweeps to the redline on load, a services list with sample prices, a problem checker that matches car symptoms to a service, an about page and a booking form. Similar to a local auto repair shop or mechanic website.">
+<meta name="claude:search" content="Torque Yard is a website for a made-up independent car garage, styled like a real workshop: a painted price board, a job board of cars on the lifts, paper job cards, slab signwriter lettering and safety-yellow tape labels. It has a home page with an animated rev counter that sweeps to the redline on load, a services list with sample prices, a problem checker that matches car symptoms to a service, an about page and a booking form. Similar to a local auto repair shop or mechanic website.">
 <meta name="robots" content="noindex">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,600..900&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Zilla+Slab:wght@500;600;700&family=Public+Sans:wght@400;500;600;700&family=Saira+Stencil+One&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 <script>document.documentElement.classList.remove('no-js')</script>
 </head>
@@ -17,16 +17,17 @@
 <div class="demo" role="note"><strong>Demo</strong>Torque Yard is a made-up garage. This is a demo website: nothing here is a real business, and no form sends anything.</div>
 <header class="top">
   <div class="wrap">
-    <a class="logo" href="index.html"><b>TY</b> Torque Yard</a>
+    <a class="logo" href="index.html"><b>TY</b><span>Torque Yard</span></a>
     <button class="menu" type="button" aria-expanded="false" aria-controls="mainnav">Menu</button>
     <nav id="mainnav" aria-label="Main"><ul class="links"><li><a href="index.html">Home</a></li><li><a href="services.html">Services</a></li><li><a href="checker.html">Problem checker</a></li><li><a href="about.html">About</a></li><li><a href="contact.html" aria-current=page>Contact</a></li></ul></nav>
   </div>
 </header>
 <main id="main">
-<div class="band"><div class="wrap"><h1>Contact and booking</h1><p>Tell us the car and the problem. The desk calls back within one working hour.</p></div></div><div class="hazard"></div>
+<div class="band"><div class="wrap"><p class="tape">Booking</p><h1>Book a slot</h1><p class="sub">Tell us the car and the problem. The desk calls back within one working hour.</p></div></div>
 <section>
-  <div class="wrap two">
+  <div class="wrap split">
     <form id="book" novalidate>
+      <div class="formhead"><span>Booking slip</span><span>Demo, does not send</span></div>
       <div class="pair">
         <label for="name">Name<input id="name" name="name" autocomplete="name" required></label>
         <label for="phone">Phone<input id="phone" name="phone" type="tel" autocomplete="tel"></label>
@@ -41,9 +42,12 @@
       <div class="ok" id="done" hidden tabindex="-1"></div>
     </form>
     <div class="info" id="hours">
-      <b>Workshop</b><p>123 Example Street, Demo Town</p>
-      <b>Phone</b><p>+357 00 000000 (fake number)</p>
-      <b>Email</b><p>hello@torque-yard.example</p>
+      <dl>
+        <dt>Workshop</dt><dd>123 Example Street, Demo Town</dd>
+        <dt>Phone</dt><dd>+357 00 000000 (fake number)</dd>
+        <dt>Email</dt><dd>hello@torque-yard.example</dd>
+      </dl>
+      <h2 class="h3">Opening hours</h2>
       <table class="hours"><tbody>
         <tr><td>Monday to Friday</td><td>07:30–18:00</td></tr>
         <tr><td>Saturday</td><td>08:00–13:00</td></tr>
@@ -59,7 +63,7 @@
 <footer>
   <div class="wrap">
     <div>
-      <a class="logo" href="index.html"><b>TY</b> Torque Yard</a>
+      <a class="logo" href="index.html"><b>TY</b><span>Torque Yard</span></a>
       <p style="margin-top:10px">A demo website for a made-up car garage.</p>
     </div>
     <nav aria-label="Footer">
