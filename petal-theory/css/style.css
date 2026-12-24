@@ -8,10 +8,13 @@
   --blush:light-dark(#fde6ee,#3a2440);
   --lilac:light-dark(#efe2fb,#2e2140);
   --ink:light-dark(#4a2546,#fbe7f1);
-  --mute:light-dark(#8a6384,#d4b6cd);
+  --mute:light-dark(#74506e,#d4b6cd);
   --line:light-dark(#f3d5e2,#4a3250);
   --rose:light-dark(#e76d96,#f28fb2);
   --rose-2:light-dark(#f4a3c0,#c97bc0);
+  --rose-ink:light-dark(#b0305f,#f6a3c2);   /* pink for text: passes WCAG AA (4.5:1) */
+  --btn:linear-gradient(135deg,#b8336a,#9a4aa5);  /* white text on it passes AA */
+  --err:light-dark(#b3261e,#ff9a8f);
   --leaf:#7fae7a;
   --shadow:0 14px 34px -16px light-dark(rgb(176 82 130 / .35),rgb(0 0 0 / .6));
   --dream:linear-gradient(160deg,light-dark(#fde4ee,#2c1a33) 0%,light-dark(#f1e3fc,#271d3b) 55%,light-dark(#fff0f5,#33203a) 100%);
@@ -35,8 +38,8 @@ p{margin:0 0 1em;max-width:62ch}
 section{padding:64px 0}
 .lead{font-size:18px;color:var(--mute)}
 .note{font-size:13px;color:var(--mute)}
-.hand{font:600 26px/1.1 var(--hand);color:var(--rose);margin:0 0 6px;transform:rotate(-2deg);transform-origin:left}
-:focus-visible{outline:3px solid var(--rose);outline-offset:3px;border-radius:12px}
+.hand{font:600 26px/1.1 var(--hand);color:var(--rose-ink);margin:0 0 6px;transform:rotate(-2deg);transform-origin:left}
+:focus-visible{outline:3px solid var(--rose-ink);outline-offset:3px;border-radius:12px}
 
 /* demo banner */
 .demo{margin:0;max-width:none;padding:8px 18px;background:linear-gradient(90deg,#f7a8c4,#d9b2f0);color:#3d1838;font-size:13px;text-align:center}
@@ -62,8 +65,8 @@ nav a:hover{color:var(--ink);background:var(--blush)}
 nav a[aria-current]{color:var(--ink);background:var(--blush);font-weight:700}
 
 /* buttons */
-.btn{display:inline-flex;align-items:center;justify-content:center;min-height:50px;padding:0 28px;border-radius:99px;background:linear-gradient(135deg,var(--rose),#d98ad8);color:#fff;text-decoration:none;font:700 16px var(--sans);border:0;cursor:pointer;box-shadow:0 10px 24px -10px rgb(231 109 150 / .7);transition:transform .25s,box-shadow .25s}
-.btn:hover{transform:translateY(-2px);box-shadow:0 14px 28px -10px rgb(231 109 150 / .8)}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:50px;padding:0 28px;border-radius:99px;background:var(--btn);color:#fff;text-decoration:none;font:700 16px var(--sans);border:0;cursor:pointer;box-shadow:0 10px 24px -10px rgb(184 51 106 / .6);transition:transform .25s,box-shadow .25s}
+.btn:hover{transform:translateY(-2px);box-shadow:0 14px 28px -10px rgb(184 51 106 / .7)}
 .btn.ghost{background:var(--card);color:var(--ink);box-shadow:var(--shadow)}
 
 /* colour bands (.plum kept as the class name for the "feature" bands) */
@@ -89,7 +92,7 @@ nav a[aria-current]{color:var(--ink);background:var(--blush);font-weight:700}
 .hero .wrap{display:block}
 .hero .copy{max-width:780px;margin:0 auto}
 .hero h1{text-transform:uppercase;font-weight:600;font-size:clamp(34px,7vw,70px);line-height:1}
-.hero h1 .script{display:block;font:600 1.45em/.85 var(--hand);text-transform:none;color:var(--rose);transform:rotate(-3deg);margin-bottom:.1em}
+.hero h1 .script{display:block;font:600 1.45em/.85 var(--hand);text-transform:none;color:var(--rose-ink);transform:rotate(-3deg);margin-bottom:.1em}
 .hero .lead{margin-inline:auto}
 .hero .acts{justify-content:center;margin-top:28px}
 .hero .art{position:relative;z-index:1;display:flex;justify-content:center;margin-top:28px}
@@ -111,7 +114,7 @@ nav a[aria-current]{color:var(--ink);background:var(--blush);font-weight:700}
 .gallery figure > div{border-radius:28px;overflow:hidden;background:linear-gradient(170deg,var(--blush),var(--lilac));aspect-ratio:5/4;display:flex;align-items:flex-end}
 .gallery figure:nth-child(3n+2) > div{background:linear-gradient(170deg,var(--lilac),var(--blush))}
 .gallery figure svg{width:100%;height:auto}
-.gallery figcaption{margin-top:8px;padding-inline:8px;font:600 22px/1.3 var(--hand);color:var(--rose)}
+.gallery figcaption{margin-top:8px;padding-inline:8px;font:600 22px/1.3 var(--hand);color:var(--rose-ink)}
 
 /* layout helpers */
 .grid{display:grid;gap:28px 24px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
@@ -131,7 +134,7 @@ nav a[aria-current]{color:var(--ink);background:var(--blush);font-weight:700}
 .card .meta{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-top:16px;padding:0 8px}
 .card h3{margin:0}
 .card p{color:var(--mute);font-size:15px;margin:6px 0 12px;padding:0 8px}
-.price{font:500 24px var(--display);color:var(--rose);white-space:nowrap}
+.price{font:500 24px var(--display);color:var(--rose-ink);white-space:nowrap}
 .tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:auto;padding:0 8px}
 .tags span{font-size:13px;padding:3px 12px;border-radius:99px;background:var(--blush);color:var(--mute)}
 
@@ -140,27 +143,27 @@ nav a[aria-current]{color:var(--ink);background:var(--blush);font-weight:700}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{min-height:44px;padding:0 18px;border-radius:99px;border:0;background:var(--blush);color:var(--ink);font:600 15px var(--sans);cursor:pointer;transition:background .2s}
 .chip:hover{background:var(--lilac)}
-.chip[aria-pressed=true]{background:linear-gradient(135deg,var(--rose),#d98ad8);color:#fff}
+.chip[aria-pressed=true]{background:var(--btn);color:#fff}
 .sort{display:flex;align-items:center;gap:8px;font-size:15px;color:var(--mute);margin-top:8px}
 select,input,textarea{font:16px var(--sans);color:var(--ink);background:var(--card);border:1.5px solid var(--line);border-radius:16px;padding:11px 16px;min-height:50px;width:100%}
 .sort select{width:auto}
-select:focus,input:focus,textarea:focus{border-color:var(--rose);outline:none;box-shadow:0 0 0 4px color-mix(in srgb,var(--rose) 20%,transparent)}
+select:focus,input:focus,textarea:focus{border-color:var(--rose-ink);outline:none;box-shadow:0 0 0 4px color-mix(in srgb,var(--rose) 20%,transparent)}
 .empty{padding:40px 0;color:var(--mute)}
 
 /* steps */
 .steps{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;padding:0;margin:0;counter-reset:s}
 .steps li{list-style:none;padding:22px 22px 8px;border-radius:26px;background:color-mix(in srgb,var(--card) 75%,transparent);box-shadow:var(--shadow);counter-increment:s}
 .steps b{display:block;font:500 24px/1.1 var(--display);margin-bottom:8px}
-.steps b::before{content:counter(s);display:inline-grid;place-items:center;width:34px;height:34px;margin-inline-end:10px;border-radius:50%;background:var(--blush);color:var(--rose);font:600 22px var(--hand);vertical-align:middle}
+.steps b::before{content:counter(s);display:inline-grid;place-items:center;width:34px;height:34px;margin-inline-end:10px;border-radius:50%;background:var(--blush);color:var(--rose-ink);font:600 22px var(--hand);vertical-align:middle}
 .steps p{color:var(--mute);font-size:15px;margin:0 0 14px}
 
 /* packages */
 .pkg{background:var(--card);border-radius:30px;padding:28px 26px;box-shadow:var(--shadow);display:flex;flex-direction:column}
-.pkg .from{font:500 42px/1 var(--display);color:var(--rose);margin:8px 0 16px}
+.pkg .from{font:500 42px/1 var(--display);color:var(--rose-ink);margin:8px 0 16px}
 .pkg .from small{font:600 14px var(--sans);color:var(--mute);margin-inline-end:6px}
 .pkg ul{padding:0;margin:0 0 16px;list-style:none}
 .pkg li{padding:9px 0;border-bottom:1px dashed var(--line);font-size:15px}
-.pkg li::before{content:"✿";color:var(--rose);margin-inline-end:10px}
+.pkg li::before{content:"✿";color:var(--rose-ink);margin-inline-end:10px}
 
 /* delivery zones */
 .zones{display:grid;gap:14px}
@@ -169,9 +172,9 @@ select:focus,input:focus,textarea:focus{border-color:var(--rose);outline:none;bo
 .zone span{font-size:14px;color:var(--mute)}
 .zone .bar{grid-column:1/-1;grid-row:2}
 .bar{height:14px;background:var(--blush);border-radius:99px;overflow:hidden}
-.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--rose-2),var(--rose),#d98ad8);border-radius:99px;width:0;transition:width 1.4s cubic-bezier(.2,.8,.2,1)}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--rose-2),var(--rose),#d98ad8);border-radius:99px}
 .zone .price{font-size:28px;text-align:end}
-.big{font:500 clamp(56px,12vw,92px)/1 var(--display);color:var(--rose);margin:0 0 .15em}
+.big{font:500 clamp(56px,12vw,92px)/1 var(--display);color:var(--rose-ink);margin:0 0 .15em}
 .big-row{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px;margin-bottom:20px}
 .big-row .big{margin:0}
 
@@ -179,13 +182,12 @@ select:focus,input:focus,textarea:focus{border-color:var(--rose);outline:none;bo
 details{background:var(--card);border-radius:22px;padding:14px 22px;margin-bottom:12px;box-shadow:var(--shadow)}
 summary{cursor:pointer;font:500 19px var(--display);list-style:none;display:flex;justify-content:space-between;align-items:center;gap:16px;min-height:44px}
 summary::-webkit-details-marker{display:none}
-summary::after{content:"+";display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:50%;background:var(--blush);color:var(--rose);font:600 22px/1 var(--sans)}
+summary::after{content:"+";display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:50%;background:var(--blush);color:var(--rose-ink);font:600 22px/1 var(--sans)}
 details[open] summary::after{content:"–"}
 details p{margin:8px 0 6px;color:var(--mute)}
 
 /* form */
 form{display:grid;gap:18px;grid-template-columns:minmax(0,1fr);background:var(--card);border-radius:30px;padding:24px 20px;box-shadow:var(--shadow)}
-label{display:grid;gap:6px;font-size:15px;font-weight:600}
 textarea{min-height:150px;resize:vertical}
 .thanks{padding:16px 18px;border-radius:18px;background:var(--blush);display:none;margin:0}
 .thanks.show{display:block}
@@ -193,6 +195,27 @@ dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px 20px;margin:0}
 dt{color:var(--mute);font-size:15px}
 dd{margin:0;overflow-wrap:anywhere}
 .side-flower{max-width:200px;margin-top:32px}
+
+.field{display:grid;gap:6px;align-content:start}
+.field label{font-size:15px;font-weight:700}
+.req{font-weight:400;color:var(--mute)}
+.err{margin:0;font-size:14px;font-weight:600;color:var(--err)}
+.err::before{content:"! ";}
+input[aria-invalid=true],textarea[aria-invalid=true]{border-color:var(--err);background:color-mix(in srgb,var(--err) 6%,var(--card))}
+.form-alert{margin:0;padding:12px 16px;border-radius:16px;background:color-mix(in srgb,var(--err) 10%,var(--card));color:var(--err);font-weight:700}
+::placeholder{color:var(--mute);opacity:1}
+
+/* phone numbers: tappable pill (demo: shows a message instead of calling) */
+.tel{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;margin:4px 0;border:1.5px solid var(--rose-ink);border-radius:99px;background:var(--card);color:var(--rose-ink);font:700 15px var(--sans);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.tel svg{width:16px;height:16px;fill:currentColor;flex:none}
+.tel:hover{background:var(--blush)}
+small{font-size:13px}
+
+/* demo messages */
+.toast{position:fixed;left:50%;bottom:20px;z-index:20;max-width:calc(100% - 32px);padding:14px 20px;border-radius:18px;background:var(--ink);color:var(--bg);font-weight:700;box-shadow:var(--shadow);transform:translate(-50%,150%);opacity:0;transition:transform .3s,opacity .3s;pointer-events:none}
+.toast.show{transform:translate(-50%,0);opacity:1}
+.credit{margin:0;font-size:14px;max-width:none}
+.credit a{color:var(--ink);font-weight:700}
 
 /* gallery strip */
 .strip{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:40px}
@@ -205,7 +228,7 @@ footer{background:var(--dream);color:var(--mute);padding:56px 0 32px;font-size:1
 footer .wrap{display:grid;grid-template-columns:minmax(0,1fr);gap:28px}
 footer .logo{color:var(--ink);margin-bottom:8px}
 footer .links a{display:block;text-decoration:none;padding:6px 0}
-footer .links a:hover{color:var(--rose)}
+footer .links a:hover{color:var(--rose-ink)}
 footer h4{color:var(--ink);font:500 18px var(--display);margin:0 0 8px}
 footer .fine{border-top:1px dashed var(--line);padding-top:24px;font-size:13px;max-width:none}
 
@@ -252,25 +275,36 @@ footer .fine{border-top:1px dashed var(--line);padding-top:24px;font-size:13px;m
   footer .wrap{grid-template-columns:1.4fr 1fr 1fr 1fr;gap:40px}
 }
 
-/* ---- blooming flowers ---- */
-.fl .p,.fl .c,.fl .leaf{transition:transform .9s cubic-bezier(.3,1.4,.5,1) calc(var(--d,0) * 1s)}
-.fl .p,.fl .c{transform-origin:100px 100px}
-.fl .p{transform:rotate(calc(var(--a) - 50deg)) scale(0)}
-.fl .c,.fl .leaf{transform:scale(0)}
-.fl .leaf{transform-box:fill-box;transform-origin:0 90%;transition-duration:.8s}
+/* ---- blooming flowers ----
+   Default: every flower is fully open, so the artwork shows with no script
+   and no animation. main.js adds .armed only when it can animate; an armed
+   flower is closed until it scrolls into view (.open). */
+.fl .p{transform-origin:100px 100px;transform:rotate(var(--a)) scale(1)}
+.fl .c{transform-origin:100px 100px;transform:scale(1)}
+.fl .leaf{transform-box:fill-box;transform-origin:0 90%;transform:scale(1)}
 .fl .leaf.l{transform-origin:100% 90%}
-.fl .stem{fill:none;stroke:var(--leaf);stroke-width:4;stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:1;transition:stroke-dashoffset .9s ease calc(var(--d,0) * 1s)}
-.open .fl .p{transform:rotate(var(--a)) scale(1)}
-.open .fl .c,.open .fl .leaf{transform:scale(1)}
-.open .fl .stem{stroke-dashoffset:0}
-.open .bar i{width:var(--w)}
-/* without JavaScript, show everything open */
-html:not(.js) .fl .p{transform:rotate(var(--a)) scale(1)}
-html:not(.js) .fl .c,html:not(.js) .fl .leaf{transform:scale(1)}
-html:not(.js) .fl .stem{stroke-dashoffset:0}
-html:not(.js) .bar i{width:var(--w)}
+.fl .stem{fill:none;stroke:var(--leaf);stroke-width:4;stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:0}
+.bar i{width:var(--w)}
+.armed .fl .p,.armed .fl .c{transition:transform .9s cubic-bezier(.3,1.4,.5,1) calc(var(--d,0) * 1s)}
+.armed .fl .leaf{transition:transform .8s cubic-bezier(.3,1.4,.5,1) calc(var(--d,0) * 1s)}
+.armed .fl .stem{transition:stroke-dashoffset .9s ease calc(var(--d,0) * 1s)}
+.armed .bar i{transition:width 1.4s cubic-bezier(.2,.8,.2,1)}
+/* closing happens out of sight, so it is instant */
+.armed:not(.open) .fl *,.armed:not(.open) .bar i{transition:none}
+.armed:not(.open) .fl .p{transform:rotate(calc(var(--a) - 50deg)) scale(0)}
+.armed:not(.open) .fl .c,.armed:not(.open) .fl .leaf{transform:scale(0)}
+.armed:not(.open) .fl .stem{stroke-dashoffset:1}
+.armed:not(.open) .bar i{width:0}
 
+/* printing never runs the animation: always print every flower open */
+@media print{
+  .armed:not(.open) .fl .p{transform:rotate(var(--a)) scale(1)}
+  .armed:not(.open) .fl .c,.armed:not(.open) .fl .leaf{transform:scale(1)}
+  .armed:not(.open) .fl .stem{stroke-dashoffset:0}
+  .armed:not(.open) .bar i{width:var(--w)}
+  .demo,header,.drift,.toast{position:static}
+}
 @media(prefers-reduced-motion:reduce){
-  .fl .p,.fl .c,.fl .leaf,.fl .stem,.bar i,.btn,.card,.bars,.bars::before,.bars::after{transition:none!important}
+  .btn,.card,.tiles a,.bars,.bars::before,.bars::after,.toast{transition:none!important}
   .drift{display:none}
 }
