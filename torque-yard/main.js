@@ -8,28 +8,28 @@
     {id:'cooling',icon:'cooling',name:'Cooling system',price:'€129',time:'2 to 4 hrs',text:'Pressure test, thermostat, radiator, hoses and water pump. Stops a hot engine turning into a dead one.'},
     {id:'electrical',icon:'electrical',name:'Battery and electrical',price:'€79',time:'1 hr',text:'Battery load test, alternator output, starter draw and the wiring gremlins nobody else will chase.'},
     {id:'suspension',icon:'suspension',name:'Suspension and steering',price:'€119',time:'2 to 3 hrs',text:'Shocks, struts, bushings, ball joints and tie rods, checked on the lift with the wheels loaded.'},
-    {id:'transmission',icon:'transmission',name:'Clutch and transmission',price:'€139',time:'Half day',text:'Fluid service, clutch inspection, slip and shift diagnosis for manuals and automatics.'},
-    {id:'tires',icon:'tires',name:'Tires and alignment',price:'€99',time:'1.5 hrs',text:'Fitting, balancing and a four-wheel laser alignment so the car tracks straight and tires last.'},
-    {id:'exhaust',icon:'exhaust',name:'Exhaust and emissions',price:'€95',time:'1 to 2 hrs',text:'Leaks, hangers, catalytic converters and O2 sensors. We prep you to pass inspection first time.'},
-    {id:'ac',icon:'ac',name:'A/C recharge',price:'€109',time:'1 hr',text:'Leak test, vacuum, recharge to spec and a vent temperature check. Cold air back by lunchtime.'}
+    {id:'transmission',icon:'transmission',name:'Clutch and gearbox',price:'€139',time:'Half day',text:'Gearbox oil change, clutch check, and slip and shift diagnosis for manuals and automatics.'},
+    {id:'tyres',icon:'tyres',name:'Tyres and alignment',price:'€99',time:'1.5 hrs',text:'Fitting, balancing and a four-wheel laser alignment so the car tracks straight and tyres last.'},
+    {id:'exhaust',icon:'exhaust',name:'Exhaust and emissions',price:'€95',time:'1 to 2 hrs',text:'Leaks, hangers, catalytic converters and O2 sensors. We get you ready to pass the MOT first time.'},
+    {id:'ac',icon:'ac',name:'Air con recharge',price:'€109',time:'1 hr',text:'Leak test, vacuum, recharge to spec and a vent temperature check. Cold air back by lunchtime.'}
   ];
   const SYMPTOMS = [
     {area:'Brakes',s:'Squealing or grinding when I brake',svc:'brakes',u:3,why:'Grinding usually means the pads are down to metal and are chewing into the discs.',check:['Pad thickness','Disc scoring and run-out','Caliper slide pins']},
     {area:'Brakes',s:'Pedal feels soft or sinks to the floor',svc:'brakes',u:3,why:'Air or moisture in the fluid, or a leak, means the brakes can fail when you need them most.',check:['Fluid level and moisture content','Lines and hoses for leaks','Master cylinder']},
     {area:'Brakes',s:'Steering wheel shakes when stopping',svc:'brakes',u:2,why:'Warped or unevenly worn discs make the wheel judder under braking.',check:['Disc run-out','Hub face condition','Wheel bolt torque']},
-    {area:'Engine',s:'Check engine light is on',svc:'diagnostics',u:2,why:'The light covers hundreds of faults, from a loose fuel cap to a misfire. A scan tells us which one.',check:['Stored and pending codes','Live sensor data','Road test to confirm']},
+    {area:'Engine',s:'Engine warning light is on',svc:'diagnostics',u:2,why:'The light covers hundreds of faults, from a loose fuel cap to a misfire. A scan tells us which one.',check:['Stored and pending codes','Live sensor data','Road test to confirm']},
     {area:'Engine',s:'Engine shakes or misfires at idle',svc:'diagnostics',u:2,why:'Worn plugs, a failing coil or a vacuum leak can make the engine stumble and waste fuel.',check:['Misfire counters per cylinder','Spark plugs and coils','Vacuum and intake leaks']},
     {area:'Engine',s:'Temperature gauge climbing into the red',svc:'cooling',u:3,why:'Overheating can warp the head in minutes. Pull over, let it cool, and tow it in if it keeps happening.',check:['Coolant level and pressure test','Thermostat and fans','Water pump and radiator']},
     {area:'Engine',s:'Oil light flickers or oil change is overdue',svc:'oil',u:2,why:'Low or old oil wears the engine fast. Cheapest fix on the list, most expensive one to skip.',check:['Oil level and condition','Leaks around the sump and seals','Filter and service reset']},
     {area:'Electrical',s:'Car clicks but will not start',svc:'electrical',u:2,why:'A single click is usually a flat battery or a tired starter motor.',check:['Battery load test','Terminals and earth straps','Starter current draw']},
     {area:'Electrical',s:'Battery keeps going flat overnight',svc:'electrical',u:1,why:'Something is drawing power with the key out, or the alternator is not charging.',check:['Parasitic draw test','Alternator output','Battery health']},
     {area:'Ride',s:'Clunk over bumps',svc:'suspension',u:2,why:'A knock over bumps points to worn bushings, drop links or a tired strut mount.',check:['Drop links and bushings','Strut mounts','Ball joints']},
-    {area:'Ride',s:'Car pulls to one side',svc:'tires',u:1,why:'Alignment knocked out by a pothole, or uneven tire pressure, makes the car drift.',check:['Tire pressures and wear','Four-wheel alignment','Steering rack and tie rods']},
-    {area:'Ride',s:'Gears slip or the clutch smells burnt',svc:'transmission',u:2,why:'A slipping clutch or low transmission fluid gets worse fast and costs more the longer it runs.',check:['Clutch bite point and wear','Transmission fluid level and colour','Mounts and linkage']},
-    {area:'Ride',s:'Vibration at highway speed',svc:'tires',u:1,why:'A wheel out of balance or a damaged tire sets up a shake around 60 to 70 mph.',check:['Wheel balance','Tire bulges and wear','Wheel bearing play']},
+    {area:'Ride',s:'Car pulls to one side',svc:'tyres',u:1,why:'Alignment knocked out by a pothole, or uneven tyre pressure, makes the car drift.',check:['Tyre pressures and wear','Four-wheel alignment','Steering rack and tie rods']},
+    {area:'Ride',s:'Gears slip or the clutch smells burnt',svc:'transmission',u:2,why:'A slipping clutch or low gearbox oil gets worse fast and costs more the longer it runs.',check:['Clutch bite point and wear','Gearbox oil level and colour','Mounts and linkage']},
+    {area:'Ride',s:'Vibration at motorway speed',svc:'tyres',u:1,why:'A wheel out of balance or a damaged tyre sets up a shake at around 100 to 110 km/h.',check:['Wheel balance','Tyre bulges and wear','Wheel bearing play']},
     {area:'Noise & smell',s:'Loud rumble from under the car',svc:'exhaust',u:2,why:'A blown exhaust is noisy and can let fumes into the cabin.',check:['Pipe and joint leaks','Hangers and heat shields','Catalytic converter']},
-    {area:'Noise & smell',s:'Sweet smell or steam from the hood',svc:'cooling',u:3,why:'That syrupy smell is coolant escaping. Stop driving before the engine overheats.',check:['Hoses and clamps','Radiator and heater core','Head gasket test']},
-    {area:'Noise & smell',s:'A/C blows warm air',svc:'ac',u:1,why:'Usually low refrigerant from a small leak, sometimes a compressor clutch.',check:['Refrigerant pressure','UV leak test','Compressor and fan']}
+    {area:'Noise & smell',s:'Sweet smell or steam from under the bonnet',svc:'cooling',u:3,why:'That syrupy smell is coolant escaping. Stop driving before the engine overheats.',check:['Hoses and clamps','Radiator and heater core','Head gasket test']},
+    {area:'Noise & smell',s:'Air con blows warm air',svc:'ac',u:1,why:'Usually low refrigerant from a small leak, sometimes a compressor clutch.',check:['Refrigerant pressure','UV leak test','Compressor and fan']}
   ];
   const URG = {1:'Book when it suits',2:'Book this week',3:'Stop driving soon'};
   const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -162,6 +162,16 @@
     draw();
   }
 
+  /* ---------- phone links: demo message instead of dialling ---------- */
+  const toast = document.createElement('div'); let tt;
+  toast.className = 'toast'; toast.setAttribute('role', 'status'); document.body.append(toast);
+  document.addEventListener('click', e => {
+    const a = e.target.closest('a.tel'); if (!a) return;
+    e.preventDefault();
+    toast.textContent = 'Demo: on your site this would call you.';
+    toast.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => toast.classList.remove('show'), 3500);
+  });
+
   /* ---------- contact form ---------- */
   const form = document.getElementById('book');
   if (form) {
@@ -169,14 +179,46 @@
     sel.innerHTML = '<option value="">Not sure yet</option>' + SERVICES.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('');
     const want = new URLSearchParams(location.search).get('service');
     if (want && byId[want]) sel.value = want;
+    const done = document.getElementById('done'), errs = document.getElementById('errs');
+    const rules = {
+      name: v => v.length < 2 ? 'Enter your name.' : '',
+      phone: v => !v ? 'Enter a phone number so the desk can call you back.' : (v.replace(/[^0-9]/g, '').length < 8 ? 'Enter a full phone number, at least 8 digits.' : ''),
+      car: v => !v ? 'Tell us the car: make, model and year.' : '',
+      msg: v => v.length < 5 ? 'Tell us what the car is doing, in a few words.' : '',
+      day: v => {
+        if (!v) return '';
+        const [y, m, d] = v.split('-').map(Number), pick = new Date(y, m - 1, d), now = new Date(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        if (pick < today) return 'Pick a day from today onwards.';
+        if (pick.getDay() === 0) return 'We are closed on Sundays. Pick Monday to Saturday.';
+        return '';
+      }
+    };
+    const LABEL = {name:'Name', phone:'Phone', car:'Car', msg:'What is it doing?', day:'Preferred day'};
+    const check = id => {
+      const el = form.querySelector('#' + id), msg = rules[id](el.value.trim()), out = form.querySelector('#' + id + '-err');
+      out.textContent = msg;
+      if (msg) el.setAttribute('aria-invalid', 'true'); else el.removeAttribute('aria-invalid');
+      return msg;
+    };
+    /* once a field has been flagged, re-check it as the person types */
+    form.addEventListener('input', e => { if (e.target.getAttribute('aria-invalid') && rules[e.target.id]) check(e.target.id); });
     form.addEventListener('submit', e => {
       e.preventDefault();
-      const name = form.querySelector('#name').value.trim() || 'there';
-      const done = document.getElementById('done');
+      done.hidden = true;
+      const bad = Object.keys(rules).map(id => [id, check(id)]).filter(x => x[1]);
+      if (bad.length) {
+        errs.hidden = false;
+        errs.innerHTML = `<p><b>Please fix ${bad.length === 1 ? 'this' : 'these ' + bad.length} before sending:</b></p><ul>` +
+          bad.map(([id, m]) => `<li><a href="#${id}">${esc(LABEL[id])}: ${esc(m)}</a></li>`).join('') + '</ul>';
+        errs.focus();
+        return;
+      }
+      errs.hidden = true; errs.innerHTML = '';
       done.hidden = false;
-      done.textContent = `Thanks, ${name}. This is a demo site, so nothing was sent and nobody will call. On a real garage site, this is where your booking would go through.`;
+      done.textContent = 'Demo: nothing was sent. On a real garage site, this is where your booking would go through.';
       form.reset();
       done.focus();
     });
+    errs.addEventListener('click', e => { const a = e.target.closest('a'); if (a) { e.preventDefault(); form.querySelector(a.getAttribute('href')).focus(); } });
   }
 }

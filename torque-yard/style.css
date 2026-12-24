@@ -3,8 +3,9 @@
    slab signwriter headings and yellow tape labels. Home opens on a dark bay.
    Base rules are for phones; min-width queries add the wider layouts. */
 :root{color-scheme:light;
-  --paper:#f2f0ea;--card:#faf9f5;--ink:#1a1a18;--ink2:#45443f;--mute:#706e66;--rule:#1a1a18;--hair:#cfccc2;
-  --board:#1d1f1c;--chalk:#ecebe4;--yel:#ffc400;--red:#d8341a;--grn:#2f8a46;
+  --paper:#f2f0ea;--card:#faf9f5;--ink:#1a1a18;--ink2:#45443f;--mute:#625f57;--rule:#1a1a18;--hair:#cfccc2;
+  --board:#1d1f1c;--chalk:#ecebe4;--yel:#ffc400;--red:#b3280e;--grn:#1f6a33;
+  --handset:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z'/%3E%3C/svg%3E");
   --head:"Zilla Slab",Rockwell,Georgia,serif;--body:"Public Sans",Arial,sans-serif;--sten:"Saira Stencil One",Impact,sans-serif}
 *{box-sizing:border-box;min-width:0}
 html{scroll-padding-top:90px}
@@ -211,6 +212,33 @@ input:focus,select:focus,textarea:focus{outline:none;background:#fff8d9}
 .hours td{padding:11px 0;border-bottom:1px solid var(--hair)}
 .hours td:last-child{text-align:right;font:700 18px var(--head)}
 
+/* tappable phone numbers (demo: show a message instead of dialling) */
+.tel{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-weight:700;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px}
+.tel::before{content:"";width:18px;height:18px;flex:none;background:currentColor;-webkit-mask:var(--handset) center/contain no-repeat;mask:var(--handset) center/contain no-repeat}
+.tel:hover{text-decoration-color:var(--yel)}
+.fake{font-size:.85em;color:var(--mute)}
+footer .fake{color:#b8b6ad}
+.toast{position:fixed;transition:transform .25s,opacity .25s,visibility .25s;left:50%;bottom:20px;transform:translate(-50%,140%);max-width:calc(100% - 32px);background:var(--ink);color:var(--paper);border:2px solid var(--yel);padding:12px 18px;font-weight:600;z-index:30;transition:transform .25s;box-shadow:4px 4px 0 var(--yel)}
+.toast{visibility:hidden;opacity:0}
+.toast.show{transform:translate(-50%,0);visibility:visible;opacity:1}
+
+/* booking form: required marks and errors */
+.reqnote{margin:4px 0 0;font-size:14px;color:var(--ink2)}
+.lab{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.req{font-size:12px;font-weight:700;color:var(--ink2);background:#e4e1d8;padding:1px 6px}
+.err{color:var(--red);font-size:14px;font-weight:600}
+.err:empty{display:none}
+.err::before{content:"! ";font-weight:800}
+input[aria-invalid=true],textarea[aria-invalid=true]{border-color:var(--red);background:#fff1ee}
+.errs{border:2px solid var(--red);background:#fff1ee;padding:12px 14px 4px}
+.errs p{margin:0 0 6px;color:var(--red)}
+.errs ul{margin:0 0 8px;padding-left:20px}
+.errs a{color:var(--ink);font-weight:600}
+
+/* crew initials */
+.ini{display:grid;place-items:center;width:44px;height:44px;margin-bottom:10px;background:var(--ink);color:var(--yel);font:400 18px/1 var(--sten);font-style:normal;letter-spacing:.04em;box-shadow:inset 0 -4px 0 var(--yel)}
+.crew li{display:block}
+
 /* footer, same on every page */
 footer{background:var(--ink);color:#b8b6ad;font-size:15px}
 footer .wrap{display:grid;grid-template-columns:minmax(0,1fr);gap:24px;padding-block:34px 26px}
@@ -221,6 +249,8 @@ footer ul{list-style:none;margin:0;padding:0}
 footer ul a{display:inline-block;padding:7px 0;color:var(--paper);text-decoration:none}
 footer ul a:hover{color:var(--yel);text-decoration:underline}
 footer p{margin:0 0 6px}
+.credit{grid-column:1/-1;margin:0;font-size:14.5px;color:var(--paper)}
+.credit a{display:inline-flex;align-items:center;min-height:44px;color:var(--yel);font-weight:600}
 .legal{grid-column:1/-1;max-width:none;border-top:1px solid #3a3a36;padding-top:16px;font-size:13.5px;color:#8f8d84}
 
 /* ---------- wider screens ---------- */

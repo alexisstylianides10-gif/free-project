@@ -1,10 +1,12 @@
 <!DOCTYPE html>
-<html lang="en" class="no-js">
+<html lang="en-GB" class="no-js">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Contact · Torque Yard</title>
+<meta name="description" content="Book a slot at Torque Yard, a demo garage website. Opening hours Mon–Fri 07:30–18:00, Sat 08:00–13:00. All contact details are fake.">
 <meta name="claude:search" content="Torque Yard is a website for a made-up independent car garage, styled like a real workshop: a painted price board, a job board of cars on the lifts, paper job cards, slab signwriter lettering and safety-yellow tape labels. It has a home page with an animated rev counter that sweeps to the redline on load, a services list with sample prices, a problem checker that matches car symptoms to a service, an about page and a booking form. Similar to a local auto repair shop or mechanic website.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
 <meta name="robots" content="noindex">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -28,23 +30,25 @@
   <div class="wrap split">
     <form id="book" novalidate>
       <div class="formhead"><span>Booking slip</span><span>Demo, does not send</span></div>
+      <p class="reqnote">Fields marked <span class="req">required</span> must be filled in.</p>
+      <div class="errs" id="errs" role="alert" tabindex="-1" hidden></div>
       <div class="pair">
-        <label for="name">Name<input id="name" name="name" autocomplete="name" required></label>
-        <label for="phone">Phone<input id="phone" name="phone" type="tel" autocomplete="tel"></label>
+        <label for="name"><span class="lab">Name <span class="req">required</span></span><input id="name" name="name" autocomplete="name" required aria-describedby="name-err"><span class="err" id="name-err"></span></label>
+        <label for="phone"><span class="lab">Phone <span class="req">required</span></span><input id="phone" name="phone" type="tel" autocomplete="tel" required aria-describedby="phone-err" placeholder="e.g. +357 00 000000"><span class="err" id="phone-err"></span></label>
       </div>
       <div class="pair">
-        <label for="car">Car<input id="car" name="car" placeholder="Make, model, year"></label>
+        <label for="car"><span class="lab">Car <span class="req">required</span></span><input id="car" name="car" placeholder="Make, model, year" required aria-describedby="car-err"><span class="err" id="car-err"></span></label>
         <label for="service">Service<select id="service" name="service"></select></label>
       </div>
-      <label for="day">Preferred day<input id="day" name="day" type="date"></label>
-      <label for="msg">What is it doing?<textarea id="msg" name="msg" placeholder="Noises, lights, smells, when it happens"></textarea></label>
+      <label for="day">Preferred day<input id="day" name="day" type="date" aria-describedby="day-err"><span class="err" id="day-err"></span></label>
+      <label for="msg"><span class="lab">What is it doing? <span class="req">required</span></span><textarea id="msg" name="msg" placeholder="Noises, lights, smells, when it happens" required aria-describedby="msg-err"></textarea><span class="err" id="msg-err"></span></label>
       <div><button class="btn" type="submit">Request a slot</button></div>
-      <div class="ok" id="done" hidden tabindex="-1"></div>
+      <div class="ok" id="done" role="status" hidden tabindex="-1"></div>
     </form>
     <div class="info" id="hours">
       <dl>
         <dt>Workshop</dt><dd>123 Example Street, Demo Town</dd>
-        <dt>Phone</dt><dd>+357 00 000000 (fake number)</dd>
+        <dt>Phone</dt><dd><a class="tel" href="tel:+35700000000">+357 00 000000</a> <span class="fake">(fake number)</span></dd>
         <dt>Email</dt><dd>hello@torque-yard.example</dd>
       </dl>
       <h2 class="h3">Opening hours</h2>
@@ -73,10 +77,11 @@
     <div>
       <h2>Fake contact details</h2>
       <p>123 Example Street, Demo Town</p>
-      <p>+357 00 000000 (fake number)</p>
+      <p><a class="tel" href="tel:+35700000000">+357 00 000000</a> <span class="fake">(fake number)</span></p>
       <p>hello@torque-yard.example</p>
       <p>Mon–Fri 07:30–18:00, Sat 08:00–13:00</p>
     </div>
+    <p class="credit">Website by <a href="../index.html">WebForge</a> · <a href="https://www.instagram.com/websitebuild.forge" target="_blank" rel="noopener">@websitebuild.forge</a></p>
     <p class="legal">Demo only. Torque Yard, its staff, prices, address, phone number and email are invented. The address, +357 00 000000 number and .example email are fake and do not reach anyone.</p>
   </div>
 </footer>
