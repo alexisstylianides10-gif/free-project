@@ -52,41 +52,85 @@
     form.addEventListener("input", draw);
     form.addEventListener("change", draw);
 
-    /* pickup date: from tomorrow, skipping Mondays (closed) */
+    /* pickup date: from tomorrow, never on a Monday or on 25 December */
     const d = $("date");
     const ymd = x => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
+    const parse = v => { const [y, m, dd] = v.split("-").map(Number); return new Date(y, m - 1, dd); };
+    const isXmas = x => x.getMonth() === 11 && x.getDate() === 25;
+    const closedWhy = x => x.getDay() === 1 ? "We're closed on Mondays. Pick another day." : isXmas(x) ? "We're closed on 25 December. Pick another day." : "";
     const first = new Date(); first.setDate(first.getDate() + 1);
-    if (first.getDay() === 1) first.setDate(first.getDate() + 1);
+    while (closedWhy(first)) first.setDate(first.getDate() + 1);
     d.min = ymd(first);
     if (!d.value) d.value = ymd(first);
 
+    const FIELDS = ["picks", "date", "slot", "name", "contact"];
+    const say = (k, msg) => {
+      $(k + "-err").textContent = msg;
+      const el = k === "picks" ? null : $(k);
+      if (el) el.toggleAttribute("aria-invalid", !!msg);
+    };
+    const check = () => {
+      const e = {};
+      if (!lines().length) e.picks = "Your basket is empty. Add at least one item with the + buttons.";
+      if (!d.value) e.date = "Choose a pickup day.";
+      else if (d.value < d.min) e.date = "Pick a day from " + parse(d.min).toLocaleDateString(undefined, { day: "numeric", month: "long" }) + " onwards.";
+      else if (closedWhy(parse(d.value))) e.date = closedWhy(parse(d.value));
+      else {
+        const hrs = HOURS[parse(d.value).getDay()];
+        const [sh, sm] = $("slot").value.split(":").map(Number);
+        const at = sh * 60 + sm;
+        if (at < hrs[0] || at > hrs[1] - 30) e.slot = `That day we're open ${hm(hrs[0])}–${hm(hrs[1])}. Pick a time before ${hm(hrs[1] - 30)}.`;
+      }
+      if (!$("name").value.trim()) e.name = "Add your name, so we know whose order it is.";
+      const c = $("contact").value.trim();
+      if (!c) e.contact = "Add a phone number or an email address.";
+      else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c) && (c.replace(/\D/g, "").length < 7 || /[^\d\s()+.-]/.test(c))) e.contact = "That doesn't look like a phone number or an email address.";
+      return e;
+    };
+    d.addEventListener("change", () => say("date", d.value && closedWhy(parse(d.value)) ? closedWhy(parse(d.value)) : ""));
+    form.addEventListener("input", e => {
+      const k = e.target.matches("input[data-price]") ? "picks" : e.target.id;
+      if (FIELDS.includes(k) && $(k + "-err").textContent && !check()[k]) say(k, "");
+    });
+
     form.addEventListener("submit", e => {
       e.preventDefault();
-      const err = $("err");
-      const L = lines();
-      if (!L.length) { err.textContent = "Add at least one item to your basket."; return; }
-      if (!d.value || d.value < d.min) { err.textContent = "Pick a day from tomorrow onwards."; return; }
-      const [y, m, dd] = d.value.split("-").map(Number);
-      const day = new Date(y, m - 1, dd);
-      const hrs = HOURS[day.getDay()];
-      if (!hrs) { err.textContent = "We're closed on Mondays. Choose another day."; return; }
-      const [sh, sm] = $("slot").value.split(":").map(Number);
-      const at = sh * 60 + sm;
-      if (at < hrs[0] || at > hrs[1] - 30) { err.textContent = `That day we're open ${hm(hrs[0])}–${hm(hrs[1])}. Pick a time inside those hours.`; return; }
-      if (!$("name").value.trim() || !$("contact").value.trim()) { err.textContent = "Add your name and a phone number or email."; return; }
-      err.textContent = "";
+      const err = check();
+      FIELDS.forEach(k => say(k, err[k] || ""));
+      const bad = FIELDS.filter(k => err[k]);
+      if (bad.length) {
+        $("err").textContent = bad.length === 1 ? "One thing to fix before you can place the order." : `${bad.length} things to fix before you can place the order.`;
+        const target = bad[0] === "picks" ? qs[0] : $(bad[0]);
+        target.focus({ preventScroll: true });
+        (bad[0] === "picks" ? $("picks-err") : target.closest(".field")).scrollIntoView({ block: "center" });
+        return;
+      }
+      $("err").textContent = "";
+      const day = parse(d.value);
       $("done-ref").textContent = "DEMO-" + Math.random().toString(36).slice(2, 7).toUpperCase();
       $("done-when").textContent = `${day.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}, ${$("slot").value}`;
       $("done-name").textContent = $("name").value.trim();
       $("done-total").textContent = $("total").textContent;
       $("done").hidden = false;
-      $("done").scrollIntoView({ behavior: "smooth", block: "start" });
+      $("done").scrollIntoView({ block: "start" });
+      $("done").focus({ preventScroll: true });
       form.reset();
       d.value = ymd(first);
       draw();
     });
     draw();
   }
+
+  /* Phone numbers: demo only, no real call */
+  const toast = $("toast");
+  let tt;
+  document.addEventListener("click", e => {
+    if (!e.target.closest("[data-tel]") || !toast) return;
+    toast.textContent = "Demo: on your site this would call you";
+    toast.hidden = false;
+    clearTimeout(tt);
+    tt = setTimeout(() => { toast.hidden = true; }, 4000);
+  });
 
   /* Open-now badge and today's row */
   const now = new Date();
