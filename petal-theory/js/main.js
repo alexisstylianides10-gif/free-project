@@ -68,41 +68,33 @@ const trio = specs => {
   ], 400, 320);
 };
 
-const hero = () => scene([
-  {f:'cosmos',          x:0,   s:.8,  stem:300, d:.5, sway:-18},
-  {f:'tulip',           x:120, s:.95, stem:250, d:.3, sway:-10},
-  {f:'daisy',           x:470, s:.75, stem:210, d:.7, sway:16},
-  {f:'anemone',         x:380, s:.9,  stem:330, d:.4, sway:12},
-  {f:'rose',            x:215, s:1.25,stem:280, d:0},
-  {f:'poppy:pink/blush',x:60,  s:.6,  stem:120, d:.9, sway:8},
-  {f:'daisy:blush',     x:520, s:.55, stem:90,  d:1,  sway:-6},
-], 640, 560);
-
-// a wide meadow along the bottom of the home hero; flowers open from the centre out
-const meadow = () => scene([
-  {f:'daisy',             x:0,    s:.6,  stem:220, sway:-12},
-  {f:'tulip',             x:90,   s:.75, stem:250, sway:10},
-  {f:'poppy:pink/blush',  x:200,  s:.55, stem:160, sway:-8},
-  {f:'cosmos',            x:270,  s:.7,  stem:280, sway:14},
-  {f:'anemone',           x:390,  s:.8,  stem:230, sway:-10},
-  {f:'daisy:blush',       x:660,  s:.55, stem:150, sway:8},
-  {f:'tulip:pink/blush',  x:720,  s:.8,  stem:270, sway:-12},
-  {f:'anemone:white',     x:840,  s:.7,  stem:200, sway:10},
-  {f:'cosmos:lilac',      x:940,  s:.75, stem:260, sway:-14},
-  {f:'poppy',             x:1060, s:.6,  stem:200, sway:10},
-  {f:'rose',              x:510,  s:.95, stem:230, sway:0},
-].map(it => ({...it, d: +(Math.abs(it.x + 100 * it.s - 600) / 900).toFixed(2)})), 1200, 320);
+// a wide meadow along the bottom of each page's hero; flowers open from the centre out.
+// v picks a different mix for each page so no two heroes look the same.
+const SLOTS = [
+  {x:0,    s:.6,  stem:220, sway:-12}, {x:90,   s:.75, stem:250, sway:10},
+  {x:200,  s:.55, stem:160, sway:-8},  {x:270,  s:.7,  stem:280, sway:14},
+  {x:390,  s:.8,  stem:230, sway:-10}, {x:660,  s:.55, stem:150, sway:8},
+  {x:720,  s:.8,  stem:270, sway:-12}, {x:840,  s:.7,  stem:200, sway:10},
+  {x:940,  s:.75, stem:260, sway:-14}, {x:1060, s:.6,  stem:200, sway:10},
+  {x:510,  s:.95, stem:230, sway:0},
+];
+const MIX = ['daisy','tulip','poppy:pink/blush','cosmos','anemone','daisy:blush','tulip:pink/blush','anemone:white','cosmos:lilac','poppy'];
+const STAR = ['rose', 'rose:pink/rose/wine', 'rose:white/blush/pink', 'tulip:pink/blush', 'anemone:pink'];
+const meadow = (v = 0) => scene(SLOTS.map((sl, i) => ({
+  ...sl,
+  f: i === SLOTS.length - 1 ? STAR[v % STAR.length] : MIX[(i + v * 3) % MIX.length],
+  d: +(Math.abs(sl.x + 100 * sl.s - 600) / 900).toFixed(2),
+})), 1200, 320);
 
 /* ---------- bloom on scroll ---------- */
 const io = 'IntersectionObserver' in window
   ? new IntersectionObserver(es => es.forEach(e => e.target.classList.toggle('open', e.isIntersecting)), {threshold:.3})
   : null;
 
-const grow = root => root.querySelectorAll('[data-f],[data-trio],[data-hero],[data-meadow],.bloom').forEach(el => {
+const grow = root => root.querySelectorAll('[data-f],[data-trio],[data-meadow],.bloom').forEach(el => {
   if (el.dataset.done) return;
   el.dataset.done = 1;
-  if (el.dataset.meadow !== undefined) el.innerHTML = meadow();
-  if (el.dataset.hero !== undefined) el.innerHTML = hero();
+  if (el.dataset.meadow !== undefined) el.innerHTML = meadow(+el.dataset.meadow || 0);
   else if (el.dataset.trio) el.innerHTML = trio(el.dataset.trio);
   else if (el.dataset.f) el.innerHTML = single(el.dataset.f, +(el.dataset.stem ?? 160));
   el.classList.add('bloom');
@@ -117,7 +109,7 @@ document.querySelectorAll('.logo').forEach(l => {
 
 /* ---------- floating petals in page headers ---------- */
 const petalCols = ['#f7b6cc', '#f4c6dc', '#e2c1f3', '#ffd3e0', '#f9a9c4'];
-document.querySelectorAll('.hero,.page-hero').forEach(h => {
+document.querySelectorAll('.hero').forEach(h => {
   const d = document.createElement('div');
   d.className = 'drift';
   d.setAttribute('aria-hidden', 'true');
@@ -187,7 +179,7 @@ if (list) {
     render();
   });
   sort.addEventListener('change', render);
-  addEventListener('hashchange', () => { const h = location.hash.slice(1); cur = OCC[h] ? h : 'all'; render(); });
+  addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h === 'shop') return; cur = OCC[h] ? h : 'all'; render(); });
   render();
 }
 
