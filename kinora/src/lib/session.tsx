@@ -7,7 +7,7 @@ import { ApiError, api } from './api'
 
 export const queryClient = new QueryClient({
   defaultOptions: {
-    queries: { staleTime: 30_000, networkMode: 'always', retry: (n, e) => n < 2 && !(e instanceof ApiError && e.status >= 400 && e.status < 500) },
+    queries: { staleTime: 30_000, networkMode: 'always', retry: (n, e) => n < 2 && navigator.onLine && !(e instanceof ApiError && e.status >= 400 && e.status < 500) },
     // Fail straight away when offline. A queued change would look saved when it is not.
     mutations: { networkMode: 'always' },
   },

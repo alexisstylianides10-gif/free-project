@@ -39,7 +39,7 @@ function Month({ date, start, events, onOpen, onPick, onNew, wide }: { date: str
           {days.map((d, i) => {
             const list = byDay.get(d) ?? []
             const outside = d.slice(0, 7) !== date.slice(0, 7)
-            const number = <span className={cx('grid size-7 place-items-center rounded-full text-sm', d === now ? 'bg-accent-ink font-semibold text-card' : outside ? 'text-muted' : 'font-medium')}>{Number(d.slice(8))}</span>
+            const number = <span className={cx('grid size-7 place-items-center rounded-full text-sm', d === now ? 'bg-accent-ink font-semibold text-card' : outside ? 'text-soft' : 'font-medium')}>{Number(d.slice(8))}</span>
             const label = `${day(d, { weekday: 'long', day: 'numeric', month: 'long' })}, ${list.length} ${list.length === 1 ? 'event' : 'events'}`
             const edge = cx(i % 7 !== 6 && 'border-r', i < 35 && 'border-b', 'border-line')
             if (!wide) {

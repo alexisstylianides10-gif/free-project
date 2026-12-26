@@ -100,12 +100,13 @@ function Trend({ data, onPick }: { data: FinanceMonth; onPick: (m: string) => vo
         const text = day(`${t.month}-01`, { month: 'long', year: 'numeric' })
         return (
           <li key={t.month} className="min-w-0 flex-1">
-            <button type="button" aria-label={`${text}: ${money(t.total, family.currency)}`} aria-current={current || undefined} onClick={() => onPick(t.month)} className="group relative flex h-full w-full flex-col items-center rounded-lg pt-1 hover:bg-sunken">
-              <span className="flex w-full flex-1 flex-col items-center justify-end border-b border-line">
+            <button type="button" aria-current={current || undefined} onClick={() => onPick(t.month)} className="group relative flex h-full w-full flex-col items-center rounded-lg pt-1 hover:bg-sunken">
+              <span className="sr-only">{`${text}: ${money(t.total, family.currency)}`}</span>
+              <span aria-hidden="true" className="flex w-full flex-1 flex-col items-center justify-end border-b border-line">
                 <span className={cx('mb-1 text-xs whitespace-nowrap tabular-nums', current ? 'font-semibold' : 'text-soft opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100')}>{money(Math.round(t.total / 100) * 100, family.currency)}</span>
                 {t.total > 0 && <span className={cx('w-6 max-w-full rounded-t bg-accent', !current && 'opacity-45 group-hover:opacity-80')} style={{ height: `${Math.max(2, (t.total / max) * 78)}%` }} />}
               </span>
-              <span className={cx('py-1.5 text-xs', current ? 'font-semibold' : 'text-soft')}>{day(`${t.month}-01`, { month: 'short' })}</span>
+              <span aria-hidden="true" className={cx('py-1.5 text-xs', current ? 'font-semibold' : 'text-soft')}>{day(`${t.month}-01`, { month: 'short' })}</span>
             </button>
           </li>
         )

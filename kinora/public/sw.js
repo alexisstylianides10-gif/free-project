@@ -4,6 +4,13 @@
  */
 const CACHE = 'kinora-shell-v1'
 
+/** Keeps files from earlier versions from piling up. The oldest go first. */
+async function store(cache, request, response) {
+  await cache.put(request, response)
+  const built = (await cache.keys()).filter((k) => new URL(k.url).pathname.startsWith('/assets/'))
+  await Promise.all(built.slice(0, -80).map((k) => cache.delete(k)))
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE)
@@ -46,7 +53,7 @@ self.addEventListener('fetch', (event) => {
       const hit = await cache.match(event.request)
       if (hit) return hit
       const res = await fetch(event.request)
-      if (res.ok) event.waitUntil(cache.put(event.request, res.clone()))
+      if (res.ok) event.waitUntil(store(cache, event.request, res.clone()))
       return res
     })())
     return
