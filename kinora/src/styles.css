@@ -1,0 +1,188 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/inter';
+
+:root {
+  --bg: #f7f8fa;
+  --card: #ffffff;
+  --sunken: #f1f3f7;
+  --ink: #17243a;
+  /* Brand secondary. Used for icons and large text; `soft` is a darker step that stays readable at small sizes. */
+  --muted: #7a8495;
+  --soft: #5b6678;
+  --line: #e8ebf0;
+  --line-strong: #d3d9e2;
+  --accent: #5279c7;
+  --accent-ink: #3a5fa9;
+  --accent-wash: #edf2fb;
+  --primary: #17243a;
+  --primary-hover: #243552;
+  --on-primary: #ffffff;
+  --danger: #b4373b;
+  --danger-wash: #fcefef;
+  --good: #2e7d5b;
+  --good-wash: #eaf5f0;
+  --warn: #92600a;
+  --warn-wash: #fdf4e3;
+  --shadow: 0 1px 2px rgb(23 36 58 / 0.04), 0 4px 16px rgb(23 36 58 / 0.04);
+  --shadow-lg: 0 12px 48px rgb(23 36 58 / 0.18);
+  --c-family: #5279c7;
+  --c-appointment: #b4637a;
+  --c-school: #2f8f83;
+  --c-work: #64748b;
+  --c-holiday: #c0822b;
+  --c-celebration: #8a63c0;
+  --c-other: #7a8495;
+  color-scheme: light;
+}
+[data-theme='dark'] {
+  --bg: #0e1622;
+  --card: #16202f;
+  --sunken: #1c283a;
+  --ink: #e9eef6;
+  --muted: #8794a9;
+  --soft: #a3afc1;
+  --line: #243145;
+  --line-strong: #34445d;
+  --accent: #7c9cdd;
+  --accent-ink: #9db8ec;
+  --accent-wash: #1d2c47;
+  --primary: #e9eef6;
+  --primary-hover: #ffffff;
+  --on-primary: #17243a;
+  --danger: #ef8b8b;
+  --danger-wash: #3a2027;
+  --good: #7cc9a6;
+  --good-wash: #17322b;
+  --warn: #e6b566;
+  --warn-wash: #362b18;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+  --shadow-lg: 0 16px 56px rgb(0 0 0 / 0.55);
+  --c-family: #7c9cdd;
+  --c-appointment: #dc8ba1;
+  --c-school: #5fc0b3;
+  --c-work: #9aa9bf;
+  --c-holiday: #e0a653;
+  --c-celebration: #b594e6;
+  --c-other: #93a0b4;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --color-bg: var(--bg);
+  --color-card: var(--card);
+  --color-sunken: var(--sunken);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-soft: var(--soft);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-wash: var(--accent-wash);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-on-primary: var(--on-primary);
+  --color-danger: var(--danger);
+  --color-danger-wash: var(--danger-wash);
+  --color-good: var(--good);
+  --color-good-wash: var(--good-wash);
+  --color-warn: var(--warn);
+  --color-warn-wash: var(--warn-wash);
+  --shadow-card: var(--shadow);
+  --shadow-pop: var(--shadow-lg);
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    scrollbar-gutter: stable;
+  }
+  body {
+    @apply bg-bg font-sans text-[15px] leading-normal text-ink antialiased;
+    font-feature-settings: 'cv11', 'ss03';
+    overscroll-behavior-y: none;
+  }
+  button,
+  [role='button'],
+  select,
+  summary {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  h1, h2, h3 {
+    text-wrap: balance;
+  }
+  /* iOS zooms the page when a focused field is smaller than 16px. */
+  input, select, textarea {
+    font-size: 16px;
+  }
+  @media (min-width: 768px) {
+    input, select, textarea {
+      font-size: 15px;
+    }
+  }
+}
+
+@utility field {
+  @apply w-full rounded-xl border border-line-strong bg-card px-3.5 py-2.5 text-ink transition-colors placeholder:text-muted;
+  min-height: 44px;
+  &:focus {
+    outline: 2px solid var(--accent);
+    outline-offset: -1px;
+    border-color: transparent;
+  }
+  &[aria-invalid='true'] {
+    border-color: var(--danger);
+  }
+}
+@utility card {
+  @apply rounded-2xl border border-line bg-card shadow-card;
+}
+@utility tint {
+  background: color-mix(in oklab, var(--tint) 14%, var(--card));
+  color: color-mix(in oklab, var(--tint) 62%, var(--ink));
+}
+
+dialog {
+  &::backdrop {
+    background: rgb(14 22 34 / 0.45);
+  }
+  &[open] {
+    animation: rise 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  &[open]::backdrop {
+    animation: fade 0.2s;
+  }
+}
+@keyframes rise {
+  from { opacity: 0; translate: 0 14px; }
+}
+@keyframes fade {
+  from { opacity: 0; }
+}
+@keyframes draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+.draw {
+  stroke-dasharray: 1;
+  animation: draw 1.6s cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+.appear {
+  animation: fade 0.6s 1s both;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after, ::backdrop {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

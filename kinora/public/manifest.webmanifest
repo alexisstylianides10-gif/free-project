@@ -1,0 +1,22 @@
+{
+  "name": "Kinora",
+  "short_name": "Kinora",
+  "description": "A private space for your family.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#F7F8FA",
+  "theme_color": "#F7F8FA",
+  "categories": ["lifestyle", "social"],
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Messages", "url": "/messages" },
+    { "name": "Calendar", "url": "/calendar" },
+    { "name": "Shopping lists", "url": "/tasks/shopping" }
+  ]
+}

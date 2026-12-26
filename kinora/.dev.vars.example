@@ -1,0 +1,8 @@
+# Secrets for local development. Copy to .dev.vars and never commit that file.
+# Settings that are not secret live in deployment.json.
+
+# Any long random text, for example the output of: openssl rand -base64 48
+BETTER_AUTH_SECRET=
+
+# Only needed when vapidPublicKey is set in deployment.json. Generate a pair with: npm run vapid
+# VAPID_PRIVATE_KEY=

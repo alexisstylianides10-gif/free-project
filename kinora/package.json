@@ -1,0 +1,49 @@
+{
+  "name": "kinora",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "cf dev",
+    "build": "cf build",
+    "preview": "vite preview",
+    "types": "cf workers types",
+    "typecheck": "cf workers types && tsc --noEmit",
+    "test": "vitest run",
+    "vapid": "node scripts/vapid.mjs",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate:local": "node scripts/migrate.mjs",
+    "db:migrate:remote": "node scripts/migrate.mjs --remote",
+    "deploy": "npm run typecheck && npm run test && npm run build && npm run db:migrate:remote && cf deploy --prebuilt"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^6.0.0",
+    "@tanstack/react-query": "^5.108.10",
+    "better-auth": "^1.7.32",
+    "drizzle-orm": "^0.45.4",
+    "hono": "^5.0.6",
+    "lucide-react": "^1.96.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router": "^8.5.5",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.2.3",
+    "@cloudflare/vitest-plugin": "^1.13.2",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^22",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@vitejs/plugin-react": "^6.4.0",
+    "cf": "^1.4.0",
+    "drizzle-kit": "^0.31.11",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^4.1.0 || ^5.0.0"
+  }
+}
