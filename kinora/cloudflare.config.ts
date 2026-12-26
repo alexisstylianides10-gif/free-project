@@ -5,7 +5,7 @@ import * as entrypoint from './worker/index.ts' with { type: 'cf-worker' }
 /** Everything specific to one deployment lives in deployment.json. Secrets are never stored in either file. */
 export default defineConfig(({ mode }) => ({
   worker: {
-    name: 'kinora',
+    name: 'kinora-family',
     entrypoint,
     compatibilityDate: '2026-12-16',
     compatibilityFlags: ['nodejs_compat'],
@@ -26,9 +26,9 @@ export default defineConfig(({ mode }) => ({
       // Typed as optional in worker/env.d.ts. In development, emails go to /api/dev/outbox instead.
       ...((mode === 'production' ? { RESEND_API_KEY: bindings.secret() } : {}) as object),
       ...((settings.vapidPublicKey ? { VAPID_PRIVATE_KEY: bindings.secret() } : {}) as object),
-      DB: bindings.d1({ name: 'kinora', id: settings.databaseId }),
+      DB: bindings.d1({ name: 'kinora-family', id: settings.databaseId }),
       // Private bucket. Never enable public access on it: files are only served through /api/media.
-      MEDIA: bindings.r2({ name: 'kinora-media' }),
+      MEDIA: bindings.r2({ name: 'kinora-family-media', jurisdiction: 'eu' }),
     },
     exports: { FamilyHub: exports.durableObject({ storage: 'sqlite' }) },
   },

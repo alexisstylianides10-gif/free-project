@@ -23,7 +23,7 @@ Open http://localhost:5173. In development no email is sent. Confirmation links 
 
 | Setting | Needed | Meaning |
 | --- | --- | --- |
-| `databaseId` | yes | ID of the D1 database. The value in the repository is a placeholder. |
+| `databaseId` | yes | ID of the D1 database. The repository names the live one. |
 | `appUrl` | yes | Public address, for example `https://family.example.com`. Used in emails and invitation links. |
 | `emailFrom` | yes | Sender on a domain verified with Resend, for example `Kinora <hello@example.com>`. |
 | `vapidPublicKey`, `vapidSubject` | for push | Public key from `npm run vapid`, and a contact such as `mailto:you@example.com`. |
@@ -47,8 +47,8 @@ Kinora uses Cloudflare Workers, D1, R2 and Durable Objects.
 
    ```bash
    npx cf auth login
-   npx cf d1 create --name kinora
-   npx cf r2 buckets create --name kinora-media
+   npx cf d1 create --name kinora-family --jurisdiction eu
+   npx cf r2 buckets create --name kinora-family-media --cf-r2-jurisdiction eu
    ```
 
 2. Fill in `deployment.json`. The database ID is in the output of the second command.
@@ -60,6 +60,10 @@ Kinora uses Cloudflare Workers, D1, R2 and Durable Objects.
    ```
 
 5. Open the site, create the first family and confirm that the email arrives. Then delete `.env.production` or move it to a password manager.
+
+### The live installation
+
+https://family.elsewhereai.app runs as the Worker `kinora-family`. Its database and media are stored in the EU. Cloudflare builds and deploys it from GitHub, and the secrets are stored on the Worker. It is separate from the Worker named `kinora`.
 
 ## Checks
 
@@ -73,7 +77,7 @@ npm test
 `tests/e2e.mjs` walks two people through the app in a real browser. It needs Playwright and a running `npm run dev`. Registration is limited to 10 per hour from one address, so after several runs clear the local limits:
 
 ```bash
-npx cf d1 raw 00000000-0000-4000-8000-000000000000 --local --sql "DELETE FROM rate_limits"
+npx cf d1 raw 1aebbe47-559a-440f-b5c5-3aff75bab978 --local --sql "DELETE FROM rate_limits"
 ```
 
 ## How it is built

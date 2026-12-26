@@ -1,8 +1,8 @@
 {
-  "databaseId": "00000000-0000-4000-8000-000000000000",
-  "appUrl": "",
-  "emailFrom": "",
-  "vapidPublicKey": "",
-  "vapidSubject": "",
+  "databaseId": "1aebbe47-559a-440f-b5c5-3aff75bab978",
+  "appUrl": "https://family.elsewhereai.app",
+  "emailFrom": "Kinora <kinora@elsewhereai.app>",
+  "vapidPublicKey": "BCFdA_wiScpwY0gTA_V56vKZVGyvwp-Lpck0Bk4RNtZiR4Ip1UIr2UvlIn90spoyenlBN70nHWsEYSEfd_ZBqJY",
+  "vapidSubject": "https://family.elsewhereai.app",
   "assistantModel": ""
 }
