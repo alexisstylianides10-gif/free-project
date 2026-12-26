@@ -6,6 +6,9 @@ import * as entrypoint from './worker/index.ts' with { type: 'cf-worker' }
 export default defineConfig(({ mode }) => ({
   worker: {
     name: 'kinora-family',
+    // Only reachable at its own domain, which is attached in the Cloudflare dashboard.
+    workersDev: false,
+    previewUrls: false,
     entrypoint,
     compatibilityDate: '2026-12-16',
     compatibilityFlags: ['nodejs_compat'],
