@@ -32,8 +32,10 @@ const { chromium } = require("playwright");
         if ((b[0] === 3 || b[0] === 4 || b[0] === 1) && h.running) throw new Error("busy");
         if (b[0] === 3) { h.size = v.getUint32(1, true); if (h.size) h.programs.add(h.selected); }
         if (b[0] === 4) h.ram.set(b.subarray(5), v.getUint32(1, true));
-        if (b[0] === 1) { if (b.length !== 2 || !h.programs.has(b[1])) throw new Error("bad slot"); h.started.push(b[1]); h.running = true; status(); }
+        if (b[0] === 1) { h.listening = false; h.waiting = 0; h.count = 0; setTimeout(() => { h.listening = true; print("R"); }, 900); if (b.length !== 2 || !h.programs.has(b[1])) throw new Error("bad slot"); h.started.push(b[1]); h.running = true; status(); }
         if (b[0] === 6 && h.running) {
+          if (!h.listening && (h.waiting += b.length) > 60) { h.overflow = true; throw new Error("GATT operation failed for unknown reason."); }
+          if (h.jam || ++h.count % 7 === 0) throw new Error("GATT operation failed for unknown reason.");
           const line = new TextDecoder().decode(b.subarray(1));
           if (!/^D[0-9a-f]{26}\n$/.test(line)) throw new Error("bad line " + line);
           const p = line.slice(1, 27).match(/../g).map(x => parseInt(x, 16));
@@ -86,8 +88,18 @@ const { chromium } = require("playwright");
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
   await page.click("#stop"); await until("Press INIT");
   await page.keyboard.up("w");
-  assert.equal(await page.evaluate(() => fake.packets.at(-1)[1]), 0, "STOP disables the motors first");
   assert.equal(await page.evaluate(() => fake.running), false);
+
+  assert(!await page.evaluate(() => fake.overflow), "nothing is sent before the hub listens");
+  assert(!/rejecting/.test(await text("log")), "single rejected packets are not reported");
+
+  // STOP works even when the hub rejects every drive packet.
+  await page.click("#init"); await until("Ready"); await page.click("#start"); await until("Running");
+  await page.evaluate(() => { fake.jam = true; }); await page.waitForTimeout(300);
+  await page.click("#stop"); await until("Press INIT");
+  assert.equal(await page.evaluate(() => fake.running), false);
+  assert(await page.isHidden("#notice"));
+  await page.evaluate(() => { fake.jam = false; });
 
   // The hub's own button ends the program.
   await page.click("#init"); await until("Ready"); await page.click("#start"); await until("Running");

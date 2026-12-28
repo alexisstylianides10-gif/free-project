@@ -4,7 +4,8 @@
 # Line in:   D + 13 bytes in hex: sequence, enabled, six signed power bytes (ports A-F),
 #            shooter port (255 = none), shot counter, signed 16-bit angle,
 #            return flag + 2 * (wind-up angle / 10)
-# Lines out: E sequence missing-ports-mask
+# Lines out: R once, when it starts listening
+#            E sequence missing-ports-mask
 #            T millivolts [port:device id:kind:angle:speed ...]   kind M = motor, D = no rotation sensor,
 #            X = nothing usable, with the error number in place of the angle
 from pybricks.hubs import PrimeHub
@@ -98,6 +99,7 @@ shots = home = None
 phase = 0  # 0 resting, 1 kicking, 2 returning, 3 winding up
 since = wind = angle = sign = shooter = 0
 last = report = looked = clock.time()
+print("R")
 
 while True:
     now = clock.time()
