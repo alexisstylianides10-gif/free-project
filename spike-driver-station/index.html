@@ -388,7 +388,7 @@ async function linkBluetooth(onData, onClose) {
     await tx.startNotifications();
     device.addEventListener("gattserverdisconnected", onClose, { once: true });
     if (!gatt.connected) throw new Error("The hub disconnected while connecting.");
-    return { via: "Bluetooth", name: device.name, pybricks, // Drive packets go without waiting for a receipt where the hub allows it: that is far less traffic.
+    return { via: "Bluetooth", name: device.name, pybricks, // Quick packets go without a receipt. They are only tried when confirmed ones keep failing.
       write: (b, fast) => pybricks && !(fast && rx.properties && rx.properties.writeWithoutResponse) ? rx.writeValueWithResponse(b) : rx.writeValueWithoutResponse(b), close: () => gatt.disconnect() };
   } catch (e) {
     gatt.disconnect();
@@ -564,10 +564,12 @@ class Hub {
 }
 
 // The same interface for hubs with Pybricks firmware.
+let quickPackets = false;
 class PybricksHub extends Hub {
   constructor(events, link) {
     super(events, link);
     this.running = false; this.slot = 0; this.line = ""; this.paced = true;
+    this.careful = !quickPackets;
     const decoder = new TextDecoder();
     this.data = b => {
       if (b[0] === 0 && b.length >= 5) this.status(b);
@@ -645,7 +647,7 @@ class PybricksHub extends Hub {
 
 /* ---------- Robot configuration ---------- */
 const $ = id => document.getElementById(id);
-const VERSION = 14;
+const VERSION = 15;
 const PORT_NAMES = ["A", "B", "C", "D", "E", "F"];
 const MOTORS = { left: "Left drive", right: "Right drive", att1: "Collector 1", att2: "Collector 2", shooter: "Shooter" };
 const config = { left: 2, leftRev: true, right: 5, rightRev: false, att1: -1, att1Rev: false, att2: -1, att2Rev: true, shooter: 4, shooterRev: true, angle: 300, windup: 180, comeBack: true, power: 70, slot: 19, timer: true };
@@ -856,6 +858,7 @@ async function connect(opener) {
 }
 async function disconnect() {
   attempt++;
+  resumeInit = false;
   const h = hub;
   if (!h) { notice(); setState("off"); return; }
   await stop();
@@ -872,10 +875,12 @@ async function reconnect() {
     for (const link of [linkUsb, linkBluetooth]) {
       if (id !== attempt) return;
       if (link === linkUsb ? !(await usbPorts()).length : !bluetoothDevice) continue;
-      try { await attach(link, id); return; } catch { /* try again */ }
+      try { await attach(link, id); } catch { continue; }
+      if (resumeInit) { resumeInit = false; init(true); }
+      return;
     }
   }
-  if (id === attempt) { setState("off"); notice("Could not reconnect. Connect the hub again."); }
+  if (id === attempt) { resumeInit = false; setState("off"); notice("Could not reconnect. Connect the hub again."); }
 }
 // A hub allowed once connects as soon as its cable is plugged in, or when the page opens.
 async function autoUsb() {
@@ -894,14 +899,18 @@ function sendDrive(powers) {
     config.shooter & 255, shots, ...Protocol.u16(config.shooterRev ? -config.angle : config.angle), (config.comeBack ? 1 : 0) | (config.windup / 10) << 1]);
 }
 
-async function init() {
+const INIT_RETRIES = 2;
+let retries = 0, resumeInit = false;
+async function init(again) {
   if (state !== "idle") return;
+  if (again !== true) { retries = 0; quickPackets = false; }
   log("INIT: " + selected.name);
   const token = ++runToken, h = hub, op = selected;
   const check = () => { if (token !== runToken) throw new Error("cancelled"); };
   notice();
   missing = 0;
   setState("initializing");
+  programEnded = false;
   initJob = (async () => {
     await h.stopProgram(isSlot(op) ? op.slot : config.slot);
     check();
@@ -935,6 +944,17 @@ async function init() {
   try { await initJob; }
   catch (e) {
     if (token !== runToken) return; // STOP or a disconnect is handling it
+    if (h.link.via === "Bluetooth" && !isSlot(op) && !programEnded && retries < INIT_RETRIES) {
+      // Most failures are a bad link: make a new one, end what is running, and try again.
+      retries++;
+      quickPackets = retries === INIT_RETRIES;
+      log(`INIT failed: ${e.message} Trying again (${retries} of ${INIT_RETRIES})`, true);
+      resumeInit = true;
+      stopOwed = config.slot;
+      h.link.close();
+      h.closed();
+      return;
+    }
     notice("INIT failed: " + e.message);
     await stop();
   }

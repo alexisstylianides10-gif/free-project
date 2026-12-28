@@ -133,7 +133,7 @@ const { chromium } = require("playwright");
   await page.selectOption("#tele", "0");
   await page.click("#init"); await until("Ready"); await page.click("#start"); await until("Running");
   await page.waitForTimeout(200);
-  assert(await page.evaluate(() => fake.fast > 0), "drive packets use the fast way");
+  assert.equal(await page.evaluate(() => fake.fast), 0, "drive packets are confirmed");
   await page.evaluate(() => { fake.broken = true; });
   await page.click("#stop"); await until("Reconnecting");
   assert.match(await text("notice"), /STOP was not confirmed/);
@@ -142,10 +142,18 @@ const { chromium } = require("playwright");
   assert.match(await text("log"), /STOP confirmed after reconnecting/);
   await page.click("#init"); await until("Ready"); await page.click("#stop"); await until("Press INIT");
 
-  // Packets sent without a receipt get lost: INIT switches to confirmed ones.
-  await page.evaluate(() => { fake.dropFast = true; });
-  await page.click("#init"); await until("Ready"); await page.click("#stop"); await until("Press INIT");
-  assert.match(await text("log"), /switching to confirmed/);
+  // INIT on a broken link reconnects and gets to Ready with no more clicks, but does not start.
+  await page.evaluate(() => { fake.broken = true; });
+  await page.click("#init"); await until("Reconnecting"); await until("Ready");
+  assert.match(await text("log"), /Trying again \(1 of 2\)/);
+  await page.waitForTimeout(200);
+  assert.equal(await page.evaluate(() => fake.packets.at(-1)[1]), 0);
+  await page.click("#stop"); await until("Press INIT");
+  // Cancel while reconnecting also cancels the retry.
+  await page.evaluate(() => { fake.broken = true; });
+  await page.click("#init"); await until("Reconnecting"); await page.click("#connect"); await until("Connect a hub");
+  await page.click("#connect"); await until("Press INIT"); await page.waitForTimeout(300);
+  assert.equal(await text("state"), "Press INIT");
   // A crash during INIT is reported at once.
   await page.evaluate(() => { fake.crash = true; });
   await page.click("#init");
