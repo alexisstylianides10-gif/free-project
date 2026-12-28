@@ -74,6 +74,7 @@ summary { cursor: pointer; font-weight: 600; min-height: 28px; }
   <div class="pad" id="pad1">Gamepad 1</div>
   <div class="pad" id="pad2">Gamepad 2</div>
   <div id="padhint" role="status" hidden>Controller found. Press Start + A (or Start + B for gamepad 2).</div>
+  <div class="stat"><span>Version</span><b id="version"></b></div>
   <div class="grow"></div>
   <button id="demo">Demo hub</button>
   <button id="usb">Connect USB cable</button>
@@ -246,7 +247,7 @@ except Exception as e:
 </script>
 
 <!-- Compiled from pybricks_hub.py by build_pybricks.py. -->
-<script type="text/plain" id="pybricks-program">SQoAAF9fbWFpbl9fAE0GAB9rBR5weWJyaWNrc19odWIucHkADxBQcmltZUh1YgAacHlicmlja3MuaHVicwASUFVQRGV2aWNlACRweWJyaWNrcy5pb2RldmljZXMACFBvcnQAJnB5YnJpY2tzLnBhcmFtZXRlcnMADkRDTW90b3IACk1vdG9yACZweWJyaWNrcy5wdXBkZXZpY2VzABJTdG9wV2F0Y2gACHdhaXQAHHB5YnJpY2tzLnRvb2xzAAhwb2xsAA51c2VsZWN0AApzdGRpbgAIdXN5cwACQQACQgACQwACRAACRQACRgAQcmVnaXN0ZXIAAlgACHRpbWUAAlIABGRjAApicmFrZQACTQAKYW5nbGUAAlQADmJhdHRlcnkADnZvbHRhZ2UAeQpzcGVlZAAJgVEUZmluZF9tb3RvcgAIaW5mbwCBN3sKcmVzZXQAFmZpbmRfbW90b3JzAAxzaWduZWQAFnJlYWRfcGFja2V0AAxidWZmZXIAgXsUPGxpc3Rjb21wPgAKUE9SVFMAFldBVENIRE9HX01TABpXSU5EX0xJTUlUX01TABpLSUNLX0xJTUlUX01TAB5SRVRVUk5fTElNSVRfTVMABmh1YgAKY2xvY2sAEGtleWJvYXJkAAxtb3RvcnMABmlkcwAKa2luZHMADGVycm9ycwAOYXR0ZW1wdAAIbGluZQAMcGFja2V0AA5jdXJyZW50AA5taXNzaW5nAApzaG90cwAIaG9tZQAKcGhhc2UACnNpbmNlAAh3aW5kAAhzaWduAA5zaG9vdGVyAAhsYXN0AAxsb29rZWQADHJlcG9ydACBdwZub3cABmdvdAACcAAKYWxpdmUADGFjdGl2ZQACaQAGbWF4AAZtaW4ACnBvd2VyAGFzDmVsYXBzZWQACm1vdmVkAAp3b3VuZAAMa2lja2VkABByZXR1cm5lZACCLwpwYXJ0cwACYQACcwBJgUOBPQJ2AAhiaXRzAIFXgXlvCwYAAAUMJWQ6JWQ6WDolZDowAAUOJWQ6JWQ6JXM6JWQ6JWQABgEKAAYBRADZDESWBAGACiwsLDIyLEw8JSUlRSYmJkknJyhnhBdkYCMiJyZuZCCEEiQjJyMmIy8rKEcgKCYkJCQkMUonHyQrIiklJE4qKlBVIyQkIyojJCkqJjAmKSUyLCg4Kyo8KiomJScqMS8ubzEyMSowIycqKC8jRiMsKiNVI0wkTTgkMicpWyYqIitUIx8mTTUnJiiAEAIqARsDHAIWAlmAEAQqARsFHAQWBFmAEAYqARsHHAYWBlmAEAgQCSoCGwocCBYIHAkWCVmAEAsQDCoCGw0cCxYLHAwWDFmAEA4qARsPHA4WDlmAEBAqARsRHBAWEFkRBhMSEQYTExEGExQRBhMVEQYTFhEGExcqBhYyIoMQFjMihFgWNCKJMBY1IpEYFjYRAjQAFjcRCzQAFjgRDjQAFjkRORQYERA2AVlRKwGG9BY6gCsBhvQWOxAZKwGG9BY8gCsBhvQWPTIAFicyARYsgBY+QlURLBE+NAFZET6B5RY+EQwigXo0AVkRPoTXQyUyAhYtMgMWLiMAFz9RFkCAKwGG9BZBgBZCUVcWQxZEgBZFgFcWRlcWR1cWH1cWSBZJETgUGjYAVxZKFksRSiKDdPMWTBFNEBs0AVkROBQaNgAWThEuNAAWTxFPREgRTxZAEU4WShFAFlARUFHe00YIEU4RSvMRM9cWURFRRgQRUIFVFlKAQoWBVxZTEVJEXBFUIv8cEVUigGQRLRFQghFT8lWINAI0AjQCQkGAFlYRVhFBEVNV3ETSgEg9EToRU1VR3kRFEVc0AGURVkROEToRU1UUHBFWNgFZQkoROhFTVRQdNgBZEUKBEVPw0uIWQhFWEUERU1ZKE1cRV99ETFkRQoERU/DgFkJKAV2B5VeG10P1fllI4QMRUkNhEUVETYAWRRE6EUlVFB02AFlRFkQRUERGEVCJVRZDQr2BEVCJVRFD3ESzgRFQiVUWQxFFgNlEpIERUIhVhtdEm4ERUIhVFkkROhFJVVHeREURVzQAZREtEVCKVRFQi1WI8O2QNAIWHxEfgNhEQ4FCQX8WSBFYER80ARYfETwRSVUQHtlEWRFEUd5DSBFQjFWB70NLEToRSVUUHzYAFkQRUIxVgfGK9BZHEToRSVUUHBFHREgRSNEiPPRCRhFIIoBk9DYBWRFCgRFJ8NLiFkIRR0RDg0JBgRZFEU4WRkJAEUVE+IERThFG8xZZETwRSVUQHtlEfRE6EUlVFB82ABFE8xFI9BZaEVoRR9HaRQURWRE02BZbEVoRH9tFBRFZETXYFlwRWoXaRQURWRE22BZdQnQRWRFVETQRR4X0g/Y0AtsWWxFZEVURNRFHER/ynvI0AtsWXBFZEVURNhEfnvKC9DQC2xZdEUWD2UReEVtEWhE6EUlVFBwRSCKAZPQ2AVmBFkURThZGQtKAEUWB2URzEVxEbxFQjFWB70RYEToRSVUUHBFI0a30NgFZghZFEU4WRkJNgBZFEToRSVUUHTYAWUJZEUWC2URTEV1ET4AWRRE6EUlVFB02AFlCQEoWVxFX30RPWYAWRRFCgRFJ8OAWQkoBXRFPRE0RTRAWEVCAVRFCNANZEU9EuoERRYDZRLOBEU4RTPMig3TbRKeBEU4WTBAgEV4RNxMhFCI2ADQBKwIWX4BC+YBXFlMROhFTVVHeRFsRXxQjIwERUxE7EVNVET0RU1UqA/g2AVlC0ICAVxZgFmERPBFTVRAe2URkSBgROhFTVRQfNgAWYBE6EVNVFCQ2ABZhSgpXEVffRENZSgFdEV8UIyMCEVMROxFTVRE8EVNVEWARYSoF+DYBWYHlV4bXQ4F/WRFNECUUJhFfNgE0AVkRUkNmEUWA2URgEU4RS/MihFjbRFURLBE+NAFZET6B5RY+ETgUGjYAFksRDIU0AVlCunhRYwSMMPoCKidTPoAkIiIpVWMfIyIrJU0fKygiT1HCSBcSBBIysFU0AcKyFCg2ABApVRI7sFZKClcSYt9EQ1lKAV0QHhIJKgIQFRIIKgIqAlGxg9dEQ4FCQYIuAlVfS00wAsPESBS0EjKwVTQBEjqwVrMSPLBWUWNKMFcSYt9EacVJH7UTKkRUEmO1EyqAVRJkNAJER7UTKoBVQkF/Ej2wVlFRxSgFXUoBXUKxf7JEWbGE2URUSAiyFCs2AFlKClcSYt9EQ1lKAV1RY4IwKQwsPoA7JSiAQlNXwRI6sVVR3kRHEiexsDQCWYHlV4bXQyhZUWOBMCIKLWVmgEiwsYHz8URGsIGx8PNjsGOHXDwgLoBMICAiIyomNiJVIyYqMlHAQtiAEhATLxQwgTYBwbEjA9lEdhJnEj80AZvZRGYSP1GBLgJVIwTZRFpIDjIAEmiBm4I0AzQBwEoKVxJp30RDWUoBXSMAFz9CUhJnEj80AajXREgSP7HlFz9CQBI5FA6ANgFDnn+wYwGCAFkIMWqAVCsAsF9LE8ESZBI/sbGC8i4CVZA0Ai8UQitj</script>
+<script type="text/plain" id="pybricks-program">UQoAAF9fbWFpbl9fAE0GAB9rBR5weWJyaWNrc19odWIucHkADxBQcmltZUh1YgAacHlicmlja3MuaHVicwASUFVQRGV2aWNlACRweWJyaWNrcy5pb2RldmljZXMACFBvcnQAJnB5YnJpY2tzLnBhcmFtZXRlcnMADkRDTW90b3IACk1vdG9yACZweWJyaWNrcy5wdXBkZXZpY2VzABJTdG9wV2F0Y2gACHdhaXQAHHB5YnJpY2tzLnRvb2xzAAhwb2xsAA51c2VsZWN0AApzdGRpbgAIdXN5cwACQQACQgACQwACRAACRQACRgAQcmVnaXN0ZXIAAlgACHRpbWUAAlIABGRjAApicmFrZQACTQAKYW5nbGUADmJhdHRlcnkADnZvbHRhZ2UAAlQAeQpzcGVlZAAJgVEUZmluZF9tb3RvcgAIaW5mbwCBN3sKcmVzZXQAFmZpbmRfbW90b3JzAAxzaWduZWQAFnJlYWRfcGFja2V0AAxidWZmZXIAgXsUPGxpc3Rjb21wPgAKUE9SVFMAFldBVENIRE9HX01TABpXSU5EX0xJTUlUX01TABpLSUNLX0xJTUlUX01TAB5SRVRVUk5fTElNSVRfTVMABmh1YgAKY2xvY2sAEGtleWJvYXJkAAxtb3RvcnMABmlkcwAKa2luZHMADGVycm9ycwAOYXR0ZW1wdAAIbGluZQAMcGFja2V0AA5jdXJyZW50AA5taXNzaW5nAApzaG90cwAIaG9tZQAKcGhhc2UACnNpbmNlAAh3aW5kAAhzaWduAA5zaG9vdGVyAAhsYXN0AAxsb29rZWQADHJlcG9ydACBdwZub3cABmdvdAACcAAKYWxpdmUADGFjdGl2ZQACaQAGbWF4AAZtaW4ACnBvd2VyAGFzDmVsYXBzZWQACm1vdmVkAAp3b3VuZAAMa2lja2VkABByZXR1cm5lZACCLwpwYXJ0cwACYQACcwBJgUOBPQJ2AAhiaXRzAIFXgXlvCwYAAAUMJWQ6JWQ6WDolZDowAAUOJWQ6JWQ6JXM6JWQ6JWQABgEKAAYBRADZTESWBAGACiwsLDIyLEw8JSUlRSYmJkknJyhnhBdkYCMiJyZuZCCEEiQjJyMmIy8rKEcgKCYkJCQkMUonHyQrIiklJE4qKlBVIyQkIyojJCkqJjAmKSUyLCg4Kyo8KiomJScqMS8ubzEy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</script>
 
 <script>
 "use strict";
@@ -594,7 +595,7 @@ class PybricksHub extends Hub {
   print(l) {
     const w = l.split(" ");
     if (l === "R") { this.ready = true; return; }
-    if (w[0] === "E" && w.length === 3) return this.events.tunnel([0x52, +w[1], +w[2]]);
+    if (w[0] === "E" && w.length === 4) { noteVoltage(+w[3]); return this.events.tunnel([0x52, +w[1], +w[2]]); }
     if (w[0] !== "T") { if (l) this.events.log("Hub: " + l); return; }
     this.events.devices([{ type: "battery", text: (w[1] / 1000).toFixed(1) + " V" }, ...w.slice(2).map(d => {
       const [port, size, kind, position, speed] = d.split(":");
@@ -638,7 +639,7 @@ class PybricksHub extends Hub {
 
 /* ---------- Robot configuration ---------- */
 const $ = id => document.getElementById(id);
-const VERSION = 12;
+const VERSION = 13;
 const PORT_NAMES = ["A", "B", "C", "D", "E", "F"];
 const MOTORS = { left: "Left drive", right: "Right drive", att1: "Collector 1", att2: "Collector 2", shooter: "Shooter" };
 const config = { left: 2, leftRev: true, right: 5, rightRev: false, att1: -1, att1Rev: false, att2: -1, att2Rev: true, shooter: 4, shooterRev: true, angle: 300, windup: 180, comeBack: true, power: 70, slot: 19, timer: true };
@@ -679,7 +680,15 @@ const clamp = v => Math.max(-1, Math.min(1, v));
 const EMPTY = { lx: 0, ly: 0, rx: 0, ry: 0, collect: 0, shoot: false };
 const held = { collect: false };
 let shots = 0, triggerWas = false;
-const shoot = () => { if (state === "running" && !isAuto(selected)) { shots = (shots + 1) & 255; log("Shot"); } };
+const shoot = () => { if (state === "running" && !isAuto(selected)) { shots = (shots + 1) & 255; shotAt = performance.now(); shotVolts = 0; log("Shot"); } };
+// The lowest battery voltage in the second after a shot shows whether the motor drains the hub.
+let shotAt = 0, shotVolts = null, volts = 0;
+function noteVoltage(mv) {
+  volts = mv;
+  if (shotVolts === null) return;
+  shotVolts = shotVolts ? Math.min(shotVolts, mv) : mv;
+  if (performance.now() - shotAt > 1000) { log(`Battery during the shot: down to ${(shotVolts / 1000).toFixed(1)} V`, shotVolts < 6500); shotVolts = null; }
+}
 const pads = () => navigator.getGamepads ? [...navigator.getGamepads()] : [];
 function readPad(n) {
   const p = padIndex[n] === null ? null : pads()[padIndex[n]];
@@ -738,6 +747,7 @@ function portPowers(p) {
 
 /* ---------- Station ---------- */
 let hub = null, state = "off", selected = TELEOPS[0], runToken = 0, initJob = null;
+let silentSince = 0;
 let waitingSince = 0, failures = 0; // unanswered packet, and rejected ones in a row
 let startedAt = 0, seq = 0, lastEcho = 0, sentAt = new Map(), missing = 0, lastPowers = [0, 0, 0, 0, 0, 0], devices = [], echoWaiter = null;
 const isSlot = op => op.slot !== undefined;
@@ -782,6 +792,8 @@ const events = {
     if (m[0] !== 0x52) return;
     lastEcho = performance.now();
     waitingSince = 0;
+    if (state === "running" && silentSince) { log(`Short dropout: no answer for ${((lastEcho - silentSince) / 1000).toFixed(1)} s`, true); }
+    silentSince = 0;
     if (sentAt.has(m[1])) $("ping").textContent = Math.round(lastEcho - sentAt.get(m[1])) + " ms";
     if (m[2] !== missing) {
       const added = PORT_NAMES.filter((_, i) => (m[2] & ~missing) >> i & 1);
@@ -924,6 +936,7 @@ async function start() {
     catch (e) { if (token === runToken) { notice(e.message); await stop(); } }
     return;
   }
+  silentSince = shotAt = 0; shotVolts = null;
   lastEcho = startedAt = performance.now();
   setState("running");
 }
@@ -967,7 +980,14 @@ function tick() {
   if (isSlot(selected)) return;
   let powers = null;
   if (state === "running") {
-    if (now - lastEcho > 1500) { stop(); notice("The hub stopped answering, so the OpMode was stopped."); return; }
+    // The hub stops its motors after 400 ms of silence, so a TeleOp can wait for a short dropout to pass.
+    const silent = now - lastEcho;
+    if (silent > 600) { silentSince = lastEcho; $("ping").textContent = "no answer"; }
+    if (silent > (isAuto(selected) ? 1500 : 5000)) {
+      const last = shotAt ? `, ${((lastEcho - shotAt) / 1000).toFixed(1)} s after the last shot` : ", no shot yet";
+      log(`Last answer ${(silent / 1000).toFixed(1)} s ago${last}, battery ${(volts / 1000).toFixed(1)} V`, true);
+      stop(); notice("The hub stopped answering, so the OpMode was stopped."); return;
+    }
     const p = isAuto(selected) ? autoPowers(selected, now - startedAt) : teleopPowers(selected);
     if (!p) { stop("Autonomous finished"); return; }
     powers = portPowers(p);
@@ -1138,6 +1158,7 @@ $("collectBtn").onpointerdown = () => { held.collect = true; };
 for (const ev of ["pointerup", "pointercancel", "pointerleave"]) $("collectBtn").addEventListener(ev, () => { held.collect = false; });
 $("shootBtn").onpointerdown = shoot;
 
+$("version").textContent = VERSION;
 log("Driver station version " + VERSION);
 buildMenus();
 buildConfig();

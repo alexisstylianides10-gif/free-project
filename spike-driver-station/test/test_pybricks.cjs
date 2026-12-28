@@ -42,7 +42,7 @@ const { chromium } = require("playwright");
           if (!/^D[0-9a-f]{26}\n$/.test(line)) throw new Error("bad line " + line);
           const p = line.slice(1, 27).match(/../g).map(x => parseInt(x, 16));
           h.packets.push(p);
-          print(`E ${p[0]} 0`);
+          if (!h.silent) print(`E ${p[0]} 0 ${h.mv || 7900}`);
           if (h.packets.length % 5 === 0) print("T 7912 0:65:M:10:-3 1:2:D:0:0 2:48:M:5:0 3:0:X:19:0 4:49:M:0:0 5:99:M:1:1");
         }
       },
@@ -115,6 +115,18 @@ const { chromium } = require("playwright");
   await page.click("#stop"); await until("Press INIT");
   await slot(5); await until("Press INIT"); assert.match(await text("notice"), /Is there a program/);
   await slot(9); await until("Press INIT"); assert.match(await text("notice"), /slots 1 to 5/);
+
+  // A dropout of two seconds does not end a TeleOp, and a weak battery shows in the log.
+  await page.selectOption("#tele", "0");
+  await page.click("#init"); await until("Ready"); await page.click("#start"); await until("Running");
+  await page.evaluate(() => { fake.mv = 6100; }); await page.keyboard.press("f"); await page.waitForTimeout(1300);
+  assert.match(await text("log"), /Battery during the shot: down to 6\.1 V/);
+  await page.evaluate(() => { fake.silent = true; }); await page.waitForTimeout(2000);
+  assert.equal(await text("ping"), "no answer");
+  await page.evaluate(() => { fake.silent = false; }); await page.waitForTimeout(400);
+  assert.equal(await text("state"), "Running");
+  assert.match(await text("log"), /Short dropout: no answer for 2/);
+  await page.click("#stop"); await until("Press INIT");
 
   // The link dies while driving: STOP fails, the station reconnects and stops the program then.
   await page.evaluate(() => { fake.channel.properties = { writeWithoutResponse: true }; });

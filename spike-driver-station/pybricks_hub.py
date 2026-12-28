@@ -5,7 +5,7 @@
 #            shooter port (255 = none), shot counter, signed 16-bit angle,
 #            return flag + 2 * (wind-up angle / 10)
 # Lines out: R once, when it starts listening
-#            E sequence missing-ports-mask
+#            E sequence missing-ports-mask millivolts
 #            T millivolts [port:device id:kind:angle:speed ...]   kind M = motor, D = no rotation sensor,
 #            X = nothing usable, with the error number in place of the angle
 from pybricks.hubs import PrimeHub
@@ -183,7 +183,7 @@ while True:
         missing |= 1 << shooter
 
     if got:
-        print("E", p[0], missing)
+        print("E", p[0], missing, hub.battery.voltage())
     # Only after a packet and never during a shot: printing waits if the link is stuck.
     if got and phase == 0 and now - report >= 500:
         report = now
