@@ -1,0 +1,175 @@
+# Driver station program for hubs with Pybricks firmware.
+# After changing it, run build_pybricks.py to put the compiled version into index.html.
+#
+# Line in:   D + 13 bytes in hex: sequence, enabled, six signed power bytes (ports A-F),
+#            shooter port (255 = none), shot counter, signed 16-bit angle, return flag
+# Lines out: E sequence missing-ports-mask
+#            T millivolts [port:device id:kind:angle:speed ...]   kind M = motor, D = no rotation sensor
+from pybricks.hubs import PrimeHub
+from pybricks.iodevices import PUPDevice
+from pybricks.parameters import Port
+from pybricks.pupdevices import DCMotor, Motor
+from pybricks.tools import StopWatch, wait
+from uselect import poll
+from usys import stdin
+
+PORTS = (Port.A, Port.B, Port.C, Port.D, Port.E, Port.F)
+WATCHDOG_MS = 400
+KICK_LIMIT_MS = 500  # give up if the shooter is jammed
+RETURN_LIMIT_MS = 800
+
+hub = PrimeHub()
+clock = StopWatch()
+keyboard = poll()
+keyboard.register(stdin)
+
+motors = [None] * 6
+ids = [0] * 6
+kinds = [""] * 6
+
+
+def find_motor(i):
+    try:
+        ids[i] = PUPDevice(PORTS[i]).info()["id"]
+    except Exception:
+        pass
+    # Copies of LEGO motors may have no usable rotation sensor, so fall back to plain power.
+    for kind, cls in (("M", Motor), ("D", DCMotor)):
+        try:
+            motors[i] = cls(PORTS[i])
+            kinds[i] = kind
+            return
+        except Exception:
+            pass
+
+
+# Motors can need a moment to report in, so look more than once.
+for attempt in range(4):
+    for i in range(6):
+        if motors[i] is None:
+            find_motor(i)
+    wait(250)
+
+
+def signed(v, bits):
+    return v - (1 << bits) if v >> (bits - 1) else v
+
+
+def read_packet():
+    """Returns the newest complete packet, or None."""
+    global line
+    newest = None
+    while keyboard.poll(0):
+        c = stdin.buffer.read(1)
+        if c == b"\n":
+            if len(line) == 27 and line[:1] == b"D":
+                try:
+                    newest = [int(line[k : k + 2], 16) for k in range(1, 27, 2)]
+                except ValueError:
+                    pass
+            line = b""
+        elif len(line) < 40:
+            line += c
+    return newest
+
+
+line = b""
+packet = None
+current = [0] * 6
+missing = 0
+shots = home = None
+phase = 0  # 0 resting, 1 kicking, 2 returning
+since = angle = sign = shooter = 0
+last = report = clock.time()
+
+while True:
+    now = clock.time()
+    got = read_packet()
+    if got:
+        packet = got
+        last = now
+    p = packet
+    alive = p is not None and now - last < WATCHDOG_MS
+    active = alive and p[1]
+
+    for i in range(6):
+        power = max(-100, min(100, signed(p[2 + i], 8))) if active else 0
+        if power != current[i]:
+            try:
+                if motors[i] is None:
+                    raise OSError()
+                if power:
+                    motors[i].dc(power)
+                else:
+                    motors[i].brake()
+                missing &= ~(1 << i)
+                current[i] = power
+            except OSError:
+                missing |= 1 << i
+
+    try:
+        if not active:
+            if phase:
+                phase = 0
+                motors[shooter].brake()
+            home = None
+            if p:
+                shots = p[9]
+        elif p[9] != shots:
+            shots = p[9]
+            if phase == 0 and p[8] < 6:
+                shooter = p[8]
+                if motors[shooter] is None:
+                    raise OSError()
+                angle = signed(p[10] | p[11] << 8, 16)
+                sign = 1 if angle > 0 else -1
+                angle = abs(angle)
+                if kinds[shooter] == "M" and (home is None or not p[12]):
+                    home = motors[shooter].angle()
+                motors[shooter].dc(sign * 100)
+                missing &= ~(1 << shooter)
+                phase = 1
+                since = now
+        if phase:
+            elapsed = now - since
+            if kinds[shooter] == "M":
+                moved = (motors[shooter].angle() - home) * sign
+                kicked = moved >= angle or elapsed > KICK_LIMIT_MS
+                returned = moved <= 5 or elapsed > RETURN_LIMIT_MS
+            else:
+                # No rotation sensor: go by time, about 1 degree per ms at full power.
+                kick_ms = min(KICK_LIMIT_MS, angle + 30)
+                kicked = elapsed >= kick_ms
+                returned = elapsed >= kick_ms * 2
+            if phase == 1 and kicked:
+                if p[12]:
+                    motors[shooter].dc(-sign * 45)
+                    phase = 2
+                    since = now
+                else:
+                    phase = 0
+                    motors[shooter].brake()
+            elif phase == 2 and returned:
+                phase = 0
+                motors[shooter].brake()
+    except OSError:
+        phase = 0
+        missing |= 1 << shooter
+
+    if got:
+        print("E", p[0], missing)
+    if alive and now - report >= 300:
+        report = now
+        parts = ["T", str(hub.battery.voltage())]
+        for i in range(6):
+            if motors[i]:
+                a = s = 0
+                if kinds[i] == "M":
+                    try:
+                        a = motors[i].angle()
+                        s = motors[i].speed()
+                    except OSError:
+                        pass
+                parts.append("%d:%d:%s:%d:%d" % (i, ids[i], kinds[i], a, s))
+        print(" ".join(parts))
+    wait(5)

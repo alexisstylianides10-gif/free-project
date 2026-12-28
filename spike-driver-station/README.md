@@ -10,12 +10,22 @@ firmware, INIT fails and the reason appears in the log.
 ## First drive
 
 1. Put the robot on a stand with its wheels off the ground.
-2. The hub needs SPIKE App 3 firmware. Close the SPIKE App, turn the hub on and press its Bluetooth button.
+2. The hub needs SPIKE App 3 or Pybricks firmware. Close the SPIKE App and Pybricks Code, turn the hub on and press its Bluetooth button.
 3. Press **Connect USB cable** or **Connect Bluetooth** and choose the hub. USB needs a computer or Chromebook.
 4. Open **Robot configuration** and set the motor ports. Tick **Reverse** if a side turns the wrong way.
 5. Press **INIT**, then **START**. **STOP** or the space bar stops it.
 
 INIT replaces the program in slot 19. You can choose another slot in the configuration.
+
+## Pybricks firmware
+
+**Connect Bluetooth** recognises Pybricks by itself. The USB cable works with LEGO firmware only.
+
+- INIT replaces the program in the slot that is selected on the hub (1 to 5). Pick a free one with the hub's
+  arrow buttons first.
+- Copies of LEGO motors work if Pybricks can power them. Telemetry says "no rotation sensor" for those that do
+  not report their position. A shooter like that moves by time, so its angle is only approximate.
+- The hub program is `pybricks_hub.py`. After editing it, run `python3 build_pybricks.py`.
 
 ## Robot and controls
 
@@ -49,6 +59,8 @@ Edit the `TELEOPS` and `AUTOS` lists in `index.html`.
 ## Tests
 
     python3 test/test_hub_program.py
+    python3 test/test_pybricks_program.py
+    node test/test_pybricks.cjs
     node test/test_station.cjs   # needs Playwright with Chromium
 
 Protocol reference: https://lego.github.io/spike-prime-docs/

@@ -1,0 +1,98 @@
+// The page against a fake hub that speaks the Pybricks Bluetooth protocol.
+const assert = require("node:assert");
+const path = require("node:path");
+const { chromium } = require("playwright");
+
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1200, height: 860 } });
+  page.setDefaultTimeout(5000);
+  const errors = [];
+  page.on("pageerror", e => errors.push(e.message));
+  await page.goto("file://" + path.resolve(__dirname, "../index.html"));
+  const text = id => page.textContent("#" + id);
+  const until = s => page.waitForFunction(v => document.getElementById("state").textContent.startsWith(v), s, { timeout: 12000 });
+
+  await page.evaluate(() => {
+    const ch = new EventTarget(), device = new EventTarget();
+    const h = window.fake = { running: false, ram: new Uint8Array(20000), size: 0, packets: [], programs: new Set([1]), selected: 2, started: [] };
+    const emit = (...b) => { ch.value = new DataView(Uint8Array.from(b).buffer); ch.dispatchEvent(new Event("characteristicvaluechanged")); };
+    const status = () => emit(0, h.running ? 64 : 0, 2, 0, 0, 0, h.selected);
+    const print = s => { const b = [...new TextEncoder().encode(s + "\r\n")]; for (let i = 0; i < b.length; i += 9) emit(1, ...b.slice(i, i + 9)); };
+    h.end = () => { h.running = false; status(); };
+    let busy = false;
+    Object.assign(ch, {
+      startNotifications: async () => status(),
+      async writeValueWithResponse(b) {
+        if (busy) throw new Error("GATT operation already in progress");
+        busy = true; await new Promise(r => setTimeout(r, 8)); busy = false;
+        if (b.length > 158) throw new Error("too long");
+        const v = new DataView(b.buffer, b.byteOffset);
+        if (b[0] === 0 && h.running) setTimeout(h.end, 60);
+        if ((b[0] === 3 || b[0] === 4 || b[0] === 1) && h.running) throw new Error("busy");
+        if (b[0] === 3) { h.size = v.getUint32(1, true); if (h.size) h.programs.add(h.selected); }
+        if (b[0] === 4) h.ram.set(b.subarray(5), v.getUint32(1, true));
+        if (b[0] === 1) { if (b.length !== 2 || !h.programs.has(b[1])) throw new Error("bad slot"); h.started.push(b[1]); h.running = true; status(); }
+        if (b[0] === 6 && h.running) {
+          const line = new TextDecoder().decode(b.subarray(1));
+          if (!/^D[0-9a-f]{26}\n$/.test(line)) throw new Error("bad line " + line);
+          const p = line.slice(1, 27).match(/../g).map(x => parseInt(x, 16));
+          h.packets.push(p);
+          print(`E ${p[0]} 0`);
+          if (h.packets.length % 5 === 0) print("T 7912 0:65:M:10:-3 1:2:D:0:0 2:48:M:5:0 4:49:M:0:0 5:99:M:1:1");
+        }
+      },
+    });
+    const caps = new DataView(new ArrayBuffer(11));
+    caps.setUint16(0, 158, true); caps.setUint32(2, 0b110, true); caps.setUint8(10, 5);
+    device.name = "AliHub";
+    device.gatt = {
+      connected: false,
+      async connect() { this.connected = true; return this; },
+      disconnect() { if (this.connected) { this.connected = false; device.dispatchEvent(new Event("gattserverdisconnected")); } },
+      async getPrimaryService(id) {
+        if (id === PYBRICKS) return { getCharacteristic: async c => c === PYBRICKS_COMMAND ? ch : { readValue: async () => caps } };
+        if (id === DEVICE_INFO) return { getCharacteristic: async () => ({ readValue: async () => new TextEncoder().encode("3.6.1") }) };
+        throw new DOMException("none", "NotFoundError");
+      },
+    };
+    Object.defineProperty(navigator, "bluetooth", { configurable: true, value: { requestDevice: async () => device } });
+  });
+
+  await page.click("#connect"); await until("Press INIT");
+  assert.match(await text("log"), /AliHub over Bluetooth, firmware Pybricks 3\.6\.1/);
+  await page.click("#init"); await until("Ready");
+  assert(await page.evaluate(() => btoa(String.fromCharCode(...fake.ram.subarray(0, fake.size))) === document.getElementById("pybricks-program").textContent), "program arrives intact");
+  assert.deepEqual(await page.evaluate(() => fake.started), [2], "uses the selected slot");
+  assert.equal(await page.evaluate(() => fake.packets.at(-1)[1]), 0, "disabled before START");
+
+  await page.click("#start"); await until("Running");
+  await page.keyboard.down("w"); await page.keyboard.press("f"); await page.waitForTimeout(500);
+  const p = await page.evaluate(() => fake.packets.at(-1));
+  assert.deepEqual(p.slice(1), [1, 0, 0, 256 - 70, 0, 0, 70, 4, 1, 90, 0, 1]);
+  const seen = await text("telemetry");
+  for (const s of ["Small motor", "no rotation sensor", "Medium motor", "Large motor", "Motor (type 99)"]) assert(seen.includes(s), s);
+  assert.equal(await text("battery"), "7.9 V");
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+  await page.click("#stop"); await until("Press INIT");
+  await page.keyboard.up("w");
+  assert.equal(await page.evaluate(() => fake.packets.at(-1)[1]), 0, "STOP disables the motors first");
+  assert.equal(await page.evaluate(() => fake.running), false);
+
+  // The hub's own button ends the program.
+  await page.click("#init"); await until("Ready"); await page.click("#start"); await until("Running");
+  await page.evaluate(() => fake.end()); await until("Press INIT");
+  assert.match(await text("notice"), /stopped on the hub/);
+
+  // The team's own program in Pybricks slot 2, then slots that cannot work.
+  const slot = async n => { await page.selectOption("#auto", String(n + 2)); await page.click("#init"); await until("Ready"); await page.click("#start"); };
+  await slot(2); await until("Running"); await page.waitForTimeout(100);
+  assert.equal(await page.evaluate(() => fake.started.at(-1)), 1);
+  await page.click("#stop"); await until("Press INIT");
+  await slot(5); await until("Press INIT"); assert.match(await text("notice"), /Is there a program/);
+  await slot(9); await until("Press INIT"); assert.match(await text("notice"), /slots 1 to 5/);
+
+  assert.deepEqual(errors, []);
+  await browser.close();
+  console.log("pybricks station: ok");
+})().catch(async e => { console.error(e.stack.split("\n").filter(l => /^\w|test_/.test(l)).join("\n")); process.exit(1); });
