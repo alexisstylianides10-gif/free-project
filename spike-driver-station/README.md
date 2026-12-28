@@ -38,7 +38,8 @@ The defaults match a tank drive with a shooter. Change them in **Robot configura
 | Collector (off) | Not used; choose ports to turn it on | Hold A (B runs it backwards) | I / K |
 | Shooter | E, reversed | R1 (right bumper) | F |
 
-One press is one shot: E moves 90 degrees at full power and returns.
+One press is one shot: E pulls back 90 degrees, kicks through at full power and returns. A longer wind-up hits
+harder. Set it to 0 if nothing may move backwards.
 
 ## Staying connected
 

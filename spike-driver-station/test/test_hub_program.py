@@ -105,6 +105,10 @@ assert abs(pos[4]) <= 5 and got[1][0] - got[0][0] <= 100, (pos, got)
 # Reversed, without the return movement.
 got = shooter(idle, *keep(100, 1500, shots=8, angle=-90, back=0))
 assert [c[2] for c in got] == [-10000, "stop"] and -100 <= pos[4] <= -90, (pos, got)
+# With a wind-up: back first, then through the start position at full power.
+got = shooter(idle, *keep(100, 1500, shots=8, back=1 | 9 << 1))
+assert [c[2] for c in got] == [-6000, 10000, -4000, "stop"] and abs(pos[4]) <= 5, (pos, got)
+assert 170 <= got[2][0] - got[1][0] <= 200, got
 # STOP in the middle of a shot.
 got = shooter(idle, (100, pkt(2, 1, *[0] * 6, shots=8, angle=360)), (150, pkt(3, 0, *[0] * 6, shots=8)))
 assert [c[2] for c in got] == [10000, "stop"] and got[1][0] == 150, got

@@ -2,7 +2,8 @@
 # After changing it, run build_pybricks.py to put the compiled version into index.html.
 #
 # Line in:   D + 13 bytes in hex: sequence, enabled, six signed power bytes (ports A-F),
-#            shooter port (255 = none), shot counter, signed 16-bit angle, return flag
+#            shooter port (255 = none), shot counter, signed 16-bit angle,
+#            return flag + 2 * (wind-up angle / 10)
 # Lines out: E sequence missing-ports-mask
 #            T millivolts [port:device id:kind:angle:speed ...]   kind M = motor, D = no rotation sensor,
 #            X = nothing usable, with the error number in place of the angle
@@ -16,7 +17,8 @@ from usys import stdin
 
 PORTS = (Port.A, Port.B, Port.C, Port.D, Port.E, Port.F)
 WATCHDOG_MS = 400
-KICK_LIMIT_MS = 500  # give up if the shooter is jammed
+WIND_LIMIT_MS = 400  # kick from wherever it got to
+KICK_LIMIT_MS = 800  # give up if the shooter is jammed
 RETURN_LIMIT_MS = 800
 
 hub = PrimeHub()
@@ -93,8 +95,8 @@ packet = None
 current = [0] * 6
 missing = 0
 shots = home = None
-phase = 0  # 0 resting, 1 kicking, 2 returning
-since = angle = sign = shooter = 0
+phase = 0  # 0 resting, 1 kicking, 2 returning, 3 winding up
+since = wind = angle = sign = shooter = 0
 last = report = looked = clock.time()
 
 while True:
@@ -139,25 +141,31 @@ while True:
                 angle = signed(p[10] | p[11] << 8, 16)
                 sign = 1 if angle > 0 else -1
                 angle = abs(angle)
-                if kinds[shooter] == "M" and (home is None or not p[12]):
+                if kinds[shooter] == "M" and (home is None or not p[12] & 1):
                     home = motors[shooter].angle()
-                motors[shooter].dc(sign * 100)
+                wind = (p[12] >> 1) * 10
+                motors[shooter].dc(-sign * 60 if wind else sign * 100)
                 missing &= ~(1 << shooter)
-                phase = 1
+                phase = 3 if wind else 1
                 since = now
         if phase:
             elapsed = now - since
             if kinds[shooter] == "M":
                 moved = (motors[shooter].angle() - home) * sign
+                wound = moved <= -wind or elapsed > WIND_LIMIT_MS
                 kicked = moved >= angle or elapsed > KICK_LIMIT_MS
                 returned = moved <= 5 or elapsed > RETURN_LIMIT_MS
             else:
                 # No rotation sensor: go by time, about 1 degree per ms at full power.
-                kick_ms = min(KICK_LIMIT_MS, angle + 30)
-                kicked = elapsed >= kick_ms
-                returned = elapsed >= kick_ms * 2
-            if phase == 1 and kicked:
-                if p[12]:
+                wound = elapsed >= min(WIND_LIMIT_MS, wind * 5 // 3)
+                kicked = elapsed >= min(KICK_LIMIT_MS, wind + angle + 30)
+                returned = elapsed >= min(RETURN_LIMIT_MS, (angle + 30) * 2)
+            if phase == 3 and wound:
+                motors[shooter].dc(sign * 100)
+                phase = 1
+                since = now
+            elif phase == 1 and kicked:
+                if p[12] & 1:
                     motors[shooter].dc(-sign * 45)
                     phase = 2
                     since = now

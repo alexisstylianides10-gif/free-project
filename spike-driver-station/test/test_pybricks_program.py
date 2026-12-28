@@ -92,6 +92,15 @@ w = run([*idle, *stream(1300, 3000, 3, 1, shots=8)], "MMM-MM")
 assert [c[2] for c in of(w, 4)] == [100, -45, 0] and abs(w.pos[4]) <= 6, (w.calls, w.pos)
 w = run([*idle, *stream(1300, 3000, 3, 1, shots=8, angle=-90)], "MMM-DM")
 assert [c[2] for c in of(w, 4)] == [-100, 45, 0] and abs(w.pos[4]) <= 20, (w.calls, w.pos)
+# With a wind-up: back first, then through the start position at full power.
+for kinds in ("MMM-MM", "MMM-DM"):
+    w = run([*idle, *stream(1300, 3000, 3, 1, shots=8, back=1 | 9 << 1)], kinds)
+    t = [c[0] for c in of(w, 4)]
+    assert [c[2] for c in of(w, 4)] == [-60, 100, -45, 0] and abs(w.pos[4]) <= 25, (w.calls, w.pos)
+    assert 170 <= t[2] - t[1] <= 220, "kick covers wind-up and movement"
+# STOP during the wind-up.
+w = run([*idle, (1300, pkt(4, 1, shots=8, back=19)), (1350, pkt(5, 0, shots=8))], "MMM-MM")
+assert [c[2] for c in of(w, 4)] == [-60, 0], w.calls
 # STOP in the middle of a shot.
 w = run([*idle, (1300, pkt(4, 1, shots=8, angle=360)), (1350, pkt(5, 0, shots=8))], "MMM-MM")
 assert [c[2] for c in of(w, 4)] == [100, 0] and of(w, 4)[1][0] <= 1360, w.calls

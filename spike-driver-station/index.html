@@ -130,11 +130,13 @@ import time
 from hub import port
 
 # Packet in:  0x44, sequence, enabled, six signed power bytes (ports A-F, -100..100),
-#             shooter port (255 = none), shot counter, signed 16-bit angle, return flag
+#             shooter port (255 = none), shot counter, signed 16-bit angle,
+#             return flag + 2 * (wind-up angle / 10)
 # Packet out: 0x52, sequence, bit mask of ports with no working motor
 PORTS = (port.A, port.B, port.C, port.D, port.E, port.F)
 WATCHDOG_MS = 400
-KICK_LIMIT_MS = 500     # give up if the shooter is jammed
+WIND_LIMIT_MS = 400     # kick from wherever it got to
+KICK_LIMIT_MS = 800     # give up if the shooter is jammed
 RETURN_LIMIT_MS = 800
 
 packet = None
@@ -157,8 +159,8 @@ async def main():
     current = [0] * 6
     missing = 0
     shots = home = None
-    phase = 0  # 0 resting, 1 kicking, 2 returning
-    since = angle = sign = shooter = 0
+    phase = 0  # 0 resting, 1 kicking, 2 returning, 3 winding up
+    since = wind = angle = sign = shooter = 0
     last = time.ticks_ms()
     while True:
         got = fresh
@@ -202,17 +204,22 @@ async def main():
                         angle -= 65536
                     sign = 1 if angle > 0 else -1
                     angle = abs(angle)
-                    if home is None or not p[13]:
+                    wind = (p[13] >> 1) * 10
+                    if home is None or not p[13] & 1:
                         home = motor.relative_position(PORTS[shooter])
-                    motor.set_duty_cycle(PORTS[shooter], sign * 10000)
+                    motor.set_duty_cycle(PORTS[shooter], -sign * 6000 if wind else sign * 10000)
                     missing &= ~(1 << shooter)
-                    phase = 1
+                    phase = 3 if wind else 1
                     since = time.ticks_ms()
             if phase:
                 moved = (motor.relative_position(PORTS[shooter]) - home) * sign
                 elapsed = time.ticks_diff(time.ticks_ms(), since)
-                if phase == 1 and (moved >= angle or elapsed > KICK_LIMIT_MS):
-                    if p[13]:
+                if phase == 3 and (moved <= -wind or elapsed > WIND_LIMIT_MS):
+                    motor.set_duty_cycle(PORTS[shooter], sign * 10000)
+                    phase = 1
+                    since = time.ticks_ms()
+                elif phase == 1 and (moved >= angle or elapsed > KICK_LIMIT_MS):
+                    if p[13] & 1:
                         motor.set_duty_cycle(PORTS[shooter], -sign * 4000)
                         phase = 2
                         since = time.ticks_ms()
@@ -238,7 +245,7 @@ except Exception as e:
 </script>
 
 <!-- Compiled from pybricks_hub.py by build_pybricks.py. -->
-<script type="text/plain" id="pybricks-program">owkAAF9fbWFpbl9fAE0GAB9oBR5weWJyaWNrc19odWIucHkADxBQcmltZUh1YgAacHlicmlja3MuaHVicwASUFVQRGV2aWNlACRweWJyaWNrcy5pb2RldmljZXMACFBvcnQAJnB5YnJpY2tzLnBhcmFtZXRlcnMADkRDTW90b3IACk1vdG9yACZweWJyaWNrcy5wdXBkZXZpY2VzABJTdG9wV2F0Y2gACHdhaXQAHHB5YnJpY2tzLnRvb2xzAAhwb2xsAA51c2VsZWN0AApzdGRpbgAIdXN5cwACQQACQgACQwACRAACRQACRgAQcmVnaXN0ZXIAAlgACHRpbWUABGRjAApicmFrZQACTQAKYW5nbGUAAlQADmJhdHRlcnkADnZvbHRhZ2UAeQpzcGVlZAAJgVEUZmluZF9tb3RvcgAIaW5mbwCBN3sKcmVzZXQAFmZpbmRfbW90b3JzAAxzaWduZWQAFnJlYWRfcGFja2V0AAxidWZmZXIAgXsUPGxpc3Rjb21wPgAKUE9SVFMAFldBVENIRE9HX01TABpLSUNLX0xJTUlUX01TAB5SRVRVUk5fTElNSVRfTVMABmh1YgAKY2xvY2sAEGtleWJvYXJkAAxtb3RvcnMABmlkcwAKa2luZHMADGVycm9ycwAOYXR0ZW1wdAAIbGluZQAMcGFja2V0AA5jdXJyZW50AA5taXNzaW5nAApzaG90cwAIaG9tZQAKcGhhc2UACnNpbmNlAAhzaWduAA5zaG9vdGVyAAhsYXN0AAxyZXBvcnQADGxvb2tlZAAGbm93AAZnb3QAAnAACmFsaXZlAAxhY3RpdmUAAmkABm1heAAGbWluAApwb3dlcgBhcw5lbGFwc2VkAAptb3ZlZAAMa2lja2VkABByZXR1cm5lZAAOa2lja19tcwCBd4IvCnBhcnRzAAJhAAJzAEmBQ4E9AnYACGJpdHMAgVeBeW8LBgAABQwlZDolZDpYOiVkOjAABQ4lZDolZDolczolZDolZAAGAQoABgFEANAMRIQEAYAILCwsMjIsTDwlJUUmJiZJJycoZ4QXZGAjIicmbmQghBIkIycjJiMsTiAoJiQkJCQxSicfJCsiKSUkTioqUFUjJCQjKiMkKSomMCYpJTIsKDYrMCojJiUnKjEubywnKSomLyNGIywqI1UjTCQtMSQyJylbJioiK1Qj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</script>
+<script type="text/plain" id="pybricks-program">MQoAAF9fbWFpbl9fAE0GAB9qBR5weWJyaWNrc19odWIucHkADxBQcmltZUh1YgAacHlicmlja3MuaHVicwASUFVQRGV2aWNlACRweWJyaWNrcy5pb2RldmljZXMACFBvcnQAJnB5YnJpY2tzLnBhcmFtZXRlcnMADkRDTW90b3IACk1vdG9yACZweWJyaWNrcy5wdXBkZXZpY2VzABJTdG9wV2F0Y2gACHdhaXQAHHB5YnJpY2tzLnRvb2xzAAhwb2xsAA51c2VsZWN0AApzdGRpbgAIdXN5cwACQQACQgACQwACRAACRQACRgAQcmVnaXN0ZXIAAlgACHRpbWUABGRjAApicmFrZQACTQAKYW5nbGUAAlQADmJhdHRlcnkADnZvbHRhZ2UAeQpzcGVlZAAJgVEUZmluZF9tb3RvcgAIaW5mbwCBN3sKcmVzZXQAFmZpbmRfbW90b3JzAAxzaWduZWQAFnJlYWRfcGFja2V0AAxidWZmZXIAgXsUPGxpc3Rjb21wPgAKUE9SVFMAFldBVENIRE9HX01TABpXSU5EX0xJTUlUX01TABpLSUNLX0xJTUlUX01TAB5SRVRVUk5fTElNSVRfTVMABmh1YgAKY2xvY2sAEGtleWJvYXJkAAxtb3RvcnMABmlkcwAKa2luZHMADGVycm9ycwAOYXR0ZW1wdAAIbGluZQAMcGFja2V0AA5jdXJyZW50AA5taXNzaW5nAApzaG90cwAIaG9tZQAKcGhhc2UACnNpbmNlAAh3aW5kAAhzaWduAA5zaG9vdGVyAAhsYXN0AAxyZXBvcnQADGxvb2tlZAAGbm93AAZnb3QAAnAACmFsaXZlAAxhY3RpdmUAAmkABm1heAAGbWluAApwb3dlcgBhcw5lbGFwc2VkAAptb3ZlZAAKd291bmQADGtpY2tlZAAQcmV0dXJuZWQAgXeCLwpwYXJ0cwACYQACcwBJgUOBPQJ2AAhiaXRzAIFXgXlvCwYAAAUMJWQ6JWQ6WDolZDowAAUOJWQ6JWQ6JXM6JWQ6JWQABgEKAAYBRADXZESSBAGACSwsLDIyLEw8JSUlRSYmJkknJyhnhBdkYCMiJyZuZCCEEiQjJyMmIy9OICgmJCQkJDFKJx8kKyIpJSROKipQVSMkJCMqIyQpKiYwJiklMiwoOCsqPCoqJiUnKjEvLm8xMjEqMCMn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</script>
 
 <script>
 "use strict";
@@ -624,7 +631,7 @@ class PybricksHub extends Hub {
 const $ = id => document.getElementById(id);
 const PORT_NAMES = ["A", "B", "C", "D", "E", "F"];
 const MOTORS = { left: "Left drive", right: "Right drive", att1: "Collector 1", att2: "Collector 2", shooter: "Shooter" };
-const config = { left: 2, leftRev: true, right: 5, rightRev: false, att1: -1, att1Rev: false, att2: -1, att2Rev: true, shooter: 4, shooterRev: true, angle: 90, comeBack: true, power: 70, slot: 19, timer: true };
+const config = { left: 2, leftRev: true, right: 5, rightRev: false, att1: -1, att1Rev: false, att2: -1, att2Rev: true, shooter: 4, shooterRev: true, angle: 90, windup: 90, comeBack: true, power: 70, slot: 19, timer: true };
 try {
   const saved = n => JSON.parse(localStorage.getItem("spike-ds-" + n) || "null");
   let old = saved(2);
@@ -840,7 +847,7 @@ function sendDrive(powers) {
   seq = (seq + 1) & 255;
   sentAt.set(seq, performance.now());
   return hub.tunnel([0x44, seq, powers ? 1 : 0, ...lastPowers.map(p => p & 255),
-    config.shooter & 255, shots, ...Protocol.u16(config.shooterRev ? -config.angle : config.angle), config.comeBack ? 1 : 0]);
+    config.shooter & 255, shots, ...Protocol.u16(config.shooterRev ? -config.angle : config.angle), (config.comeBack ? 1 : 0) | (config.windup / 10) << 1]);
 }
 
 async function init() {
@@ -1021,11 +1028,13 @@ function buildConfig() {
   value.textContent = ` ${config.power}%`;
   r.oninput = () => { config.power = +r.value; value.textContent = ` ${r.value}%`; saveConfig(); };
   const l = document.createElement("label"); l.className = "wide"; l.append("Drive and collector power", value, r); box.append(l);
-  const a = document.createElement("input"), aValue = document.createElement("b");
-  Object.assign(a, { type: "range", min: 20, max: 360, step: 10, value: config.angle });
-  aValue.textContent = ` ${config.angle}°`;
-  a.oninput = () => { config.angle = +a.value; aValue.textContent = ` ${a.value}°`; saveConfig(); };
-  const al = document.createElement("label"); al.className = "wide"; al.append("Shooter movement", aValue, a); box.append(al);
+  for (const [name, key, min, max] of [["Shooter movement", "angle", 20, 360], ["Shooter wind-up (more is stronger)", "windup", 0, 180]]) {
+    const a = document.createElement("input"), aValue = document.createElement("b");
+    Object.assign(a, { type: "range", min, max, step: 10, value: config[key] });
+    aValue.textContent = ` ${config[key]}°`;
+    a.oninput = () => { config[key] = +a.value; aValue.textContent = ` ${a.value}°`; saveConfig(); };
+    const al = document.createElement("label"); al.className = "wide"; al.append(name, aValue, a); box.append(al);
+  }
   const back = document.createElement("input"), bl = document.createElement("label");
   back.type = "checkbox"; back.checked = config.comeBack;
   back.onchange = () => { config.comeBack = back.checked; saveConfig(); };

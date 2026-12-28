@@ -76,7 +76,7 @@ const { chromium } = require("playwright");
   await page.click("#start"); await until("Running");
   await page.keyboard.down("w"); await page.keyboard.press("f"); await page.waitForTimeout(500);
   const p = await page.evaluate(() => fake.packets.at(-1));
-  assert.deepEqual(p.slice(1), [1, 0, 0, 256 - 70, 0, 0, 70, 4, 1, 256 - 90, 255, 1]);
+  assert.deepEqual(p.slice(1), [1, 0, 0, 256 - 70, 0, 0, 70, 4, 1, 256 - 90, 255, 19]);
   const seen = await text("telemetry");
   for (const s of ["Small motor", "no rotation sensor", "Medium motor", "Large motor", "Motor (type 99)"]) assert(seen.includes(s), s);
   assert(!seen.includes("NOT WORKING"), "an unused empty port is not an error");
