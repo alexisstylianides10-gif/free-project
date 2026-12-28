@@ -1,0 +1,815 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SPIKE Prime Driver Station</title>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #101214; --panel: #1b1f23; --line: #353c43; --text: #f1f3f4; --dim: #a3adb6;
+  --go: #35c46a; --stop: #f0473e; --init: #f5c518; --info: #5cb3ff;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.4 system-ui, sans-serif; }
+button, select, input { font: inherit; color: inherit; }
+button, select { min-height: 44px; background: #272d33; border: 1px solid var(--line); border-radius: 6px; padding: 0 14px; }
+button { cursor: pointer; font-weight: 600; }
+button:disabled, select:disabled { opacity: .4; cursor: not-allowed; }
+:focus-visible { outline: 3px solid var(--info); outline-offset: 2px; }
+header { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
+h1 { font-size: 17px; margin: 0; }
+h2 { font-size: 15px; margin: 0 0 10px; }
+.stat { font-variant-numeric: tabular-nums; }
+.stat span { color: var(--dim); margin-right: 5px; }
+.pad { padding: 2px 9px; border: 1px solid var(--line); border-radius: 5px; color: var(--dim); }
+.pad.on { color: #08130c; background: var(--go); border-color: var(--go); }
+.grow { flex: 1; }
+#notice { padding: 10px 16px; background: #55201d; }
+main { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 14px; padding: 14px; max-width: 1280px; margin: auto; }
+section { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; min-width: 0; }
+.modes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+label { display: block; font-size: 14px; color: var(--dim); }
+label select, label input[type=number] { display: block; width: 100%; margin-top: 4px; color: var(--text); }
+.modes label.active { color: var(--text); font-weight: 600; }
+.modes label.active select { border-color: var(--info); }
+.run { text-align: center; padding: 18px 0 8px; }
+#opname { font-size: 20px; font-weight: 700; overflow-wrap: anywhere; }
+#state { color: var(--dim); min-height: 24px; }
+#clock { font-size: 46px; line-height: 1.1; font-weight: 700; font-variant-numeric: tabular-nums; }
+.big { display: flex; justify-content: center; gap: 16px; margin: 14px 0; }
+.big button { width: 112px; height: 112px; border-radius: 50%; padding: 0; font-size: 19px; color: #101214; border: 0; }
+#init { background: var(--init); } #start { background: var(--go); } #stop { background: var(--stop); color: #fff; }
+.check { display: inline-flex; gap: 8px; align-items: center; min-height: 32px; }
+.check input { width: 20px; height: 20px; }
+#stick { width: 170px; height: 170px; margin: 12px auto 0; border-radius: 50%; border: 2px solid var(--line); background: #14171a; position: relative; touch-action: none; }
+#knob { position: absolute; width: 64px; height: 64px; left: 51px; top: 51px; border-radius: 50%; background: #48525c; pointer-events: none; }
+.stickhint { text-align: center; color: var(--dim); font-size: 14px; margin: 6px 0 0; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+td { padding: 6px 4px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+td:first-child { color: var(--dim); width: 34%; }
+.stack { display: grid; gap: 14px; align-content: start; min-width: 0; }
+#log { height: 170px; overflow: auto; margin: 0; font: 13px/1.5 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+#log .err { color: #ff8e87; }
+summary { cursor: pointer; font-weight: 600; min-height: 28px; }
+.cfg { display: grid; grid-template-columns: 1fr auto; gap: 10px 14px; align-items: end; margin-top: 10px; }
+.cfg .wide { grid-column: 1 / -1; }
+.cfg input[type=range] { width: 100%; }
+.help { color: var(--dim); font-size: 14px; }
+[hidden] { display: none !important; }
+@media (max-width: 800px) {
+  main { grid-template-columns: minmax(0, 1fr); padding: 10px; }
+  .big { gap: 10px; } .big button { width: 96px; height: 96px; font-size: 17px; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="hubname">No hub connected</h1>
+  <div class="stat"><span>Battery</span><b id="battery">--</b></div>
+  <div class="stat"><span>Ping</span><b id="ping">--</b></div>
+  <div class="pad" id="pad1">Gamepad 1</div>
+  <div class="pad" id="pad2">Gamepad 2</div>
+  <div class="grow"></div>
+  <button id="demo">Demo hub</button>
+  <button id="connect">Connect hub</button>
+</header>
+<div id="notice" role="alert" hidden></div>
+<main>
+  <section>
+    <div class="modes">
+      <label id="autoLabel">Autonomous<select id="auto"></select></label>
+      <label id="teleLabel">TeleOp<select id="tele"></select></label>
+    </div>
+    <div class="run">
+      <div id="opname"></div>
+      <div id="state" aria-live="polite"></div>
+      <div id="clock">0:00</div>
+      <div class="big">
+        <button id="init">INIT</button>
+        <button id="start">START</button>
+        <button id="stop">STOP</button>
+      </div>
+      <label class="check"><input type="checkbox" id="timer"> Match timer (30 s auto, 2 min TeleOp, then stops)</label>
+    </div>
+    <div id="stick" aria-label="Touch drive stick"><div id="knob"></div></div>
+    <p class="stickhint">Touch stick, WASD keys or gamepad. Space bar stops.</p>
+  </section>
+  <div class="stack">
+    <section><h2>Telemetry</h2><table><tbody id="telemetry"></tbody></table></section>
+    <section><h2>Log</h2><div id="log" role="log" tabindex="0"></div></section>
+    <section>
+      <details><summary>Robot configuration</summary><div class="cfg" id="cfg"></div></details>
+    </section>
+    <section>
+      <details><summary>Controls</summary>
+        <p class="help">Press Start + A on a gamepad to make it gamepad 1, or Start + B for gamepad 2.</p>
+        <table><tbody>
+          <tr><td>Drive</td><td>Gamepad 1 sticks, WASD or arrow keys</td></tr>
+          <tr><td>Attachment 1</td><td>Gamepad 1 triggers, gamepad 2 left stick, I / K keys</td></tr>
+          <tr><td>Attachment 2</td><td>Gamepad 1 bumpers, gamepad 2 right stick, O / L keys</td></tr>
+          <tr><td>Stop</td><td>Space bar</td></tr>
+        </tbody></table>
+      </details>
+    </section>
+  </div>
+</main>
+
+<!-- MicroPython program uploaded to the hub on INIT. -->
+<script type="text/plain" id="hub-program">
+import hub
+import motor
+import runloop
+import time
+from hub import port
+
+# Packet in:  0x44, sequence, enabled, six signed power bytes (ports A-F, -100..100)
+# Packet out: 0x52, sequence, bit mask of ports with no working motor
+PORTS = (port.A, port.B, port.C, port.D, port.E, port.F)
+WATCHDOG_MS = 400
+
+packet = None
+fresh = False
+
+
+def on_message(data):
+    global packet, fresh
+    data = bytes(data)
+    if len(data) == 9 and data[0] == 0x44:
+        packet = data
+        fresh = True
+
+
+async def main():
+    global fresh
+    tunnel = hub.config["module_tunnel"]
+    tunnel.callback(on_message)
+    print("Driver station program ready")
+    current = [0] * 6
+    missing = 0
+    last = time.ticks_ms()
+    while True:
+        got = fresh
+        fresh = False
+        p = packet
+        if got:
+            last = time.ticks_ms()
+        alive = time.ticks_diff(time.ticks_ms(), last) < WATCHDOG_MS
+        for i in range(6):
+            power = 0
+            if p and p[2] and alive:
+                power = p[3 + i]
+                if power > 127:
+                    power -= 256
+                power = max(-100, min(100, power))
+            if power != current[i]:
+                try:
+                    if power:
+                        motor.set_duty_cycle(PORTS[i], power * 100)
+                    else:
+                        motor.stop(PORTS[i])
+                    missing &= ~(1 << i)
+                    current[i] = power
+                except OSError:
+                    missing |= 1 << i
+        if got:
+            tunnel.send(bytes([0x52, p[1], missing]))
+        await runloop.sleep_ms(10)
+
+
+try:
+    runloop.run(main())
+except Exception as e:
+    print("Driver station program failed:", repr(e))
+    raise
+</script>
+
+<script>
+"use strict";
+/* ---------- SPIKE Prime BLE protocol (https://lego.github.io/spike-prime-docs/) ---------- */
+const Protocol = (() => {
+  const MAX_BLOCK = 84;
+  function cobsEncode(data) {
+    const out = [];
+    let at = 0, block = 0;
+    const begin = () => { at = out.length; out.push(0xff); block = 1; };
+    begin();
+    for (const b of data) {
+      if (b > 2) { out.push(b); block++; }
+      if (b <= 2 || block > MAX_BLOCK) {
+        if (b <= 2) out[at] = b * MAX_BLOCK + block + 2;
+        begin();
+      }
+    }
+    out[at] = block + 2;
+    return out;
+  }
+  function cobsDecode(data) {
+    const out = [];
+    const code = c => {
+      if (c === 0xff) return [null, MAX_BLOCK + 1];
+      let value = Math.floor((c - 2) / MAX_BLOCK), block = (c - 2) % MAX_BLOCK;
+      if (block === 0) { block = MAX_BLOCK; value--; }
+      return [value, block];
+    };
+    let [value, block] = code(data[0]);
+    for (let i = 1; i < data.length; i++) {
+      if (--block > 0) { out.push(data[i]); continue; }
+      if (value !== null) out.push(value);
+      [value, block] = code(data[i]);
+    }
+    return out;
+  }
+  const pack = data => Uint8Array.from([...cobsEncode(data).map(b => b ^ 3), 2]);
+  const unpack = body => Uint8Array.from(cobsDecode(body.map(b => b ^ 3)));
+
+  // Splits the notification stream into messages; a high-priority message may interrupt a low one.
+  class Deframer {
+    constructor(onMessage) { this.onMessage = onMessage; this.low = []; this.high = null; }
+    push(bytes) {
+      for (const b of bytes) {
+        if (b === 1) this.high = [];
+        else if (b === 2) {
+          const body = this.high || this.low;
+          if (this.high) this.high = null; else this.low = [];
+          if (body.length) this.onMessage(unpack(body));
+        } else (this.high || this.low).push(b);
+      }
+    }
+  }
+
+  const table = Array.from({ length: 256 }, (_, n) => {
+    for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1;
+    return n >>> 0;
+  });
+  // The hub calculates CRCs over data zero-padded to a multiple of 4 bytes.
+  function crc(data, seed = 0) {
+    let c = ~seed;
+    for (let i = 0; i < Math.ceil(data.length / 4) * 4; i++) c = table[(c ^ (data[i] || 0)) & 255] ^ (c >>> 8);
+    return ~c >>> 0;
+  }
+  const u16 = n => [n & 255, (n >> 8) & 255];
+  const u32 = n => [n & 255, (n >>> 8) & 255, (n >>> 16) & 255, n >>> 24];
+  const text = bytes => { const end = bytes.indexOf(0); return new TextDecoder().decode(end < 0 ? bytes : bytes.subarray(0, end)); };
+
+  const DEVICE_SIZES = { 0: 2, 1: 21, 2: 26, 10: 12, 11: 4, 12: 9, 13: 4, 14: 11 };
+  function parseDevices(msg) {
+    const v = new DataView(msg.buffer, msg.byteOffset, msg.byteLength);
+    const end = Math.min(msg.length, 3 + v.getUint16(1, true));
+    const out = [];
+    for (let i = 3; i < end;) {
+      const id = msg[i], size = DEVICE_SIZES[id];
+      if (!size || i + size > end) break;
+      const s = o => v.getInt16(i + o, true), port = msg[i + 1];
+      if (id === 0) out.push({ type: "battery", percent: port });
+      if (id === 1) out.push({ type: "imu", yaw: s(3), pitch: s(5), roll: s(7) });
+      if (id === 10) out.push({ type: "motor", port, power: s(5), speed: v.getInt8(i + 7), position: v.getInt32(i + 8, true) });
+      if (id === 11) out.push({ type: "force", port, value: msg[i + 2], pressed: !!msg[i + 3] });
+      if (id === 12) out.push({ type: "color", port, color: v.getInt8(i + 2) });
+      if (id === 13) out.push({ type: "distance", port, mm: s(2) });
+      i += size;
+    }
+    return out;
+  }
+  return { pack, Deframer, crc, u16, u32, text, parseDevices };
+})();
+
+/* ---------- Transports ---------- */
+const SERVICE = "0000fd02-0000-1000-8000-00805f9b34fb";
+const RX = "0000fd02-0001-1000-8000-00805f9b34fb";
+const TX = "0000fd02-0002-1000-8000-00805f9b34fb";
+
+async function openBluetooth(onData, onClose) {
+  const device = await navigator.bluetooth.requestDevice({ filters: [{ services: [SERVICE] }] });
+  const gatt = await device.gatt.connect();
+  try {
+    const service = await gatt.getPrimaryService(SERVICE);
+    const rx = await service.getCharacteristic(RX);
+    const tx = await service.getCharacteristic(TX);
+    tx.addEventListener("characteristicvaluechanged", e => {
+      const v = e.target.value;
+      onData(new Uint8Array(v.buffer, v.byteOffset, v.byteLength));
+    });
+    await tx.startNotifications();
+    device.addEventListener("gattserverdisconnected", onClose, { once: true });
+    if (!gatt.connected) throw new Error("The hub disconnected while connecting.");
+    return { name: device.name, write: b => rx.writeValueWithoutResponse(b), close: () => gatt.disconnect() };
+  } catch (e) {
+    gatt.disconnect();
+    throw e;
+  }
+}
+
+// Speaks the hub's side of the protocol, so the whole station can be tried without a robot.
+async function openDemo(onData, onClose) {
+  const P = Protocol;
+  let running = false, power = [0, 0, 0, 0, 0, 0], pos = [0, 0, 0, 0, 0, 0], timer = null, open = true;
+  const slots = new Set([0]);
+  let upload = null;
+  const say = bytes => setTimeout(() => { if (open) onData(P.pack(bytes)); }, 4);
+  const log = s => say([33, ...new TextEncoder().encode(s), 0]);
+  const status = (id, ok = true) => say([id, ok ? 0 : 1]);
+  const devices = () => {
+    const d = [0, 87];
+    power.forEach((p, i) => {
+      if (i > 3) return;
+      pos[i] += p * 2;
+      d.push(10, i, 0x30, 0, 0, ...P.u16(p * 100), p & 255, ...P.u32(pos[i]));
+    });
+    d.push(13, 5, ...P.u16(420));
+    say([60, ...P.u16(d.length), ...d]);
+  };
+  const deframer = new P.Deframer(m => {
+    const v = new DataView(m.buffer);
+    if (m[0] === 0) say([1, 1, 0, 0, 0, 1, 8, ...P.u16(149), ...P.u16(509), ...P.u16(4096), ...P.u16(256), 0, 0]);
+    if (m[0] === 24) say([25, ...new TextEncoder().encode("Demo hub"), 0]);
+    if (m[0] === 40) { clearInterval(timer); if (v.getUint16(1, true)) timer = setInterval(devices, v.getUint16(1, true)); status(41); }
+    if (m[0] === 70) status(71, slots.delete(m[1]));
+    if (m[0] === 12) { const z = m.indexOf(0, 1); upload = { slot: m[z + 1], want: v.getUint32(z + 2, true), crc: 0 }; status(13); }
+    if (m[0] === 16) {
+      upload.crc = P.crc(m.subarray(7), upload.crc);
+      const ok = upload.crc === v.getUint32(1, true);
+      if (upload.crc === upload.want) slots.add(upload.slot);
+      status(17, ok);
+    }
+    if (m[0] === 30) {
+      const ok = m[1] ? running : slots.has(m[2]);
+      if (ok) { running = !m[1]; power = [0, 0, 0, 0, 0, 0]; }
+      status(31, ok);
+      if (ok) say([32, m[1]]);
+      if (ok && running) log("Program started in slot " + m[2]);
+    }
+    if (m[0] === 50 && running && m[3] === 0x44) {
+      power = [...m.subarray(6, 12)].map(b => m[5] ? (b << 24) >> 24 : 0);
+      say([50, 3, 0, 0x52, m[4], power.reduce((a, p, i) => a | (i > 3 && p ? 1 << i : 0), 0)]);
+    }
+  });
+  return { name: "Demo hub", write: async b => deframer.push(b), close: () => { open = false; clearInterval(timer); onClose(); } };
+}
+
+/* ---------- Hub connection ---------- */
+class Hub {
+  constructor(events) { this.events = events; this.pending = new Map(); this.chain = Promise.resolve(); this.queued = 0; this.packet = 20; this.uploaded = null; }
+  async open(opener) {
+    const deframer = new Protocol.Deframer(m => {
+      try { this.receive(m); } catch (e) { this.events.log("Could not read a hub message: " + e.message, true); }
+    });
+    this.link = await opener(b => deframer.push(b), () => this.closed());
+    try {
+      const info = await this.request([0], 1);
+      const v = new DataView(info.buffer);
+      this.packet = v.getUint16(9, true);
+      this.chunk = v.getUint16(13, true);
+      this.firmware = `${info[5]}.${info[6]}.${v.getUint16(7, true)}`;
+      this.name = this.link.name || "SPIKE Prime";
+      await this.request([24], 25).then(m => { this.name = Protocol.text(m.subarray(1)) || this.name; }, () => {});
+      await this.request([40, ...Protocol.u16(200)], 41);
+    } catch (e) { this.link.close(); throw e; }
+  }
+  closed() {
+    if (this.dead) return;
+    this.dead = true;
+    for (const p of this.pending.values()) p.reject(new Error("The hub disconnected."));
+    this.pending.clear();
+    this.events.closed();
+  }
+  receive(m) {
+    const p = this.pending.get(m[0]);
+    if (p) { this.pending.delete(m[0]); p.resolve(m); return; }
+    if (m[0] === 32) this.events.program(m[1] === 0);
+    if (m[0] === 33) this.events.log("Hub: " + Protocol.text(m.subarray(1)).trimEnd());
+    if (m[0] === 50) this.events.tunnel(m.subarray(3));
+    if (m[0] === 60) this.events.devices(Protocol.parseDevices(m));
+  }
+  send(message) {
+    const frame = Protocol.pack(message);
+    this.queued++;
+    const job = this.chain.then(async () => {
+      if (this.dead) throw new Error("The hub disconnected.");
+      for (let i = 0; i < frame.length; i += this.packet) await this.link.write(frame.slice(i, i + this.packet));
+    }).finally(() => { this.queued--; });
+    this.chain = job.catch(() => {});
+    return job;
+  }
+  async request(message, replyId, timeout = 5000) {
+    let timer;
+    const reply = new Promise((resolve, reject) => {
+      this.pending.set(replyId, { resolve, reject });
+      timer = setTimeout(() => { this.pending.delete(replyId); reject(new Error("The hub did not answer.")); }, timeout);
+    });
+    reply.catch(() => {});
+    try { await this.send(message); return await reply; }
+    finally { clearTimeout(timer); }
+  }
+  async command(message, replyId, failure) {
+    if ((await this.request(message, replyId))[1] !== 0) throw new Error(failure);
+  }
+  async upload(source, slot, check) {
+    const P = Protocol, data = new TextEncoder().encode(source), key = slot + ":" + P.crc(data);
+    if (this.uploaded === key) return;
+    this.uploaded = null;
+    await this.request([70, slot], 71); // refused when the slot is already empty
+    await this.command([12, ...new TextEncoder().encode("program.py"), 0, slot, ...P.u32(P.crc(data))], 13, "The hub refused the upload.");
+    let crc = 0;
+    for (let i = 0; i < data.length; i += this.chunk) {
+      check();
+      const part = data.subarray(i, i + this.chunk);
+      crc = P.crc(part, crc);
+      await this.command([16, ...P.u32(crc), ...P.u16(part.length), ...part], 17, "The upload was corrupted. Try INIT again.");
+    }
+    this.uploaded = key;
+  }
+  startProgram(slot) { return this.command([30, 0, slot], 31, `The hub could not start slot ${slot}. Is there a program in it?`); }
+  stopProgram(slot) { return this.request([30, 1, slot], 31); } // refused when nothing is running
+  tunnel(bytes) { return this.send([50, ...Protocol.u16(bytes.length), ...bytes]); }
+}
+
+/* ---------- Robot configuration ---------- */
+const $ = id => document.getElementById(id);
+const PORT_NAMES = ["A", "B", "C", "D", "E", "F"];
+const MOTORS = { left: "Left drive", right: "Right drive", att1: "Attachment 1", att2: "Attachment 2" };
+const config = { left: 0, leftRev: true, right: 1, rightRev: false, att1: 2, att1Rev: false, att2: 3, att2Rev: false, power: 70, slot: 19, timer: true };
+try { Object.assign(config, JSON.parse(localStorage.getItem("spike-ds") || "{}")); } catch { /* use defaults */ }
+const saveConfig = () => { try { localStorage.setItem("spike-ds", JSON.stringify(config)); } catch { /* private mode */ } };
+
+/* ---------- OpModes ----------
+   To add one, copy an entry. TeleOp: drive(g1, g2) returns { left, right } from -1 to 1.
+   Autonomous: steps are [left, right, milliseconds]. Attachments work the same way in every TeleOp. */
+const TELEOPS = [
+  { name: "Arcade Drive (one stick)", drive: g => ({ left: g.ly + g.lx, right: g.ly - g.lx }) },
+  { name: "Arcade Drive (two sticks)", drive: g => ({ left: g.ly + g.rx, right: g.ly - g.rx }) },
+  { name: "Tank Drive", drive: g => ({ left: g.ly, right: g.ry }) },
+];
+const AUTOS = [
+  { name: "Drive Forward (2 s)", steps: [[.5, .5, 2000]] },
+  { name: "Drive Square (timed)", steps: Array(4).fill([[.5, .5, 1200], [0, 0, 200], [.4, -.4, 600], [0, 0, 200]]).flat() },
+  ...Array.from({ length: 20 }, (_, slot) => ({ name: `My program in slot ${slot}`, slot })),
+];
+
+/* ---------- Inputs ---------- */
+const keys = new Set(), touch = { x: 0, y: 0 }, padIndex = [null, null];
+const dead = v => Math.abs(v) < .1 ? 0 : v;
+const clamp = v => Math.max(-1, Math.min(1, v));
+const EMPTY = { lx: 0, ly: 0, rx: 0, ry: 0, t: 0, b: 0 };
+const pads = () => navigator.getGamepads ? [...navigator.getGamepads()] : [];
+function readPad(n) {
+  const p = padIndex[n] === null ? null : pads()[padIndex[n]];
+  if (!p || !p.connected) return EMPTY;
+  const btn = i => p.buttons[i] ? p.buttons[i].value : 0;
+  return { lx: dead(p.axes[0] || 0), ly: -dead(p.axes[1] || 0), rx: dead(p.axes[2] || 0), ry: -dead(p.axes[3] || 0), t: btn(7) - btn(6), b: btn(5) - btn(4) };
+}
+function assignPads() {
+  for (const p of pads()) {
+    if (!p || !p.buttons[9] || !p.buttons[9].pressed) continue;
+    const n = p.buttons[0].pressed ? 0 : p.buttons[1].pressed ? 1 : -1;
+    if (n < 0 || padIndex[n] === p.index) continue;
+    if (padIndex[1 - n] === p.index) padIndex[1 - n] = null;
+    padIndex[n] = p.index;
+    log(`${p.id} is now gamepad ${n + 1}`);
+  }
+  [0, 1].forEach(n => {
+    const p = padIndex[n] === null ? null : pads()[padIndex[n]];
+    if (padIndex[n] !== null && (!p || !p.connected)) { log(`Gamepad ${n + 1} disconnected`, true); padIndex[n] = null; }
+    $("pad" + (n + 1)).classList.toggle("on", padIndex[n] !== null);
+  });
+}
+const axis = (plus, minus) => (plus.some(k => keys.has(k)) ? 1 : 0) - (minus.some(k => keys.has(k)) ? 1 : 0);
+
+function teleopPowers(op) {
+  const g1 = readPad(0), g2 = readPad(1);
+  const x = axis(["KeyD", "ArrowRight"], ["KeyA", "ArrowLeft"]) * .6 + touch.x;
+  const y = axis(["KeyW", "ArrowUp"], ["KeyS", "ArrowDown"]) + touch.y;
+  const d = op.drive(g1, g2);
+  return {
+    left: d.left + y + x, right: d.right + y - x,
+    att1: g1.t + g2.ly + axis(["KeyI"], ["KeyK"]),
+    att2: g1.b + g2.ry + axis(["KeyO"], ["KeyL"]),
+  };
+}
+function autoPowers(op, elapsed) {
+  for (const [left, right, ms] of op.steps) { if (elapsed < ms) return { left, right }; elapsed -= ms; }
+  return null;
+}
+function portPowers(p) {
+  const out = [0, 0, 0, 0, 0, 0];
+  // Scale both sides together so a hard turn at full speed still turns.
+  const scale = Math.max(1, Math.abs(p.left || 0), Math.abs(p.right || 0));
+  for (const m of Object.keys(MOTORS)) {
+    if (config[m] < 0) continue;
+    const v = m === "left" || m === "right" ? (p[m] || 0) / scale : clamp(p[m] || 0);
+    out[config[m]] = Math.round(v * config.power * (config[m + "Rev"] ? -1 : 1));
+  }
+  return out;
+}
+
+/* ---------- Station ---------- */
+let hub = null, state = "off", selected = TELEOPS[0], runToken = 0, initJob = null;
+let startedAt = 0, seq = 0, lastEcho = 0, sentAt = new Map(), missing = 0, lastPowers = [0, 0, 0, 0, 0, 0], devices = [], echoWaiter = null;
+const isSlot = op => op.slot !== undefined;
+const isAuto = op => AUTOS.includes(op);
+const active = () => ["initializing", "ready", "running"].includes(state);
+const STATES = {
+  off: "Connect a hub to begin", connecting: "Connecting…", idle: "Press INIT", initializing: "Initializing…",
+  ready: "Ready. Press START", running: "Running", stopping: "Stopping…",
+};
+
+function log(message, error) {
+  const line = document.createElement("div");
+  line.textContent = `${new Date().toLocaleTimeString([], { hour12: false })}  ${message}`;
+  if (error) line.className = "err";
+  const box = $("log");
+  box.append(line);
+  while (box.childNodes.length > 200) box.firstChild.remove();
+  box.scrollTop = box.scrollHeight;
+}
+function notice(message) { $("notice").textContent = message || ""; $("notice").hidden = !message; if (message) log(message, true); }
+function setState(s) { state = s; render(); }
+
+const events = {
+  log,
+  closed() {
+    const unexpected = hub && !hub.leaving;
+    runToken++; hub = null; devices = []; sentAt.clear(); missing = 0;
+    $("hubname").textContent = "No hub connected"; $("battery").textContent = $("ping").textContent = "--";
+    setState("off");
+    if (unexpected) notice("Lost the connection to the hub.");
+  },
+  program(started) {
+    if (started || (state !== "running" && state !== "ready")) return;
+    // The program finished, crashed, or was stopped with the hub button.
+    const slotDone = isSlot(selected) && state === "running";
+    if (isSlot(selected) && !slotDone) return;
+    runToken++;
+    setState("idle");
+    if (slotDone) log("Program finished"); else notice("The driver program stopped on the hub. Check the log, then press INIT.");
+  },
+  tunnel(m) {
+    if (m[0] !== 0x52) return;
+    lastEcho = performance.now();
+    if (sentAt.has(m[1])) $("ping").textContent = Math.round(lastEcho - sentAt.get(m[1])) + " ms";
+    if (m[2] !== missing) {
+      const added = PORT_NAMES.filter((_, i) => (m[2] & ~missing) >> i & 1);
+      missing = m[2];
+      if (added.length) log("No motor answering on port " + added.join(", "), true);
+    }
+    if (echoWaiter) { echoWaiter(); echoWaiter = null; }
+  },
+  devices(list) {
+    devices = list;
+    const b = list.find(d => d.type === "battery");
+    if (b) $("battery").textContent = b.percent + "%";
+    renderTelemetry();
+  },
+};
+
+async function connect(opener) {
+  if (hub) { const h = hub; await stop(); h.leaving = true; h.link.close(); h.closed(); return; }
+  notice();
+  setState("connecting");
+  const h = new Hub({ ...events, closed: () => { if (hub === h) events.closed(); } });
+  try {
+    await h.open(opener);
+    if (h.dead) throw new Error("The hub disconnected.");
+    hub = h;
+    $("hubname").textContent = h.name;
+    log(`Connected to ${h.name}, firmware ${h.firmware}`);
+    setState("idle");
+  } catch (e) {
+    setState("off");
+    if (e.name !== "NotFoundError") notice("Could not connect: " + e.message);
+  }
+}
+
+function sendDrive(powers) {
+  lastPowers = powers || [0, 0, 0, 0, 0, 0];
+  seq = (seq + 1) & 255;
+  sentAt.set(seq, performance.now());
+  return hub.tunnel([0x44, seq, powers ? 1 : 0, ...lastPowers.map(p => p & 255)]);
+}
+
+async function init() {
+  if (state !== "idle") return;
+  const token = ++runToken, h = hub, op = selected;
+  const check = () => { if (token !== runToken) throw new Error("cancelled"); };
+  notice();
+  missing = 0;
+  setState("initializing");
+  initJob = (async () => {
+    await h.stopProgram(isSlot(op) ? op.slot : config.slot);
+    check();
+    if (!isSlot(op)) {
+      await h.upload($("hub-program").textContent.trimStart(), config.slot, check);
+      check();
+      await h.startProgram(config.slot);
+      check();
+      await new Promise((resolve, reject) => {
+        const poll = setInterval(() => { // the 50 ms loop is already sending disabled packets
+          if (token !== runToken) { clearInterval(poll); reject(new Error("cancelled")); }
+          else if (performance.now() - began > 6000) { clearInterval(poll); reject(new Error("The driver program did not answer. Look for a hub message in the log.")); }
+        }, 50);
+        const began = performance.now();
+        echoWaiter = () => { clearInterval(poll); resolve(); };
+        waitingForEcho = true;
+      }).finally(() => { waitingForEcho = false; echoWaiter = null; });
+      check();
+    }
+    setState("ready");
+  })();
+  try { await initJob; }
+  catch (e) {
+    if (token !== runToken) return; // STOP or a disconnect is handling it
+    notice("INIT failed: " + e.message);
+    await stop();
+  }
+}
+let waitingForEcho = false;
+
+async function start() {
+  if (state !== "ready") return;
+  const token = runToken;
+  if (isSlot(selected)) {
+    setState("running");
+    startedAt = performance.now();
+    try { await hub.startProgram(selected.slot); }
+    catch (e) { if (token === runToken) { notice(e.message); await stop(); } }
+    return;
+  }
+  lastEcho = startedAt = performance.now();
+  setState("running");
+}
+
+async function stop(reason) {
+  if (!hub || !active()) return;
+  const h = hub, op = selected, job = initJob;
+  runToken++;
+  setState("stopping");
+  if (reason) log(reason);
+  try {
+    // Zero the motors first; the program is ended afterwards.
+    if (!isSlot(op)) await sendDrive(null);
+    await (job || Promise.resolve()).catch(() => {});
+    if (!isSlot(op)) { await sendDrive(null); await new Promise(r => setTimeout(r, 60)); }
+    await h.stopProgram(isSlot(op) ? op.slot : config.slot);
+  } catch (e) {
+    if (hub === h) notice("STOP was not confirmed: " + e.message + " Turn the hub off if the robot is still moving.");
+  }
+  if (hub === h) setState("idle");
+}
+
+function tick() {
+  assignPads();
+  renderClock();
+  if (!hub) return;
+  const now = performance.now();
+  if (state === "running") {
+    const limit = isAuto(selected) ? 30000 : 120000;
+    if (config.timer && now - startedAt >= limit) { stop("Match timer ended"); return; }
+  }
+  if (isSlot(selected)) return;
+  let powers = null;
+  if (state === "running") {
+    if (now - lastEcho > 1500) { stop(); notice("The hub stopped answering, so the OpMode was stopped."); return; }
+    const p = isAuto(selected) ? autoPowers(selected, now - startedAt) : teleopPowers(selected);
+    if (!p) { stop("Autonomous finished"); return; }
+    powers = portPowers(p);
+  } else if (state !== "ready" && !waitingForEcho) return;
+  if (hub.queued === 0) sendDrive(powers).catch(e => log("Send failed: " + e.message, true)); // skip a beat rather than queue stale commands
+}
+
+/* ---------- UI ---------- */
+function render() {
+  const idle = state === "idle";
+  $("opname").textContent = selected.name;
+  $("state").textContent = STATES[state];
+  $("init").disabled = !idle;
+  $("start").disabled = state !== "ready";
+  $("stop").disabled = !active();
+  $("connect").textContent = hub ? "Disconnect" : "Connect hub";
+  $("connect").disabled = ["connecting", "stopping"].includes(state);
+  $("demo").hidden = !!hub;
+  $("demo").disabled = state === "connecting";
+  $("auto").disabled = $("tele").disabled = active() || state === "stopping";
+  $("autoLabel").classList.toggle("active", isAuto(selected));
+  $("teleLabel").classList.toggle("active", !isAuto(selected));
+  for (const el of $("cfg").querySelectorAll("select,input")) el.disabled = active() || state === "stopping";
+  renderTelemetry();
+}
+function renderClock() {
+  if (state !== "running") { if (state === "ready" || state === "idle") $("clock").textContent = config.timer ? (isAuto(selected) ? "0:30" : "2:00") : "0:00"; return; }
+  const run = performance.now() - startedAt, limit = isAuto(selected) ? 30000 : 120000;
+  const s = config.timer ? Math.ceil(Math.max(0, limit - run) / 1000) : Math.floor(run / 1000);
+  $("clock").textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+const COLORS = ["Black", "Magenta", "Purple", "Blue", "Azure", "Turquoise", "Green", "Yellow", "Orange", "Red", "White"];
+function renderTelemetry() {
+  const rows = [];
+  for (const d of devices) {
+    const p = "Port " + PORT_NAMES[d.port];
+    const role = Object.keys(MOTORS).filter(m => config[m] === d.port).map(m => MOTORS[m]).join(", ");
+    if (d.type === "motor") rows.push([`${p}${role ? " · " + role : " · Motor"}`, `speed ${d.speed}, position ${d.position}°`]);
+    if (d.type === "distance") rows.push([p + " · Distance", d.mm < 0 ? "nothing in range" : d.mm + " mm"]);
+    if (d.type === "force") rows.push([p + " · Force", `${d.value}%${d.pressed ? ", pressed" : ""}`]);
+    if (d.type === "color") rows.push([p + " · Color", COLORS[d.color] || "none"]);
+    if (d.type === "imu") rows.push(["Gyro (raw)", `yaw ${d.yaw}, pitch ${d.pitch}, roll ${d.roll}`]);
+  }
+  if (state === "running" && !isSlot(selected)) rows.push(["Power sent", lastPowers.map((p, i) => p ? `${PORT_NAMES[i]} ${p}%` : "").filter(Boolean).join(", ") || "0%"]);
+  if (!rows.length) rows.push(["Sensors", hub ? "Waiting for data" : "Connect a hub to see live values"]);
+  $("telemetry").replaceChildren(...rows.map(r => {
+    const tr = document.createElement("tr");
+    for (const c of r) { const td = document.createElement("td"); td.textContent = c; tr.append(td); }
+    return tr;
+  }));
+}
+function buildMenus() {
+  const fill = (el, list, blank) => {
+    el.append(new Option(blank, ""), ...list.map((o, i) => new Option(o.name, i)));
+    el.onchange = () => {
+      if (el.value === "") { el.value = list.indexOf(selected) < 0 ? "" : list.indexOf(selected); return; }
+      selected = list[el.value];
+      (el === $("auto") ? $("tele") : $("auto")).value = "";
+      render();
+    };
+  };
+  fill($("auto"), AUTOS, "Select autonomous");
+  fill($("tele"), TELEOPS, "Select TeleOp");
+  $("tele").value = "0";
+}
+function buildConfig() {
+  const box = $("cfg");
+  const field = (text, input, cls) => { const l = document.createElement("label"); l.className = cls || ""; l.append(text, input); box.append(l); };
+  for (const [m, name] of Object.entries(MOTORS)) {
+    const s = document.createElement("select");
+    s.append(new Option("Not used", -1), ...PORT_NAMES.map((p, i) => new Option("Port " + p, i)));
+    s.value = config[m];
+    s.dataset.motor = m;
+    s.onchange = () => {
+      const port = +s.value;
+      // One motor per port: whichever motor had it before becomes unused.
+      if (port >= 0) for (const o of box.querySelectorAll("[data-motor]")) if (o !== s && +o.value === port) { o.value = -1; config[o.dataset.motor] = -1; }
+      config[m] = port; saveConfig(); renderTelemetry();
+    };
+    field(name, s);
+    const c = document.createElement("input");
+    c.type = "checkbox"; c.checked = config[m + "Rev"];
+    c.onchange = () => { config[m + "Rev"] = c.checked; saveConfig(); };
+    const l = document.createElement("label"); l.className = "check"; l.append(c, "Reverse"); box.append(l);
+  }
+  const r = document.createElement("input"), value = document.createElement("b");
+  Object.assign(r, { type: "range", min: 10, max: 100, step: 5, value: config.power });
+  value.textContent = ` ${config.power}%`;
+  r.oninput = () => { config.power = +r.value; value.textContent = ` ${r.value}%`; saveConfig(); };
+  const l = document.createElement("label"); l.className = "wide"; l.append("Maximum power", value, r); box.append(l);
+  const slot = document.createElement("select");
+  slot.append(...Array.from({ length: 20 }, (_, i) => new Option("Slot " + i, i)));
+  slot.value = config.slot;
+  slot.onchange = () => { config.slot = +slot.value; saveConfig(); };
+  field("Driver program slot (INIT replaces what is in it)", slot, "wide");
+}
+
+$("connect").onclick = () => connect(openBluetooth);
+$("demo").onclick = () => connect(openDemo);
+$("init").onclick = init;
+$("start").onclick = start;
+$("stop").onclick = () => stop();
+$("timer").checked = config.timer;
+$("timer").onchange = e => { config.timer = e.target.checked; saveConfig(); };
+
+const DRIVE_KEYS = /^(Key[WASDIKOL]|Arrow(Up|Down|Left|Right))$/;
+addEventListener("keydown", e => {
+  if (e.code === "Space" && active()) { e.preventDefault(); if (!e.repeat) stop(); return; }
+  if (state === "running" && DRIVE_KEYS.test(e.code)) { e.preventDefault(); keys.add(e.code); }
+});
+addEventListener("keyup", e => {
+  if (e.code === "Space" && state === "stopping") e.preventDefault(); // do not click the focused button
+  keys.delete(e.code);
+});
+const release = () => { keys.clear(); touch.x = touch.y = 0; $("knob").style.transform = ""; };
+addEventListener("blur", release);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) return;
+  release();
+  if (!isSlot(selected)) stop("Stopped because the driver station was hidden");
+});
+const stick = $("stick");
+const moveStick = e => {
+  const r = stick.getBoundingClientRect(), R = r.width / 2;
+  let x = (e.clientX - r.left) / R - 1, y = 1 - (e.clientY - r.top) / R;
+  const len = Math.max(1, Math.hypot(x, y)); x /= len; y /= len;
+  touch.x = dead(x); touch.y = dead(y);
+  $("knob").style.transform = `translate(${x * 52}px, ${-y * 52}px)`;
+};
+stick.onpointerdown = e => { stick.setPointerCapture(e.pointerId); moveStick(e); };
+stick.onpointermove = e => { if (stick.hasPointerCapture(e.pointerId)) moveStick(e); };
+stick.onpointerup = stick.onpointercancel = release;
+
+buildMenus();
+buildConfig();
+render();
+setInterval(tick, 50);
+if (!navigator.bluetooth) {
+  $("notice").textContent = "This browser has no Web Bluetooth, so it cannot reach a hub. Use Chrome or Edge on a computer, Chromebook or Android. The demo hub still works here.";
+  $("notice").hidden = false;
+}
+</script>
+</body>
+</html>

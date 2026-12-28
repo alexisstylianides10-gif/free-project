@@ -1,0 +1,137 @@
+// End-to-end test in Chromium. navigator.bluetooth is replaced by the page's own demo hub.
+// The COBS vectors come from the LEGO Group's spike-prime-docs test suite.
+const assert = require("node:assert");
+const path = require("node:path");
+const { chromium } = require("playwright");
+
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1200, height: 860 } });
+  const errors = [];
+  page.on("pageerror", e => errors.push(e.message));
+  await page.goto("file://" + path.resolve(__dirname, "../index.html"));
+  const text = id => page.textContent("#" + id);
+  const until = (s, timeout = 8000) => page.waitForFunction(v => document.getElementById("state").textContent.startsWith(v), s, { timeout });
+  const powers = () => page.evaluate(() => [...lastPowers]);
+
+  const proto = await page.evaluate(() => {
+    const trip = data => { let got; const d = new Protocol.Deframer(m => { got = [...m]; }); for (const b of Protocol.pack(data)) d.push([b]); return JSON.stringify(got) === JSON.stringify([...data]); };
+    const mixed = [];
+    const d = new Protocol.Deframer(m => mixed.push([...m]));
+    const low = [...Protocol.pack([33, 65])], high = [1, ...Protocol.pack([32, 1])];
+    d.push([...low.slice(0, 2), ...high, ...low.slice(2)]);
+    return {
+      a: [...Protocol.pack([0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 84, 234, 54, 0, 45, 23, 12])],
+      b: [...Protocol.pack([255, 254, 223, 213, 125, 175, 100, 97, 54, 21, 65, 45])],
+      trips: [83, 84, 85, 168, 169, 500].every(n => trip(Array(n).fill(9)) && trip([...Array(n).fill(9), 0]) && trip(Array.from({ length: n }, (_, i) => i & 255))),
+      crc: Protocol.crc(new TextEncoder().encode("12345678")),
+      padded: Protocol.crc([1, 2, 3]) === Protocol.crc([1, 2, 3, 0]),
+      mixed,
+    };
+  });
+  assert.deepEqual(proto.a, [0, 84, 168, 4, 0, 7, 6, 5, 84, 168, 10, 0, 7, 6, 87, 233, 53, 5, 46, 20, 15, 2]);
+  assert.deepEqual(proto.b, [12, 252, 253, 220, 214, 126, 172, 103, 98, 53, 22, 66, 46, 2]);
+  assert(proto.trips);
+  assert.equal(proto.crc, 0x9ae0daaf);
+  assert(proto.padded);
+  assert.deepEqual(proto.mixed, [[32, 1], [33, 65]]);
+
+  // Fake Web Bluetooth, split into 20-byte notifications, failing on overlapping writes like Chrome does.
+  await page.evaluate(() => {
+    const tx = new EventTarget(); tx.startNotifications = async () => {};
+    const device = new EventTarget(); device.name = "BLE hub";
+    let sim, busy = false;
+    window.dropLink = () => { device.gatt.connected = false; device.dispatchEvent(new Event("gattserverdisconnected")); };
+    device.gatt = {
+      connected: false,
+      async connect() {
+        sim = await openDemo(b => { for (let i = 0; i < b.length; i += 20) { tx.value = new DataView(b.slice(i, i + 20).buffer); tx.dispatchEvent(new Event("characteristicvaluechanged")); } }, () => {});
+        this.connected = true; return this;
+      },
+      disconnect() { if (this.connected) window.dropLink(); },
+      getPrimaryService: async () => ({ getCharacteristic: async id => id === TX ? tx : {
+        async writeValueWithoutResponse(b) {
+          if (busy) throw new Error("GATT operation already in progress");
+          busy = true; await new Promise(r => setTimeout(r, 3)); busy = false;
+          if (!window.mute) await sim.write(b);
+        } } }),
+    };
+    Object.defineProperty(navigator, "bluetooth", { configurable: true, value: { requestDevice: async () => device } });
+    window.pads = [];
+    navigator.getGamepads = () => window.pads;
+  });
+
+  await page.click("#connect"); await until("Press INIT");
+  await page.click("#init"); await until("Ready");
+  await page.waitForTimeout(150);
+  assert.match(await text("ping"), /ms/);
+  await page.keyboard.down("w"); await page.waitForTimeout(120);
+  assert.deepEqual(await powers(), [0, 0, 0, 0, 0, 0], "must not drive before START");
+  await page.keyboard.up("w");
+
+  await page.click("#start"); await until("Running");
+  await page.keyboard.down("w"); await page.waitForTimeout(150);
+  assert.deepEqual(await powers(), [-70, 70, 0, 0, 0, 0]);
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+  await page.keyboard.press("Space"); await until("Press INIT");
+  assert.deepEqual(await powers(), [0, 0, 0, 0, 0, 0]);
+  await page.keyboard.up("w");
+
+  // Gamepad: Start + A assigns it, then the left stick drives.
+  await page.evaluate(() => {
+    const buttons = Array.from({ length: 16 }, () => ({ pressed: false, value: 0 }));
+    window.pads = [{ index: 0, id: "Test pad", connected: true, axes: [0, 0, 0, 0], buttons }];
+    buttons[9].pressed = buttons[0].pressed = true;
+  });
+  await page.waitForSelector("#pad1.on");
+  await page.click("#init"); await until("Ready"); await page.click("#start"); await until("Running");
+  await page.evaluate(() => { window.pads[0].axes[1] = -1; window.pads[0].buttons[7].value = 1; });
+  await page.waitForTimeout(150);
+  assert.deepEqual(await powers(), [-70, 70, 70, 0, 0, 0]);
+  await page.evaluate(() => { window.pads = []; });
+  await page.waitForTimeout(150);
+  assert.deepEqual(await powers(), [0, 0, 0, 0, 0, 0], "unplugged gamepad must stop driving");
+
+  // Hub goes silent, so the station stops by itself.
+  await page.evaluate(() => { window.mute = true; });
+  await page.waitForFunction(() => /stopped answering/.test(document.getElementById("notice").textContent));
+  await page.evaluate(() => { window.mute = false; });
+  await until("Press INIT");
+
+  // STOP in the middle of INIT, then INIT again.
+  await page.evaluate(() => { hub.uploaded = null; init(); stop(); });
+  await until("Press INIT"); await page.waitForTimeout(200);
+  assert.equal(await text("state"), "Press INIT");
+
+  // Autonomous finishes by itself.
+  await page.selectOption("#auto", "0");
+  await page.click("#init"); await until("Ready"); await page.click("#start"); await until("Running");
+  await until("Press INIT", 4000);
+  assert.match(await text("log"), /Autonomous finished/);
+
+  // The team's own program in a slot, then an empty slot.
+  await page.selectOption("#auto", "2");
+  await page.click("#init"); await until("Ready"); await page.click("#start"); await until("Running");
+  await page.waitForTimeout(100); await page.click("#stop"); await until("Press INIT");
+  await page.selectOption("#auto", "7");
+  await page.click("#init"); await until("Ready"); await page.click("#start"); await until("Press INIT");
+  assert.match(await text("notice"), /could not start slot 5/);
+
+  // Link drop while running.
+  await page.selectOption("#tele", "2");
+  await page.click("#init"); await until("Ready"); await page.click("#start"); await until("Running");
+  await page.evaluate(() => window.dropLink());
+  await until("Connect a hub");
+  assert.match(await text("notice"), /Lost the connection/);
+
+  // Demo hub, phone layout.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.click("#demo"); await until("Press INIT"); await page.waitForTimeout(500);
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "no sideways scroll");
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT.replace(".png", "-phone.png") });
+  await page.click("#connect"); await until("Connect a hub");
+
+  assert.deepEqual(errors, []);
+  await browser.close();
+  console.log("station: ok");
+})().catch(e => { console.error(e); process.exit(1); });
