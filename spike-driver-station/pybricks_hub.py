@@ -4,7 +4,8 @@
 # Line in:   D + 13 bytes in hex: sequence, enabled, six signed power bytes (ports A-F),
 #            shooter port (255 = none), shot counter, signed 16-bit angle, return flag
 # Lines out: E sequence missing-ports-mask
-#            T millivolts [port:device id:kind:angle:speed ...]   kind M = motor, D = no rotation sensor
+#            T millivolts [port:device id:kind:angle:speed ...]   kind M = motor, D = no rotation sensor,
+#            X = nothing usable, with the error number in place of the angle
 from pybricks.hubs import PrimeHub
 from pybricks.iodevices import PUPDevice
 from pybricks.parameters import Port
@@ -25,29 +26,43 @@ keyboard.register(stdin)
 
 motors = [None] * 6
 ids = [0] * 6
-kinds = [""] * 6
+kinds = ["X"] * 6
+errors = [0] * 6
 
 
-def find_motor(i):
+def find_motor(i, attempt):
+    device = None
     try:
-        ids[i] = PUPDevice(PORTS[i]).info()["id"]
+        device = PUPDevice(PORTS[i])
+        ids[i] = device.info()["id"]
     except Exception:
         pass
-    # Copies of LEGO motors may have no usable rotation sensor, so fall back to plain power.
-    for kind, cls in (("M", Motor), ("D", DCMotor)):
+    # Copies of LEGO motors may have no usable rotation sensor. Fall back to plain power, but
+    # not at once: a slow motor deserves another chance to report its sensor.
+    for kind, cls in (("M", Motor), ("D", DCMotor))[: 1 if attempt < 3 else 2]:
         try:
             motors[i] = cls(PORTS[i])
             kinds[i] = kind
             return
+        except Exception as e:
+            errors[i] = e.args[0] if e.args and isinstance(e.args[0], int) else -1
+    if device and attempt == 4:
+        try:
+            device.reset()  # makes a stuck device introduce itself again
         except Exception:
             pass
 
 
-# Motors can need a moment to report in, so look more than once.
-for attempt in range(4):
+def find_motors(attempt):
     for i in range(6):
         if motors[i] is None:
-            find_motor(i)
+            find_motor(i, attempt)
+
+
+attempt = 0
+while attempt < 4:
+    find_motors(attempt)
+    attempt += 1
     wait(250)
 
 
@@ -80,7 +95,7 @@ missing = 0
 shots = home = None
 phase = 0  # 0 resting, 1 kicking, 2 returning
 since = angle = sign = shooter = 0
-last = report = clock.time()
+last = report = looked = clock.time()
 
 while True:
     now = clock.time()
@@ -162,7 +177,9 @@ while True:
         report = now
         parts = ["T", str(hub.battery.voltage())]
         for i in range(6):
-            if motors[i]:
+            if motors[i] is None:
+                parts.append("%d:%d:X:%d:0" % (i, ids[i], errors[i]))
+            else:
                 a = s = 0
                 if kinds[i] == "M":
                     try:
@@ -172,4 +189,9 @@ while True:
                         pass
                 parts.append("%d:%d:%s:%d:%d" % (i, ids[i], kinds[i], a, s))
         print(" ".join(parts))
+    # Keep looking for missing motors, but never while the robot is driving.
+    if not active and phase == 0 and now - looked >= 600:
+        find_motors(attempt)
+        attempt += 1
+        looked = clock.time()
     wait(5)

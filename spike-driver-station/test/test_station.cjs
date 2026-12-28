@@ -91,7 +91,7 @@ const { chromium } = require("playwright");
   await page.evaluate(() => { const b = window.pads[0].buttons; b[9].pressed = b[0].pressed = true; });
   await page.waitForSelector("#pad1.on");
   await page.click("#init"); await until("Ready"); await page.click("#start"); await until("Running");
-  await page.evaluate(() => { const p = window.pads[0]; p.axes[1] = -1; p.axes[3] = -.5; p.buttons[9].value = 0; p.buttons[0].value = 1; p.buttons[7].value = 1; });
+  await page.evaluate(() => { const p = window.pads[0]; p.axes[1] = -1; p.axes[3] = -.5; p.buttons[9].value = 0; p.buttons[0].value = 1; p.buttons[5].value = 1; });
   await page.waitForTimeout(150);
   assert.deepEqual(await powers(), [70, -70, -70, 0, 0, 35]);
   await page.waitForTimeout(300);

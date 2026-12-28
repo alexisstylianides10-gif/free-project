@@ -8,9 +8,9 @@ class Done(Exception):
     pass
 
 
-def run(packets, kinds, until=4000):
+def run(packets, kinds, until=4000, late=200):
     """kinds: per port M (motor), D (no rotation sensor), - (empty). Returns motor calls and printed lines."""
-    w = types.SimpleNamespace(now=0, buf=b"", calls=[], out=[], duty=[0] * 6, pos=[0.0] * 6)
+    w = types.SimpleNamespace(now=0, buf=b"", calls=[], out=[], resets=[], duty=[0] * 6, pos=[0.0] * 6)
     packets = list(packets)
 
     def wait(ms):
@@ -25,7 +25,7 @@ def run(packets, kinds, until=4000):
     class DC:
         ok = "MD"
         def __init__(self, port):
-            if kinds[port] not in self.ok or (port == 0 and w.now < 200):  # A is slow to report in
+            if kinds[port] not in self.ok or (port == 0 and w.now < late):  # A is slow to report in
                 raise OSError(19)
             self.port = port
         def dc(self, v): w.duty[self.port] = v; w.calls.append((w.now, self.port, v))
@@ -40,6 +40,7 @@ def run(packets, kinds, until=4000):
         def __init__(self, port):
             if kinds[port] == "-": raise OSError(19)
             self.port = port
+        def reset(self): w.resets.append(self.port)
         def info(self): return {"id": 49 if kinds[self.port] == "M" else 2}
 
     def read(n):
@@ -79,7 +80,12 @@ assert [c[2] for c in of(w, 2)] == [-70, 0] and [c[2] for c in of(w, 5)] == [70,
 assert 380 <= of(w, 2)[1][0] - of(w, 2)[0][0] <= 420, w.calls
 assert of(w, 0)[0][2] == 50, "slow motor found"
 assert "E 2 8" in w.out and w.out[0] == "E 1 0", w.out
-assert "T 7900 0:49:M:0:0 1:2:D:0:0 2:49:M:0:0 4:2:D:0:0 5:49:M:0:0" in w.out, w.out
+assert "T 7900 0:49:M:0:0 1:2:D:0:0 2:49:M:0:0 3:0:X:19:0 4:2:D:0:0 5:49:M:0:0" in w.out, w.out
+
+# A motor that shows up long after the start is still found, and was reset once on the way.
+w = run([*idle, *stream(1300, 2500, 1, 0), *stream(2500, 2900, 2, 1, 60, 0, 0, 0, 0, 0)], "MMMMMM", late=1900)
+assert w.resets == [0] and of(w, 0)[0] == (2500, 0, 60), (w.resets, w.calls)
+assert any("0:49:X:19:0" in l for l in w.out), w.out
 
 # One shot with a rotation sensor, and one without.
 w = run([*idle, *stream(1300, 3000, 3, 1, shots=8)], "MMM-MM")

@@ -5,7 +5,7 @@ const { chromium } = require("playwright");
 
 (async () => {
   const browser = await chromium.launch();
-  const page = await browser.newPage({ viewport: { width: 1200, height: 860 } });
+  const page = await (await browser.newContext({ viewport: { width: 1200, height: 860 } })).newPage();
   page.setDefaultTimeout(5000);
   const errors = [];
   page.on("pageerror", e => errors.push(e.message));
@@ -39,7 +39,7 @@ const { chromium } = require("playwright");
           const p = line.slice(1, 27).match(/../g).map(x => parseInt(x, 16));
           h.packets.push(p);
           print(`E ${p[0]} 0`);
-          if (h.packets.length % 5 === 0) print("T 7912 0:65:M:10:-3 1:2:D:0:0 2:48:M:5:0 4:49:M:0:0 5:99:M:1:1");
+          if (h.packets.length % 5 === 0) print("T 7912 0:65:M:10:-3 1:2:D:0:0 2:48:M:5:0 3:0:X:19:0 4:49:M:0:0 5:99:M:1:1");
         }
       },
     });
@@ -59,6 +59,13 @@ const { chromium } = require("playwright");
     Object.defineProperty(navigator, "bluetooth", { configurable: true, value: { requestDevice: async () => device } });
   });
 
+  // Settings saved by the previous version keep everything but get the new shooter direction.
+  await page.evaluate(() => localStorage.setItem("spike-ds-2", JSON.stringify({ power: 45, shooterRev: false })));
+  const moved = await page.context().newPage();
+  await moved.goto(page.url());
+  assert.deepEqual(await moved.evaluate(() => [config.power, config.shooterRev]), [45, true]);
+  await moved.close();
+
   await page.click("#connect"); await until("Press INIT");
   assert.match(await text("log"), /AliHub over Bluetooth, firmware Pybricks 3\.6\.1/);
   await page.click("#init"); await until("Ready");
@@ -69,9 +76,12 @@ const { chromium } = require("playwright");
   await page.click("#start"); await until("Running");
   await page.keyboard.down("w"); await page.keyboard.press("f"); await page.waitForTimeout(500);
   const p = await page.evaluate(() => fake.packets.at(-1));
-  assert.deepEqual(p.slice(1), [1, 0, 0, 256 - 70, 0, 0, 70, 4, 1, 90, 0, 1]);
+  assert.deepEqual(p.slice(1), [1, 0, 0, 256 - 70, 0, 0, 70, 4, 1, 256 - 90, 255, 1]);
   const seen = await text("telemetry");
   for (const s of ["Small motor", "no rotation sensor", "Medium motor", "Large motor", "Motor (type 99)"]) assert(seen.includes(s), s);
+  assert(!seen.includes("NOT WORKING"), "an unused empty port is not an error");
+  await page.evaluate(() => events.devices([{ type: "missing", port: 1, size: 0, error: 19 }]));
+  assert.match(await text("telemetry"), /Collector 2NOT WORKING: hub sees no motor \(error 19\)/);
   assert.equal(await text("battery"), "7.9 V");
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
   await page.click("#stop"); await until("Press INIT");

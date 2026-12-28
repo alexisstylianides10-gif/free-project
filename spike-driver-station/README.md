@@ -25,6 +25,7 @@ INIT replaces the program in slot 19. You can choose another slot in the configu
   arrow buttons first.
 - Copies of LEGO motors work if Pybricks can power them. Telemetry says "no rotation sensor" for those that do
   not report their position. A shooter like that moves by time, so its angle is only approximate.
+- "NOT WORKING" in Telemetry means the hub cannot use what is on that port. The hub keeps looking until START.
 - The hub program is `pybricks_hub.py`. After editing it, run `python3 build_pybricks.py`.
 
 ## Robot and controls
@@ -35,7 +36,7 @@ The defaults match a tank drive with a collector and a shooter. Change them in *
 |---|---|---|---|
 | Left / right drive | C / F | Left / right stick | WASD |
 | Collector | A + B, B reversed | Hold A (B runs it backwards) | I / K |
-| Shooter | E | Right trigger | F |
+| Shooter | E, reversed | R1 (right bumper) | F |
 
 One press is one shot: E moves 90 degrees at full power and returns.
 
