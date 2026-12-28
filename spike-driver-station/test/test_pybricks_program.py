@@ -98,6 +98,10 @@ for kinds in ("MMM-MM", "MMM-DM"):
     t = [c[0] for c in of(w, 4)]
     assert [c[2] for c in of(w, 4)] == [-60, 100, -45, 0] and abs(w.pos[4]) <= 25, (w.calls, w.pos)
     assert 170 <= t[2] - t[1] <= 220, "kick covers wind-up and movement"
+# The default shot: 180 degrees back, 120 past the start.
+w = run([*idle, *stream(1300, 3500, 3, 1, shots=8, angle=-120, back=1 | 18 << 1)], "MMM-MM")
+t = [c[0] for c in of(w, 4)]
+assert [c[2] for c in of(w, 4)] == [60, -100, 45, 0] and abs(w.pos[4]) <= 6 and 300 <= t[2] - t[1] <= 320, (w.calls, w.pos)
 # STOP during the wind-up.
 w = run([*idle, (1300, pkt(4, 1, shots=8, back=19)), (1350, pkt(5, 0, shots=8))], "MMM-MM")
 assert [c[2] for c in of(w, 4)] == [-60, 0], w.calls
