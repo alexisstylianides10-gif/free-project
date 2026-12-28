@@ -70,6 +70,7 @@ summary { cursor: pointer; font-weight: 600; min-height: 28px; }
   <div class="stat"><span>Ping</span><b id="ping">--</b></div>
   <div class="pad" id="pad1">Gamepad 1</div>
   <div class="pad" id="pad2">Gamepad 2</div>
+  <div id="padhint" role="status" hidden>Controller found. Press Start + A (or Start + B for gamepad 2).</div>
   <div class="grow"></div>
   <button id="demo">Demo hub</button>
   <button id="connect">Connect hub</button>
@@ -263,7 +264,7 @@ const Protocol = (() => {
       const s = o => v.getInt16(i + o, true), port = msg[i + 1];
       if (id === 0) out.push({ type: "battery", percent: port });
       if (id === 1) out.push({ type: "imu", yaw: s(3), pitch: s(5), roll: s(7) });
-      if (id === 10) out.push({ type: "motor", port, power: s(5), speed: v.getInt8(i + 7), position: v.getInt32(i + 8, true) });
+      if (id === 10) out.push({ type: "motor", port, size: msg[i + 2], power: s(5), speed: v.getInt8(i + 7), position: v.getInt32(i + 8, true) });
       if (id === 11) out.push({ type: "force", port, value: msg[i + 2], pressed: !!msg[i + 3] });
       if (id === 12) out.push({ type: "color", port, color: v.getInt8(i + 2) });
       if (id === 13) out.push({ type: "distance", port, mm: s(2) });
@@ -314,7 +315,7 @@ async function openDemo(onData, onClose) {
     power.forEach((p, i) => {
       if (i > 3) return;
       pos[i] += p * 2;
-      d.push(10, i, 0x30, 0, 0, ...P.u16(p * 100), p & 255, ...P.u32(pos[i]));
+      d.push(10, i, [0x31, 0x31, 0x30, 0x41][i], 0, 0, ...P.u16(p * 100), p & 255, ...P.u32(pos[i]));
     });
     d.push(13, 5, ...P.u16(420));
     say([60, ...P.u16(d.length), ...d]);
@@ -472,6 +473,8 @@ function assignPads() {
     if (padIndex[n] !== null && (!p || !p.connected)) { log(`Gamepad ${n + 1} disconnected`, true); padIndex[n] = null; }
     $("pad" + (n + 1)).classList.toggle("on", padIndex[n] !== null);
   });
+  const waiting = pads().some(p => p && p.connected && !padIndex.includes(p.index));
+  $("padhint").hidden = !waiting || !padIndex.includes(null);
 }
 const axis = (plus, minus) => (plus.some(k => keys.has(k)) ? 1 : 0) - (minus.some(k => keys.has(k)) ? 1 : 0);
 
@@ -700,13 +703,14 @@ function renderClock() {
   const s = config.timer ? Math.ceil(Math.max(0, limit - run) / 1000) : Math.floor(run / 1000);
   $("clock").textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
+const MOTOR_SIZES = { 0x30: "Medium motor", 0x31: "Large motor", 0x41: "Small motor" };
 const COLORS = ["Black", "Magenta", "Purple", "Blue", "Azure", "Turquoise", "Green", "Yellow", "Orange", "Red", "White"];
 function renderTelemetry() {
   const rows = [];
   for (const d of devices) {
     const p = "Port " + PORT_NAMES[d.port];
     const role = Object.keys(MOTORS).filter(m => config[m] === d.port).map(m => MOTORS[m]).join(", ");
-    if (d.type === "motor") rows.push([`${p}${role ? " · " + role : " · Motor"}`, `speed ${d.speed}, position ${d.position}°`]);
+    if (d.type === "motor") rows.push([`${p}${role ? " · " + role : ""}`, `${MOTOR_SIZES[d.size] || "Motor"}, speed ${d.speed}, position ${d.position}°`]);
     if (d.type === "distance") rows.push([p + " · Distance", d.mm < 0 ? "nothing in range" : d.mm + " mm"]);
     if (d.type === "force") rows.push([p + " · Force", `${d.value}%${d.pressed ? ", pressed" : ""}`]);
     if (d.type === "color") rows.push([p + " · Color", COLORS[d.color] || "none"]);

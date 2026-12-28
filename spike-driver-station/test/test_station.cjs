@@ -69,6 +69,9 @@ const { chromium } = require("playwright");
   assert.deepEqual(await powers(), [0, 0, 0, 0, 0, 0], "must not drive before START");
   await page.keyboard.up("w");
 
+  await page.waitForTimeout(250);
+  const seen = await text("telemetry");
+  for (const size of ["Large motor", "Medium motor", "Small motor"]) assert(seen.includes(size), size);
   await page.click("#start"); await until("Running");
   await page.keyboard.down("w"); await page.waitForTimeout(150);
   assert.deepEqual(await powers(), [-70, 70, 0, 0, 0, 0]);
@@ -81,8 +84,9 @@ const { chromium } = require("playwright");
   await page.evaluate(() => {
     const buttons = Array.from({ length: 16 }, () => ({ pressed: false, value: 0 }));
     window.pads = [{ index: 0, id: "Test pad", connected: true, axes: [0, 0, 0, 0], buttons }];
-    buttons[9].pressed = buttons[0].pressed = true;
   });
+  await page.waitForSelector("#padhint:not([hidden])");
+  await page.evaluate(() => { const b = window.pads[0].buttons; b[9].pressed = b[0].pressed = true; });
   await page.waitForSelector("#pad1.on");
   await page.click("#init"); await until("Ready"); await page.click("#start"); await until("Running");
   await page.evaluate(() => { window.pads[0].axes[1] = -1; window.pads[0].buttons[7].value = 1; });
