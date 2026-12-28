@@ -44,6 +44,8 @@ label select, label input[type=number] { display: block; width: 100%; margin-top
 .check input { width: 20px; height: 20px; }
 #stick { width: 170px; height: 170px; margin: 12px auto 0; border-radius: 50%; border: 2px solid var(--line); background: #14171a; position: relative; touch-action: none; }
 #knob { position: absolute; width: 64px; height: 64px; left: 51px; top: 51px; border-radius: 50%; background: #48525c; pointer-events: none; }
+.touch { display: flex; justify-content: center; gap: 12px; margin-top: 12px; }
+.touch button { min-width: 130px; min-height: 52px; touch-action: none; user-select: none; }
 .stickhint { text-align: center; color: var(--dim); font-size: 14px; margin: 6px 0 0; }
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 td { padding: 6px 4px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
@@ -94,6 +96,7 @@ summary { cursor: pointer; font-weight: 600; min-height: 28px; }
       <label class="check"><input type="checkbox" id="timer"> Match timer (30 s auto, 2 min TeleOp, then stops)</label>
     </div>
     <div id="stick" aria-label="Touch drive stick"><div id="knob"></div></div>
+    <div class="touch"><button id="collectBtn">Hold to collect</button><button id="shootBtn">Shoot</button></div>
     <p class="stickhint">Touch stick, WASD keys or gamepad. Space bar stops.</p>
   </section>
   <div class="stack">
@@ -107,8 +110,9 @@ summary { cursor: pointer; font-weight: 600; min-height: 28px; }
         <p class="help">Press Start + A on a gamepad to make it gamepad 1, or Start + B for gamepad 2.</p>
         <table><tbody>
           <tr><td>Drive</td><td>Gamepad 1 sticks, WASD or arrow keys</td></tr>
-          <tr><td>Attachment 1</td><td>Gamepad 1 triggers, gamepad 2 left stick, I / K keys</td></tr>
-          <tr><td>Attachment 2</td><td>Gamepad 1 bumpers, gamepad 2 right stick, O / L keys</td></tr>
+          <tr><td>Collect</td><td>Hold A on either gamepad (Cross on PlayStation), or the I key</td></tr>
+          <tr><td>Collector out</td><td>Hold B on either gamepad (Circle on PlayStation), or the K key</td></tr>
+          <tr><td>Shoot</td><td>Right trigger on either gamepad, or the F key. One press is one shot.</td></tr>
           <tr><td>Stop</td><td>Space bar</td></tr>
         </tbody></table>
       </details>
@@ -124,10 +128,13 @@ import runloop
 import time
 from hub import port
 
-# Packet in:  0x44, sequence, enabled, six signed power bytes (ports A-F, -100..100)
+# Packet in:  0x44, sequence, enabled, six signed power bytes (ports A-F, -100..100),
+#             shooter port (255 = none), shot counter, signed 16-bit angle, return flag
 # Packet out: 0x52, sequence, bit mask of ports with no working motor
 PORTS = (port.A, port.B, port.C, port.D, port.E, port.F)
 WATCHDOG_MS = 400
+KICK_LIMIT_MS = 500     # give up if the shooter is jammed
+RETURN_LIMIT_MS = 800
 
 packet = None
 fresh = False
@@ -136,7 +143,7 @@ fresh = False
 def on_message(data):
     global packet, fresh
     data = bytes(data)
-    if len(data) == 9 and data[0] == 0x44:
+    if len(data) == 14 and data[0] == 0x44:
         packet = data
         fresh = True
 
@@ -148,6 +155,9 @@ async def main():
     print("Driver station program ready")
     current = [0] * 6
     missing = 0
+    shots = home = None
+    phase = 0  # 0 resting, 1 kicking, 2 returning
+    since = angle = sign = shooter = 0
     last = time.ticks_ms()
     while True:
         got = fresh
@@ -156,9 +166,10 @@ async def main():
         if got:
             last = time.ticks_ms()
         alive = time.ticks_diff(time.ticks_ms(), last) < WATCHDOG_MS
+        active = p and p[2] and alive
         for i in range(6):
             power = 0
-            if p and p[2] and alive:
+            if active:
                 power = p[3 + i]
                 if power > 127:
                     power -= 256
@@ -173,6 +184,46 @@ async def main():
                     current[i] = power
                 except OSError:
                     missing |= 1 << i
+        try:
+            if not active:
+                if phase:
+                    phase = 0
+                    motor.stop(PORTS[shooter])
+                home = None
+                if p:
+                    shots = p[10]
+            elif p[10] != shots:
+                shots = p[10]
+                if phase == 0 and p[9] < 6:
+                    shooter = p[9]
+                    angle = p[11] | p[12] << 8
+                    if angle > 32767:
+                        angle -= 65536
+                    sign = 1 if angle > 0 else -1
+                    angle = abs(angle)
+                    if home is None or not p[13]:
+                        home = motor.relative_position(PORTS[shooter])
+                    motor.set_duty_cycle(PORTS[shooter], sign * 10000)
+                    missing &= ~(1 << shooter)
+                    phase = 1
+                    since = time.ticks_ms()
+            if phase:
+                moved = (motor.relative_position(PORTS[shooter]) - home) * sign
+                elapsed = time.ticks_diff(time.ticks_ms(), since)
+                if phase == 1 and (moved >= angle or elapsed > KICK_LIMIT_MS):
+                    if p[13]:
+                        motor.set_duty_cycle(PORTS[shooter], -sign * 4000)
+                        phase = 2
+                        since = time.ticks_ms()
+                    else:
+                        phase = 0
+                        motor.stop(PORTS[shooter])
+                elif phase == 2 and (moved <= 5 or elapsed > RETURN_LIMIT_MS):
+                    phase = 0
+                    motor.stop(PORTS[shooter])
+        except OSError:
+            phase = 0
+            missing |= 1 << shooter
         if got:
             tunnel.send(bytes([0x52, p[1], missing]))
         await runloop.sleep_ms(10)
@@ -306,18 +357,18 @@ async function openDemo(onData, onClose) {
   const P = Protocol;
   let running = false, power = [0, 0, 0, 0, 0, 0], pos = [0, 0, 0, 0, 0, 0], timer = null, open = true;
   const slots = new Set([0]);
-  let upload = null;
+  let upload = null, shots = null;
   const say = bytes => setTimeout(() => { if (open) onData(P.pack(bytes)); }, 4);
   const log = s => say([33, ...new TextEncoder().encode(s), 0]);
   const status = (id, ok = true) => say([id, ok ? 0 : 1]);
   const devices = () => {
     const d = [0, 87];
     power.forEach((p, i) => {
-      if (i > 3) return;
+      if (i === 3) return;
       pos[i] += p * 2;
-      d.push(10, i, [0x31, 0x31, 0x30, 0x41][i], 0, 0, ...P.u16(p * 100), p & 255, ...P.u32(pos[i]));
+      d.push(10, i, [0x30, 0x41, 0x31, 0, 0x31, 0x31][i], 0, 0, ...P.u16(p * 100), p & 255, ...P.u32(pos[i]));
     });
-    d.push(13, 5, ...P.u16(420));
+    d.push(13, 3, ...P.u16(420));
     say([60, ...P.u16(d.length), ...d]);
   };
   const deframer = new P.Deframer(m => {
@@ -335,14 +386,16 @@ async function openDemo(onData, onClose) {
     }
     if (m[0] === 30) {
       const ok = m[1] ? running : slots.has(m[2]);
-      if (ok) { running = !m[1]; power = [0, 0, 0, 0, 0, 0]; }
+      if (ok) { running = !m[1]; shots = null; power = [0, 0, 0, 0, 0, 0]; }
       status(31, ok);
       if (ok) say([32, m[1]]);
       if (ok && running) log("Program started in slot " + m[2]);
     }
     if (m[0] === 50 && running && m[3] === 0x44) {
+      if (m[5] && shots !== null && m[13] !== shots && m[12] < 6) log("Shooter fired on port " + PORT_NAMES[m[12]]);
+      shots = m[13];
       power = [...m.subarray(6, 12)].map(b => m[5] ? (b << 24) >> 24 : 0);
-      say([50, 3, 0, 0x52, m[4], power.reduce((a, p, i) => a | (i > 3 && p ? 1 << i : 0), 0)]);
+      say([50, 3, 0, 0x52, m[4], power.reduce((a, p, i) => a | (i === 3 && p ? 1 << i : 0), 0)]);
     }
   });
   return { name: "Demo hub", write: async b => deframer.push(b), close: () => { open = false; clearInterval(timer); onClose(); } };
@@ -428,18 +481,18 @@ class Hub {
 /* ---------- Robot configuration ---------- */
 const $ = id => document.getElementById(id);
 const PORT_NAMES = ["A", "B", "C", "D", "E", "F"];
-const MOTORS = { left: "Left drive", right: "Right drive", att1: "Attachment 1", att2: "Attachment 2" };
-const config = { left: 0, leftRev: true, right: 1, rightRev: false, att1: 2, att1Rev: false, att2: 3, att2Rev: false, power: 70, slot: 19, timer: true };
-try { Object.assign(config, JSON.parse(localStorage.getItem("spike-ds") || "{}")); } catch { /* use defaults */ }
-const saveConfig = () => { try { localStorage.setItem("spike-ds", JSON.stringify(config)); } catch { /* private mode */ } };
+const MOTORS = { left: "Left drive", right: "Right drive", att1: "Collector 1", att2: "Collector 2", shooter: "Shooter" };
+const config = { left: 2, leftRev: true, right: 5, rightRev: false, att1: 0, att1Rev: false, att2: 1, att2Rev: true, shooter: 4, shooterRev: false, angle: 90, comeBack: true, power: 70, slot: 19, timer: true };
+try { Object.assign(config, JSON.parse(localStorage.getItem("spike-ds-2") || "{}")); } catch { /* use defaults */ }
+const saveConfig = () => { try { localStorage.setItem("spike-ds-2", JSON.stringify(config)); } catch { /* private mode */ } };
 
 /* ---------- OpModes ----------
    To add one, copy an entry. TeleOp: drive(g1, g2) returns { left, right } from -1 to 1.
-   Autonomous: steps are [left, right, milliseconds]. Attachments work the same way in every TeleOp. */
+   Autonomous: steps are [left, right, milliseconds]. The collector and shooter work the same way in every TeleOp. */
 const TELEOPS = [
+  { name: "Tank Drive", drive: g => ({ left: g.ly, right: g.ry }) },
   { name: "Arcade Drive (one stick)", drive: g => ({ left: g.ly + g.lx, right: g.ly - g.lx }) },
   { name: "Arcade Drive (two sticks)", drive: g => ({ left: g.ly + g.rx, right: g.ly - g.rx }) },
-  { name: "Tank Drive", drive: g => ({ left: g.ly, right: g.ry }) },
 ];
 const AUTOS = [
   { name: "Drive Forward (2 s)", steps: [[.5, .5, 2000]] },
@@ -451,13 +504,16 @@ const AUTOS = [
 const keys = new Set(), touch = { x: 0, y: 0 }, padIndex = [null, null];
 const dead = v => Math.abs(v) < .1 ? 0 : v;
 const clamp = v => Math.max(-1, Math.min(1, v));
-const EMPTY = { lx: 0, ly: 0, rx: 0, ry: 0, t: 0, b: 0 };
+const EMPTY = { lx: 0, ly: 0, rx: 0, ry: 0, collect: 0, shoot: false };
+const held = { collect: false };
+let shots = 0, triggerWas = false;
+const shoot = () => { if (state === "running" && !isAuto(selected)) shots = (shots + 1) & 255; };
 const pads = () => navigator.getGamepads ? [...navigator.getGamepads()] : [];
 function readPad(n) {
   const p = padIndex[n] === null ? null : pads()[padIndex[n]];
   if (!p || !p.connected) return EMPTY;
   const btn = i => p.buttons[i] ? p.buttons[i].value : 0;
-  return { lx: dead(p.axes[0] || 0), ly: -dead(p.axes[1] || 0), rx: dead(p.axes[2] || 0), ry: -dead(p.axes[3] || 0), t: btn(7) - btn(6), b: btn(5) - btn(4) };
+  return { lx: dead(p.axes[0] || 0), ly: -dead(p.axes[1] || 0), rx: dead(p.axes[2] || 0), ry: -dead(p.axes[3] || 0), collect: btn(9) ? 0 : btn(0) - btn(1), shoot: btn(7) > .5 };
 }
 function assignPads() {
   for (const p of pads()) {
@@ -483,10 +539,13 @@ function teleopPowers(op) {
   const x = axis(["KeyD", "ArrowRight"], ["KeyA", "ArrowLeft"]) * .6 + touch.x;
   const y = axis(["KeyW", "ArrowUp"], ["KeyS", "ArrowDown"]) + touch.y;
   const d = op.drive(g1, g2);
+  const trigger = g1.shoot || g2.shoot;
+  if (trigger && !triggerWas) shoot();
+  triggerWas = trigger;
+  const collect = g1.collect + g2.collect + axis(["KeyI"], ["KeyK"]) + (held.collect ? 1 : 0);
   return {
     left: d.left + y + x, right: d.right + y - x,
-    att1: g1.t + g2.ly + axis(["KeyI"], ["KeyK"]),
-    att2: g1.b + g2.ry + axis(["KeyO"], ["KeyL"]),
+    att1: collect, att2: collect,
   };
 }
 function autoPowers(op, elapsed) {
@@ -587,7 +646,8 @@ function sendDrive(powers) {
   lastPowers = powers || [0, 0, 0, 0, 0, 0];
   seq = (seq + 1) & 255;
   sentAt.set(seq, performance.now());
-  return hub.tunnel([0x44, seq, powers ? 1 : 0, ...lastPowers.map(p => p & 255)]);
+  return hub.tunnel([0x44, seq, powers ? 1 : 0, ...lastPowers.map(p => p & 255),
+    config.shooter & 255, shots, ...Protocol.u16(config.shooterRev ? -config.angle : config.angle), config.comeBack ? 1 : 0]);
 }
 
 async function init() {
@@ -762,7 +822,16 @@ function buildConfig() {
   Object.assign(r, { type: "range", min: 10, max: 100, step: 5, value: config.power });
   value.textContent = ` ${config.power}%`;
   r.oninput = () => { config.power = +r.value; value.textContent = ` ${r.value}%`; saveConfig(); };
-  const l = document.createElement("label"); l.className = "wide"; l.append("Maximum power", value, r); box.append(l);
+  const l = document.createElement("label"); l.className = "wide"; l.append("Drive and collector power", value, r); box.append(l);
+  const a = document.createElement("input"), aValue = document.createElement("b");
+  Object.assign(a, { type: "range", min: 20, max: 360, step: 10, value: config.angle });
+  aValue.textContent = ` ${config.angle}°`;
+  a.oninput = () => { config.angle = +a.value; aValue.textContent = ` ${a.value}°`; saveConfig(); };
+  const al = document.createElement("label"); al.className = "wide"; al.append("Shooter movement", aValue, a); box.append(al);
+  const back = document.createElement("input"), bl = document.createElement("label");
+  back.type = "checkbox"; back.checked = config.comeBack;
+  back.onchange = () => { config.comeBack = back.checked; saveConfig(); };
+  bl.className = "check wide"; bl.append(back, "Shooter returns to its start position"); box.append(bl);
   const slot = document.createElement("select");
   slot.append(...Array.from({ length: 20 }, (_, i) => new Option("Slot " + i, i)));
   slot.value = config.slot;
@@ -778,16 +847,17 @@ $("stop").onclick = () => stop();
 $("timer").checked = config.timer;
 $("timer").onchange = e => { config.timer = e.target.checked; saveConfig(); };
 
-const DRIVE_KEYS = /^(Key[WASDIKOL]|Arrow(Up|Down|Left|Right))$/;
+const DRIVE_KEYS = /^(Key[WASDIK]|Arrow(Up|Down|Left|Right))$/;
 addEventListener("keydown", e => {
   if (e.code === "Space" && active()) { e.preventDefault(); if (!e.repeat) stop(); return; }
+  if (state === "running" && e.code === "KeyF") { e.preventDefault(); if (!e.repeat) shoot(); return; }
   if (state === "running" && DRIVE_KEYS.test(e.code)) { e.preventDefault(); keys.add(e.code); }
 });
 addEventListener("keyup", e => {
   if (e.code === "Space" && state === "stopping") e.preventDefault(); // do not click the focused button
   keys.delete(e.code);
 });
-const release = () => { keys.clear(); touch.x = touch.y = 0; $("knob").style.transform = ""; };
+const release = () => { keys.clear(); held.collect = false; touch.x = touch.y = 0; $("knob").style.transform = ""; };
 addEventListener("blur", release);
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) return;
@@ -804,7 +874,11 @@ const moveStick = e => {
 };
 stick.onpointerdown = e => { stick.setPointerCapture(e.pointerId); moveStick(e); };
 stick.onpointermove = e => { if (stick.hasPointerCapture(e.pointerId)) moveStick(e); };
-stick.onpointerup = stick.onpointercancel = release;
+const center = () => { touch.x = touch.y = 0; $("knob").style.transform = ""; };
+stick.onpointerup = stick.onpointercancel = center;
+$("collectBtn").onpointerdown = () => { held.collect = true; };
+for (const ev of ["pointerup", "pointercancel", "pointerleave"]) $("collectBtn").addEventListener(ev, () => { held.collect = false; });
+$("shootBtn").onpointerdown = shoot;
 
 buildMenus();
 buildConfig();

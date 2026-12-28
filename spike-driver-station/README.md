@@ -17,6 +17,18 @@ firmware, INIT fails and the reason appears in the log.
 
 INIT replaces the program in slot 19. You can choose another slot in the configuration.
 
+## Robot and controls
+
+The defaults match a tank drive with a collector and a shooter. Change them in **Robot configuration**.
+
+| Part | Ports | Gamepad | Keyboard |
+|---|---|---|---|
+| Left / right drive | C / F | Left / right stick | WASD |
+| Collector | A + B, B reversed | Hold A (B runs it backwards) | I / K |
+| Shooter | E | Right trigger | F |
+
+One press is one shot: E moves 90 degrees at full power and returns.
+
 ## Stopping
 
 - The hub stops the motors if it hears nothing for about 0.4 s while a TeleOp or built-in autonomous runs.
