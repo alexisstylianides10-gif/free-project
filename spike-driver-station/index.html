@@ -51,6 +51,7 @@ table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nu
 td { padding: 6px 4px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 td:first-child { color: var(--dim); width: 34%; }
 .stack { display: grid; gap: 14px; align-content: start; min-width: 0; }
+#copyLog { float: right; min-height: 36px; margin-top: -8px; font-size: 14px; }
 #log { height: 170px; overflow: auto; margin: 0; font: 13px/1.5 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 #log .err { color: #ff8e87; }
 summary { cursor: pointer; font-weight: 600; min-height: 28px; }
@@ -102,7 +103,7 @@ summary { cursor: pointer; font-weight: 600; min-height: 28px; }
   </section>
   <div class="stack">
     <section><h2>Telemetry</h2><table><tbody id="telemetry"></tbody></table></section>
-    <section><h2>Log</h2><div id="log" role="log" tabindex="0"></div></section>
+    <section><h2>Log <button id="copyLog">Copy log</button></h2><div id="log" role="log" tabindex="0"></div></section>
     <section>
       <details><summary>Robot configuration</summary><div class="cfg" id="cfg"></div></details>
     </section>
@@ -245,7 +246,7 @@ except Exception as e:
 </script>
 
 <!-- Compiled from pybricks_hub.py by build_pybricks.py. -->
-<script type="text/plain" id="pybricks-program">PAoAAF9fbWFpbl9fAE0GAB9rBR5weWJyaWNrc19odWIucHkADxBQcmltZUh1YgAacHlicmlja3MuaHVicwASUFVQRGV2aWNlACRweWJyaWNrcy5pb2RldmljZXMACFBvcnQAJnB5YnJpY2tzLnBhcmFtZXRlcnMADkRDTW90b3IACk1vdG9yACZweWJyaWNrcy5wdXBkZXZpY2VzABJTdG9wV2F0Y2gACHdhaXQAHHB5YnJpY2tzLnRvb2xzAAhwb2xsAA51c2VsZWN0AApzdGRpbgAIdXN5cwACQQACQgACQwACRAACRQACRgAQcmVnaXN0ZXIAAlgACHRpbWUAAlIABGRjAApicmFrZQACTQAKYW5nbGUAAlQADmJhdHRlcnkADnZvbHRhZ2UAeQpzcGVlZAAJgVEUZmluZF9tb3RvcgAIaW5mbwCBN3sKcmVzZXQAFmZpbmRfbW90b3JzAAxzaWduZWQAFnJlYWRfcGFja2V0AAxidWZmZXIAgXsUPGxpc3Rjb21wPgAKUE9SVFMAFldBVENIRE9HX01TABpXSU5EX0xJTUlUX01TABpLSUNLX0xJTUlUX01TAB5SRVRVUk5fTElNSVRfTVMABmh1YgAKY2xvY2sAEGtleWJvYXJkAAxtb3RvcnMABmlkcwAKa2luZHMADGVycm9ycwAOYXR0ZW1wdAAIbGluZQAMcGFja2V0AA5jdXJyZW50AA5taXNzaW5nAApzaG90cwAIaG9tZQAKcGhhc2UACnNpbmNlAAh3aW5kAAhzaWduAA5zaG9vdGVyAAhsYXN0AAxyZXBvcnQADGxvb2tlZACBdwZub3cABmdvdAACcAAKYWxpdmUADGFjdGl2ZQACaQAGbWF4AAZtaW4ACnBvd2VyAGFzDmVsYXBzZWQACm1vdmVkAAp3b3VuZAAMa2lja2VkABByZXR1cm5lZACCLwpwYXJ0cwACYQACcwBJgUOBPQJ2AAhiaXRzAIFXgXlvCwYAAAUMJWQ6JWQ6WDolZDowAAUOJWQ6JWQ6JXM6JWQ6JWQABgEKAAYBRADYJESUBAGACiwsLDIyLEw8JSUlRSYmJkknJyhnhBdkYCMiJyZuZCCEEiQjJyMmIy8uRyAoJiQkJCQxSicfJCsiKSUkTioqUFUjJCQjKiMkKSomMCYpJTIsKDgrKjwqKiYlJyoxLy5vMTIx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</script>
+<script type="text/plain" id="pybricks-program">SQoAAF9fbWFpbl9fAE0GAB9rBR5weWJyaWNrc19odWIucHkADxBQcmltZUh1YgAacHlicmlja3MuaHVicwASUFVQRGV2aWNlACRweWJyaWNrcy5pb2RldmljZXMACFBvcnQAJnB5YnJpY2tzLnBhcmFtZXRlcnMADkRDTW90b3IACk1vdG9yACZweWJyaWNrcy5wdXBkZXZpY2VzABJTdG9wV2F0Y2gACHdhaXQAHHB5YnJpY2tzLnRvb2xzAAhwb2xsAA51c2VsZWN0AApzdGRpbgAIdXN5cwACQQACQgACQwACRAACRQACRgAQcmVnaXN0ZXIAAlgACHRpbWUAAlIABGRjAApicmFrZQACTQAKYW5nbGUAAlQADmJhdHRlcnkADnZvbHRhZ2UAeQpzcGVlZAAJgVEUZmluZF9tb3RvcgAIaW5mbwCBN3sKcmVzZXQAFmZpbmRfbW90b3JzAAxzaWduZWQAFnJlYWRfcGFja2V0AAxidWZmZXIAgXsUPGxpc3Rjb21wPgAKUE9SVFMAFldBVENIRE9HX01TABpXSU5EX0xJTUlUX01TABpLSUNLX0xJTUlUX01TAB5SRVRVUk5fTElNSVRfTVMABmh1YgAKY2xvY2sAEGtleWJvYXJkAAxtb3RvcnMABmlkcwAKa2luZHMADGVycm9ycwAOYXR0ZW1wdAAIbGluZQAMcGFja2V0AA5jdXJyZW50AA5taXNzaW5nAApzaG90cwAIaG9tZQAKcGhhc2UACnNpbmNlAAh3aW5kAAhzaWduAA5zaG9vdGVyAAhsYXN0AAxsb29rZWQADHJlcG9ydACBdwZub3cABmdvdAACcAAKYWxpdmUADGFjdGl2ZQACaQAGbWF4AAZtaW4ACnBvd2VyAGFzDmVsYXBzZWQACm1vdmVkAAp3b3VuZAAMa2lja2VkABByZXR1cm5lZACCLwpwYXJ0cwACYQACcwBJgUOBPQJ2AAhiaXRzAIFXgXlvCwYAAAUMJWQ6JWQ6WDolZDowAAUOJWQ6JWQ6JXM6JWQ6JWQABgEKAAYBRADZDESWBAGACiwsLDIyLEw8JSUlRSYmJkknJyhnhBdkYCMiJyZuZCCEEiQjJyMmIy8rKEcgKCYkJCQkMUonHyQrIiklJE4qKlBVIyQkIyojJCkqJjAmKSUyLCg4Kyo8KiomJScqMS8ubzEyMSowIycqKC8jRiMsKiNVI0wkTTgkMicpWyYqIitUIx8mTTUnJiiAEAIqARsDHAIWAlmAEAQqARsFHAQWBFmAEAYqARsHHAYWBlmAEAgQCSoCGwocCBYIHAkWCVmAEAsQDCoCGw0cCxYLHAwWDFmAEA4qARsPHA4WDlmAEBAqARsRHBAWEFkRBhMSEQYTExEGExQRBhMVEQYTFhEGExcqBhYyIoMQFjMihFgWNCKGIBY1IoYgFjYRAjQAFjcRCzQAFjgRDjQAFjkRORQYERA2AVlRKwGG9BY6gCsBhvQWOxAZKwGG9BY8gCsBhvQWPTIAFicyARYsgBY+QlURLBE+NAFZET6B5RY+EQwigXo0AVkRPoTXQyUyAhYtMgMWLiMAFz9RFkCAKwGG9BZBgBZCUVcWQxZEgBZFgFcWRlcWR1cWH1cWSBZJETgUGjYAVxZKFksRSiKDdPMWTBFNEBs0AVkROBQaNgAWThEuNAAWTxFPREgRTxZAEU4WShFAFlARUFHe00YIEU4RSvMRM9cWURFRRgQRUIFVFlKAQoWBVxZTEVJEXBFUIv8cEVUigGQRLRFQghFT8lWINAI0AjQCQkGAFlYRVhFBEVNV3ETSgEg9EToRU1VR3kRFEVc0AGURVkROEToRU1UUHBFWNgFZQkoROhFTVRQdNgBZEUKBEVPw0uIWQhFWEUERU1ZKE1cRV99ETFkRQoERU/DgFkJKAV2B5VeG10P1fllI4QMRUkNhEUVETYAWRRE6EUlVFB02AFlRFkQRUERGEVCJVRZDQr2BEVCJVRFD3ESzgRFQiVUWQxFFgNlEpIERUIhVhtdEm4ERUIhVFkkROhFJVVHeREURVzQAZREtEVCKVRFQi1WI8O2QNAIWHxEfgNhEQ4FCQX8WSBFYER80ARYfETwRSVUQHtlEWRFEUd5DSBFQjFWB70NLEToRSVUUHzYAFkQRUIxVgfGK9BZHEToRSVUUHBFHREgRSNEiPPRCRhFIIoBk9DYBWRFCgRFJ8NLiFkIRR0RDg0JBgRZFEU4WRkJAEUVE+IERThFG8xZZETwRSVUQHtlEfRE6EUlVFB82ABFE8xFI9BZaEVoRR9HaRQURWRE02BZbEVoRH9tFBRFZETXYFlwRWoXaRQURWRE22BZdQnQRWRFVETQRR4X0g/Y0AtsWWxFZEVURNRFHER/ynvI0AtsWXBFZEVURNhEfnvKC9DQC2xZdEUWD2UReEVtEWhE6EUlVFBwRSCKAZPQ2AVmBFkURThZGQtKAEUWB2URzEVxEbxFQjFWB70RYEToRSVUUHBFI0a30NgFZghZFEU4WRkJNgBZFEToRSVUUHTYAWUJZEUWC2URTEV1ET4AWRRE6EUlVFB02AFlCQEoWVxFX30RPWYAWRRFCgRFJ8OAWQkoBXRFPRE0RTRAWEVCAVRFCNANZEU9EuoERRYDZRLOBEU4RTPMig3TbRKeBEU4WTBAgEV4RNxMhFCI2ADQBKwIWX4BC+YBXFlMROhFTVVHeRFsRXxQjIwERUxE7EVNVET0RU1UqA/g2AVlC0ICAVxZgFmERPBFTVRAe2URkSBgROhFTVRQfNgAWYBE6EVNVFCQ2ABZhSgpXEVffRENZSgFdEV8UIyMCEVMROxFTVRE8EVNVEWARYSoF+DYBWYHlV4bXQ4F/WRFNECUUJhFfNgE0AVkRUkNmEUWA2URgEU4RS/MihFjbRFURLBE+NAFZET6B5RY+ETgUGjYAFksRDIU0AVlCunhRYwSMMPoCKidTPoAkIiIpVWMfIyIrJU0fKygiT1HCSBcSBBIysFU0AcKyFCg2ABApVRI7sFZKClcSYt9EQ1lKAV0QHhIJKgIQFRIIKgIqAlGxg9dEQ4FCQYIuAlVfS00wAsPESBS0EjKwVTQBEjqwVrMSPLBWUWNKMFcSYt9EacVJH7UTKkRUEmO1EyqAVRJkNAJER7UTKoBVQkF/Ej2wVlFRxSgFXUoBXUKxf7JEWbGE2URUSAiyFCs2AFlKClcSYt9EQ1lKAV1RY4IwKQwsPoA7JSiAQlNXwRI6sVVR3kRHEiexsDQCWYHlV4bXQyhZUWOBMCIKLWVmgEiwsYHz8URGsIGx8PNjsGOHXDwgLoBMICAiIyomNiJVIyYqMlHAQtiAEhATLxQwgTYBwbEjA9lEdhJnEj80AZvZRGYSP1GBLgJVIwTZRFpIDjIAEmiBm4I0AzQBwEoKVxJp30RDWUoBXSMAFz9CUhJnEj80AajXREgSP7HlFz9CQBI5FA6ANgFDnn+wYwGCAFkIMWqAVCsAsF9LE8ESZBI/sbGC8i4CVZA0Ai8UQitj</script>
 
 <script>
 "use strict";
@@ -386,7 +387,8 @@ async function linkBluetooth(onData, onClose) {
     await tx.startNotifications();
     device.addEventListener("gattserverdisconnected", onClose, { once: true });
     if (!gatt.connected) throw new Error("The hub disconnected while connecting.");
-    return { via: "Bluetooth", name: device.name, pybricks, write: b => pybricks ? rx.writeValueWithResponse(b) : rx.writeValueWithoutResponse(b), close: () => gatt.disconnect() };
+    return { via: "Bluetooth", name: device.name, pybricks, // Drive packets go without waiting for a receipt where the hub allows it: that is far less traffic.
+      write: (b, fast) => pybricks && !(fast && rx.properties && rx.properties.writeWithoutResponse) ? rx.writeValueWithResponse(b) : rx.writeValueWithoutResponse(b), close: () => gatt.disconnect() };
   } catch (e) {
     gatt.disconnect();
     throw e;
@@ -513,11 +515,11 @@ class Hub {
     if (m[0] === 60) this.events.devices(Protocol.parseDevices(m));
   }
   send(message) { return this.sendRaw(Protocol.pack(message)); }
-  sendRaw(frame) {
+  sendRaw(frame, fast) {
     this.queued++;
     const job = this.chain.then(async () => {
       if (this.dead) throw new Error("The hub disconnected.");
-      for (let i = 0; i < frame.length; i += this.packet) await timeout(this.link.write(frame.slice(i, i + this.packet)), 3000, "The hub stopped accepting data.");
+      for (let i = 0; i < frame.length; i += this.packet) await timeout(this.link.write(frame.slice(i, i + this.packet), fast), 3000, "The hub stopped accepting data.");
     }).catch(e => {
       if (!this.dead && /stopped accepting/.test(e.message)) { this.link.close(); this.closed(); }
       throw e;
@@ -586,6 +588,7 @@ class PybricksHub extends Hub {
     const was = this.running;
     this.running = !!(b[1] & 64);
     if (b.length >= 7) this.slot = b[6];
+    if (b[1] & 3 && !this.lowBattery) { this.lowBattery = true; this.events.log("The hub says its battery is low. Charge it.", true); }
     if (was && !this.running) this.events.program(false);
   }
   print(l) {
@@ -620,21 +623,22 @@ class PybricksHub extends Hub {
     catch { throw new Error(`The hub could not start slot ${slot}. Is there a program in it?`); }
   }
   async stopProgram() {
-    for (let left = 3; ; left--) {
-      try { await this.sendRaw(Uint8Array.of(0)); break; }
-      catch (e) { if (left === 1 || this.dead) throw e; await sleep(50); }
+    for (let left = 4; ; left--) {
+      try { await this.sendRaw(Uint8Array.of(0), left === 1); break; }
+      catch (e) { if (left === 1 || this.dead) throw e; await sleep(80); }
     }
     for (let i = 0; this.running && i < 40; i++) await sleep(50);
     if (this.running) throw new Error("The program on the hub did not stop.");
   }
   tunnel(bytes) {
     const hex = bytes.slice(1).map(b => (b & 255).toString(16).padStart(2, "0")).join("");
-    return this.sendRaw(Uint8Array.of(6, ...new TextEncoder().encode("D" + hex + "\n")));
+    return this.sendRaw(Uint8Array.of(6, ...new TextEncoder().encode("D" + hex + "\n")), true);
   }
 }
 
 /* ---------- Robot configuration ---------- */
 const $ = id => document.getElementById(id);
+const VERSION = 11;
 const PORT_NAMES = ["A", "B", "C", "D", "E", "F"];
 const MOTORS = { left: "Left drive", right: "Right drive", att1: "Collector 1", att2: "Collector 2", shooter: "Shooter" };
 const config = { left: 2, leftRev: true, right: 5, rightRev: false, att1: -1, att1Rev: false, att2: -1, att2Rev: true, shooter: 4, shooterRev: true, angle: 150, windup: 180, comeBack: true, power: 70, slot: 19, timer: true };
@@ -673,7 +677,7 @@ const clamp = v => Math.max(-1, Math.min(1, v));
 const EMPTY = { lx: 0, ly: 0, rx: 0, ry: 0, collect: 0, shoot: false };
 const held = { collect: false };
 let shots = 0, triggerWas = false;
-const shoot = () => { if (state === "running" && !isAuto(selected)) shots = (shots + 1) & 255; };
+const shoot = () => { if (state === "running" && !isAuto(selected)) { shots = (shots + 1) & 255; log("Shot"); } };
 const pads = () => navigator.getGamepads ? [...navigator.getGamepads()] : [];
 function readPad(n) {
   const p = padIndex[n] === null ? null : pads()[padIndex[n]];
@@ -792,17 +796,24 @@ const events = {
   },
 };
 
+let stopOwed = null; // slot of a program whose STOP failed
 let attempt = 0; // a newer attempt, or Cancel, makes older ones give up
 async function attach(opener, id) {
   let h = null, gone = false;
   const early = []; // the hub may speak before the link is handed over
-  const link = await opener(b => h ? h.data(b) : early.push(b), () => { gone = true; if (h) h.closed(); });
+  const link = await opener(b => { if (!gone) h ? h.data(b) : early.push(b); }, () => { gone = true; if (h) h.closed(); });
   h = new (link.pybricks ? PybricksHub : Hub)({ ...events, closed: () => { if (hub === h) events.closed(); } }, link);
   early.forEach(b => h.data(b));
   if (gone) h.closed();
   await h.open();
   if (id !== attempt) { h.link.close(); throw new Error("cancelled"); }
   if (h.dead) throw new Error("The hub disconnected.");
+  if (stopOwed !== null) {
+    await h.stopProgram(stopOwed); // the STOP that did not get through before
+    if (id !== attempt) { h.link.close(); throw new Error("cancelled"); }
+    stopOwed = null;
+    log("STOP confirmed after reconnecting");
+  }
   hub = h;
   notice();
   $("hubname").textContent = `${h.name} (${h.link.via})`;
@@ -864,6 +875,7 @@ function sendDrive(powers) {
 
 async function init() {
   if (state !== "idle") return;
+  log("INIT: " + selected.name);
   const token = ++runToken, h = hub, op = selected;
   const check = () => { if (token !== runToken) throw new Error("cancelled"); };
   notice();
@@ -901,6 +913,7 @@ let waitingForEcho = false;
 
 async function start() {
   if (state !== "ready") return;
+  log("START");
   const token = runToken;
   if (isSlot(selected)) {
     setState("running");
@@ -918,7 +931,7 @@ async function stop(reason) {
   const h = hub, op = selected, job = initJob;
   runToken++;
   setState("stopping");
-  if (reason) log(reason);
+  log(reason || "STOP");
   try {
     // Zero the motors first; the program is ended afterwards.
     // A rejected packet must never keep the program from being ended.
@@ -927,7 +940,15 @@ async function stop(reason) {
     if (!isSlot(op)) { await sendDrive(null).catch(() => {}); await new Promise(r => setTimeout(r, 60)); }
     await h.stopProgram(isSlot(op) ? op.slot : config.slot);
   } catch (e) {
-    if (hub === h) notice("STOP was not confirmed: " + e.message + " Turn the hub off if the robot is still moving.");
+    if (hub === h) {
+      // The link is broken, so start a new one and stop the program over that.
+      log("STOP was not confirmed: " + e.message, true);
+      stopOwed = isSlot(op) ? op.slot : config.slot;
+      h.link.close();
+      h.closed();
+      notice("STOP was not confirmed, reconnecting to try again. Turn the hub off if the robot is still moving.");
+      return;
+    }
   }
   if (hub === h) setState("idle");
 }
@@ -1066,6 +1087,14 @@ function buildConfig() {
 }
 
 $("connect").onclick = () => state === "off" ? connect(openBluetooth) : disconnect();
+$("copyLog").onclick = async () => {
+  const text = `Driver station version ${VERSION}, ${navigator.userAgent}\n${$("hubname").textContent}, battery ${$("battery").textContent}, ping ${$("ping").textContent}, ${$("state").textContent}\n`
+    + `Settings ${JSON.stringify(config)}\n` + [...$("telemetry").rows].map(r => [...r.cells].map(c => c.textContent).join(": ")).join("\n")
+    + "\n" + [...$("log").children].map(l => l.textContent).join("\n");
+  try { await navigator.clipboard.writeText(text); $("copyLog").textContent = "Copied"; }
+  catch { getSelection().selectAllChildren($("log")); $("copyLog").textContent = "Press Ctrl+C"; }
+  setTimeout(() => { $("copyLog").textContent = "Copy log"; }, 2000);
+};
 $("usb").onclick = () => connect(openUsb);
 $("demo").onclick = () => connect(openDemo);
 $("init").onclick = init;
@@ -1107,6 +1136,7 @@ $("collectBtn").onpointerdown = () => { held.collect = true; };
 for (const ev of ["pointerup", "pointercancel", "pointerleave"]) $("collectBtn").addEventListener(ev, () => { held.collect = false; });
 $("shootBtn").onpointerdown = shoot;
 
+log("Driver station version " + VERSION);
 buildMenus();
 buildConfig();
 render();

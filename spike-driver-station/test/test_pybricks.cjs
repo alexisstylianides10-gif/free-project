@@ -15,7 +15,7 @@ const { chromium } = require("playwright");
 
   await page.evaluate(() => {
     const ch = new EventTarget(), device = new EventTarget();
-    const h = window.fake = { running: false, ram: new Uint8Array(20000), size: 0, packets: [], programs: new Set([1]), selected: 2, started: [] };
+    const h = window.fake = { running: false, ram: new Uint8Array(20000), size: 0, packets: [], fast: 0, channel: ch, programs: new Set([1]), selected: 2, started: [] };
     const emit = (...b) => { ch.value = new DataView(Uint8Array.from(b).buffer); ch.dispatchEvent(new Event("characteristicvaluechanged")); };
     const status = () => emit(0, h.running ? 64 : 0, 2, 0, 0, 0, h.selected);
     const print = s => { const b = [...new TextEncoder().encode(s + "\r\n")]; for (let i = 0; i < b.length; i += 9) emit(1, ...b.slice(i, i + 9)); };
@@ -23,7 +23,9 @@ const { chromium } = require("playwright");
     let busy = false;
     Object.assign(ch, {
       startNotifications: async () => status(),
+      async writeValueWithoutResponse(b) { h.fast++; return this.writeValueWithResponse(b); },
       async writeValueWithResponse(b) {
+        if (h.broken) throw new Error("GATT Error Unknown.");
         if (busy) throw new Error("GATT operation already in progress");
         busy = true; await new Promise(r => setTimeout(r, 8)); busy = false;
         if (b.length > 158) throw new Error("too long");
@@ -50,7 +52,7 @@ const { chromium } = require("playwright");
     device.name = "AliHub";
     device.gatt = {
       connected: false,
-      async connect() { this.connected = true; return this; },
+      async connect() { h.broken = false; this.connected = true; return this; },
       disconnect() { if (this.connected) { this.connected = false; device.dispatchEvent(new Event("gattserverdisconnected")); } },
       async getPrimaryService(id) {
         if (id === PYBRICKS) return { getCharacteristic: async c => c === PYBRICKS_COMMAND ? ch : { readValue: async () => caps } };
@@ -113,6 +115,26 @@ const { chromium } = require("playwright");
   await page.click("#stop"); await until("Press INIT");
   await slot(5); await until("Press INIT"); assert.match(await text("notice"), /Is there a program/);
   await slot(9); await until("Press INIT"); assert.match(await text("notice"), /slots 1 to 5/);
+
+  // The link dies while driving: STOP fails, the station reconnects and stops the program then.
+  await page.evaluate(() => { fake.channel.properties = { writeWithoutResponse: true }; });
+  await page.selectOption("#tele", "0");
+  await page.click("#init"); await until("Ready"); await page.click("#start"); await until("Running");
+  await page.waitForTimeout(200);
+  assert(await page.evaluate(() => fake.fast > 0), "drive packets use the fast way");
+  await page.evaluate(() => { fake.broken = true; });
+  await page.click("#stop"); await until("Reconnecting");
+  assert.match(await text("notice"), /STOP was not confirmed/);
+  await until("Press INIT");
+  assert.equal(await page.evaluate(() => fake.running), false, "stopped after reconnecting");
+  assert.match(await text("log"), /STOP confirmed after reconnecting/);
+  await page.click("#init"); await until("Ready"); await page.click("#stop"); await until("Press INIT");
+
+  // Copy log.
+  await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async t => { window.copied = t; } } }));
+  await page.click("#copyLog");
+  const copied = await page.evaluate(() => window.copied);
+  for (const s of ["Driver station version", "AliHub", "GATT Error Unknown", "START"]) assert(copied.includes(s), s);
 
   assert.deepEqual(errors, []);
   await browser.close();

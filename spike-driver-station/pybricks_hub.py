@@ -98,7 +98,8 @@ missing = 0
 shots = home = None
 phase = 0  # 0 resting, 1 kicking, 2 returning, 3 winding up
 since = wind = angle = sign = shooter = 0
-last = report = looked = clock.time()
+last = looked = clock.time()
+report = last - 500
 print("R")
 
 while True:
@@ -183,7 +184,8 @@ while True:
 
     if got:
         print("E", p[0], missing)
-    if alive and now - report >= 300:
+    # Only after a packet and never during a shot: printing waits if the link is stuck.
+    if got and phase == 0 and now - report >= 500:
         report = now
         parts = ["T", str(hub.battery.voltage())]
         for i in range(6):
