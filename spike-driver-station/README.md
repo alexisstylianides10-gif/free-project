@@ -30,12 +30,12 @@ INIT replaces the program in slot 19. You can choose another slot in the configu
 
 ## Robot and controls
 
-The defaults match a tank drive with a collector and a shooter. Change them in **Robot configuration**.
+The defaults match a tank drive with a shooter. Change them in **Robot configuration**.
 
 | Part | Ports | Gamepad | Keyboard |
 |---|---|---|---|
 | Left / right drive | C / F | Left / right stick | WASD |
-| Collector | A + B, B reversed | Hold A (B runs it backwards) | I / K |
+| Collector (off) | Not used; choose ports to turn it on | Hold A (B runs it backwards) | I / K |
 | Shooter | E, reversed | R1 (right bumper) | F |
 
 One press is one shot: E moves 90 degrees at full power and returns.

@@ -60,10 +60,10 @@ const { chromium } = require("playwright");
   });
 
   // Settings saved by the previous version keep everything but get the new shooter direction.
-  await page.evaluate(() => localStorage.setItem("spike-ds-2", JSON.stringify({ power: 45, shooterRev: false })));
+  await page.evaluate(() => localStorage.setItem("spike-ds-2", JSON.stringify({ att1: 0, att2: 1, power: 45, shooterRev: false })));
   const moved = await page.context().newPage();
   await moved.goto(page.url());
-  assert.deepEqual(await moved.evaluate(() => [config.power, config.shooterRev]), [45, true]);
+  assert.deepEqual(await moved.evaluate(() => [config.power, config.shooterRev, config.att1, config.att2]), [45, true, -1, -1]);
   await moved.close();
 
   await page.click("#connect"); await until("Press INIT");
@@ -80,8 +80,8 @@ const { chromium } = require("playwright");
   const seen = await text("telemetry");
   for (const s of ["Small motor", "no rotation sensor", "Medium motor", "Large motor", "Motor (type 99)"]) assert(seen.includes(s), s);
   assert(!seen.includes("NOT WORKING"), "an unused empty port is not an error");
-  await page.evaluate(() => events.devices([{ type: "missing", port: 1, size: 0, error: 19 }]));
-  assert.match(await text("telemetry"), /Collector 2NOT WORKING: hub sees no motor \(error 19\)/);
+  await page.evaluate(() => events.devices([{ type: "missing", port: 4, size: 0, error: 19 }]));
+  assert.match(await text("telemetry"), /ShooterNOT WORKING: hub sees no motor \(error 19\)/);
   assert.equal(await text("battery"), "7.9 V");
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
   await page.click("#stop"); await until("Press INIT");

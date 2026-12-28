@@ -82,6 +82,12 @@ const { chromium } = require("playwright");
   assert.deepEqual(await powers(), [0, 0, 0, 0, 0, 0]);
   await page.keyboard.up("w");
 
+  // The collector is off until it gets ports.
+  assert(!await page.isVisible("#collectBtn"));
+  await page.click("summary:has-text('Robot configuration')");
+  await page.selectOption("[data-motor=att1]", "0"); await page.selectOption("[data-motor=att2]", "1");
+  assert(await page.isVisible("#collectBtn"));
+
   // Gamepad: Start + A assigns it, then the left stick drives.
   await page.evaluate(() => {
     const buttons = Array.from({ length: 16 }, () => ({ pressed: false, value: 0 }));

@@ -97,7 +97,7 @@ summary { cursor: pointer; font-weight: 600; min-height: 28px; }
       <label class="check"><input type="checkbox" id="timer"> Match timer (30 s auto, 2 min TeleOp, then stops)</label>
     </div>
     <div id="stick" aria-label="Touch drive stick"><div id="knob"></div></div>
-    <div class="touch"><button id="collectBtn">Hold to collect</button><button id="shootBtn">Shoot</button></div>
+    <div class="touch"><button id="collectBtn" class="collector">Hold to collect</button><button id="shootBtn">Shoot</button></div>
     <p class="stickhint">Touch stick, WASD keys or gamepad. Space bar stops.</p>
   </section>
   <div class="stack">
@@ -111,8 +111,8 @@ summary { cursor: pointer; font-weight: 600; min-height: 28px; }
         <p class="help">Press Start + A on a gamepad to make it gamepad 1, or Start + B for gamepad 2.</p>
         <table><tbody>
           <tr><td>Drive</td><td>Gamepad 1 sticks, WASD or arrow keys</td></tr>
-          <tr><td>Collect</td><td>Hold A on either gamepad (Cross on PlayStation), or the I key</td></tr>
-          <tr><td>Collector out</td><td>Hold B on either gamepad (Circle on PlayStation), or the K key</td></tr>
+          <tr class="collector"><td>Collect</td><td>Hold A on either gamepad (Cross on PlayStation), or the I key</td></tr>
+          <tr class="collector"><td>Collector out</td><td>Hold B on either gamepad (Circle on PlayStation), or the K key</td></tr>
           <tr><td>Shoot</td><td>R1 (right bumper) on either gamepad, or the F key. One press is one shot.</td></tr>
           <tr><td>Stop</td><td>Space bar</td></tr>
         </tbody></table>
@@ -624,13 +624,16 @@ class PybricksHub extends Hub {
 const $ = id => document.getElementById(id);
 const PORT_NAMES = ["A", "B", "C", "D", "E", "F"];
 const MOTORS = { left: "Left drive", right: "Right drive", att1: "Collector 1", att2: "Collector 2", shooter: "Shooter" };
-const config = { left: 2, leftRev: true, right: 5, rightRev: false, att1: 0, att1Rev: false, att2: 1, att2Rev: true, shooter: 4, shooterRev: true, angle: 90, comeBack: true, power: 70, slot: 19, timer: true };
+const config = { left: 2, leftRev: true, right: 5, rightRev: false, att1: -1, att1Rev: false, att2: -1, att2Rev: true, shooter: 4, shooterRev: true, angle: 90, comeBack: true, power: 70, slot: 19, timer: true };
 try {
-  const old = JSON.parse(localStorage.getItem("spike-ds-2") || "null");
+  const saved = n => JSON.parse(localStorage.getItem("spike-ds-" + n) || "null");
+  let old = saved(2);
   if (old) old.shooterRev = !old.shooterRev; // the shooter direction was flipped after version 2
-  Object.assign(config, JSON.parse(localStorage.getItem("spike-ds-3") || "null") || old);
+  old = saved(3) || old;
+  if (old) old.att1 = old.att2 = -1; // the collector motors were removed after version 3
+  Object.assign(config, saved(4) || old);
 } catch { /* use defaults */ }
-const saveConfig = () => { try { localStorage.setItem("spike-ds-3", JSON.stringify(config)); } catch { /* private mode */ } };
+const saveConfig = () => { try { localStorage.setItem("spike-ds-4", JSON.stringify(config)); } catch { /* private mode */ } };
 
 /* ---------- OpModes ----------
    To add one, copy an entry. TeleOp: drive(g1, g2) returns { left, right } from -1 to 1.
@@ -947,6 +950,7 @@ function render() {
   $("auto").disabled = $("tele").disabled = active() || state === "stopping";
   $("autoLabel").classList.toggle("active", isAuto(selected));
   $("teleLabel").classList.toggle("active", !isAuto(selected));
+  for (const el of document.querySelectorAll(".collector")) el.hidden = config.att1 < 0 && config.att2 < 0;
   for (const el of $("cfg").querySelectorAll("select,input")) el.disabled = active() || state === "stopping";
   renderTelemetry();
 }
@@ -1004,7 +1008,7 @@ function buildConfig() {
       const port = +s.value;
       // One motor per port: whichever motor had it before becomes unused.
       if (port >= 0) for (const o of box.querySelectorAll("[data-motor]")) if (o !== s && +o.value === port) { o.value = -1; config[o.dataset.motor] = -1; }
-      config[m] = port; saveConfig(); renderTelemetry();
+      config[m] = port; saveConfig(); render();
     };
     field(name, s);
     const c = document.createElement("input");
