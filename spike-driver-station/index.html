@@ -75,7 +75,8 @@ summary { cursor: pointer; font-weight: 600; min-height: 28px; }
   <div id="padhint" role="status" hidden>Controller found. Press Start + A (or Start + B for gamepad 2).</div>
   <div class="grow"></div>
   <button id="demo">Demo hub</button>
-  <button id="connect">Connect hub</button>
+  <button id="usb">Connect USB cable</button>
+  <button id="connect">Connect Bluetooth</button>
 </header>
 <div id="notice" role="alert" hidden></div>
 <main>
@@ -331,10 +332,21 @@ const SERVICE = "0000fd02-0000-1000-8000-00805f9b34fb";
 const RX = "0000fd02-0001-1000-8000-00805f9b34fb";
 const TX = "0000fd02-0002-1000-8000-00805f9b34fb";
 
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const timeout = (promise, ms, message) => {
+  let timer;
+  return Promise.race([promise, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(message)), ms); })]).finally(() => clearTimeout(timer));
+};
+
+let bluetoothDevice = null; // remembered so a lost link can be reopened without the picker
 async function openBluetooth(onData, onClose) {
-  const device = await navigator.bluetooth.requestDevice({ filters: [{ services: [SERVICE] }] });
-  const gatt = await device.gatt.connect();
+  bluetoothDevice = await navigator.bluetooth.requestDevice({ filters: [{ services: [SERVICE] }] });
+  return linkBluetooth(onData, onClose);
+}
+async function linkBluetooth(onData, onClose) {
+  const device = bluetoothDevice, gatt = device.gatt;
   try {
+    await timeout(gatt.connect(), 10000, "The hub did not answer over Bluetooth.");
     const service = await gatt.getPrimaryService(SERVICE);
     const rx = await service.getCharacteristic(RX);
     const tx = await service.getCharacteristic(TX);
@@ -345,11 +357,41 @@ async function openBluetooth(onData, onClose) {
     await tx.startNotifications();
     device.addEventListener("gattserverdisconnected", onClose, { once: true });
     if (!gatt.connected) throw new Error("The hub disconnected while connecting.");
-    return { name: device.name, write: b => rx.writeValueWithoutResponse(b), close: () => gatt.disconnect() };
+    return { via: "Bluetooth", name: device.name, write: b => rx.writeValueWithoutResponse(b), close: () => gatt.disconnect() };
   } catch (e) {
     gatt.disconnect();
     throw e;
   }
+}
+
+// USB carries the same messages over a serial port.
+const LEGO_USB = { usbVendorId: 0x0694 };
+const usbPorts = async () => navigator.serial ? (await navigator.serial.getPorts()).filter(p => p.getInfo().usbVendorId === LEGO_USB.usbVendorId) : [];
+async function openUsb(onData, onClose) {
+  return linkUsb(onData, onClose, await navigator.serial.requestPort({ filters: [LEGO_USB] }));
+}
+async function linkUsb(onData, onClose, port) {
+  port = port || (await usbPorts())[0];
+  if (!port) throw new Error("No hub found on a USB cable.");
+  await port.open({ baudRate: 115200, bufferSize: 4096 });
+  const writer = port.writable.getWriter();
+  let reader, closing = false;
+  (async () => {
+    // Recoverable serial errors give a new readable stream; it is null once the cable is out.
+    while (port.readable && !closing) {
+      reader = port.readable.getReader();
+      try {
+        for (;;) { const { value, done } = await reader.read(); if (done) { closing = true; break; } onData(value); }
+      } catch { /* checked by the loop */ } finally { reader.releaseLock(); }
+    }
+    closing = true;
+    await writer.abort().catch(() => {});
+    writer.releaseLock();
+    await port.close().catch(() => {});
+    onClose();
+  })();
+  await writer.write(Uint8Array.of(2)); // ends any half-sent message left on the line
+  return { via: "USB", name: "", write: b => writer.write(b), close: () => { closing = true; reader.cancel().catch(() => {}); } };
 }
 
 // Speaks the hub's side of the protocol, so the whole station can be tried without a robot.
@@ -398,7 +440,7 @@ async function openDemo(onData, onClose) {
       say([50, 3, 0, 0x52, m[4], power.reduce((a, p, i) => a | (i === 3 && p ? 1 << i : 0), 0)]);
     }
   });
-  return { name: "Demo hub", write: async b => deframer.push(b), close: () => { open = false; clearInterval(timer); onClose(); } };
+  return { via: "Demo", name: "Demo hub", write: async b => deframer.push(b), close: () => { open = false; clearInterval(timer); onClose(); } };
 }
 
 /* ---------- Hub connection ---------- */
@@ -410,7 +452,9 @@ class Hub {
     });
     this.link = await opener(b => deframer.push(b), () => this.closed());
     try {
-      const info = await this.request([0], 1);
+      // The first answer can be lost behind leftover bytes, so ask up to three times.
+      let info;
+      for (let left = 3; !info; left--) info = await this.request([0], 1, 2000).catch(e => { if (left === 1 || this.dead) throw e; });
       const v = new DataView(info.buffer);
       this.packet = v.getUint16(9, true);
       this.chunk = v.getUint16(13, true);
@@ -440,7 +484,10 @@ class Hub {
     this.queued++;
     const job = this.chain.then(async () => {
       if (this.dead) throw new Error("The hub disconnected.");
-      for (let i = 0; i < frame.length; i += this.packet) await this.link.write(frame.slice(i, i + this.packet));
+      for (let i = 0; i < frame.length; i += this.packet) await timeout(this.link.write(frame.slice(i, i + this.packet)), 3000, "The hub stopped accepting data.");
+    }).catch(e => {
+      if (!this.dead && /stopped accepting/.test(e.message)) { this.link.close(); this.closed(); }
+      throw e;
     }).finally(() => { this.queued--; });
     this.chain = job.catch(() => {});
     return job;
@@ -571,7 +618,7 @@ const isSlot = op => op.slot !== undefined;
 const isAuto = op => AUTOS.includes(op);
 const active = () => ["initializing", "ready", "running"].includes(state);
 const STATES = {
-  off: "Connect a hub to begin", connecting: "Connecting…", idle: "Press INIT", initializing: "Initializing…",
+  off: "Connect a hub to begin", connecting: "Connecting…", reconnecting: "Reconnecting… Check the cable or that the hub is on", idle: "Press INIT", initializing: "Initializing…",
   ready: "Ready. Press START", running: "Running", stopping: "Stopping…",
 };
 
@@ -594,7 +641,7 @@ const events = {
     runToken++; hub = null; devices = []; sentAt.clear(); missing = 0;
     $("hubname").textContent = "No hub connected"; $("battery").textContent = $("ping").textContent = "--";
     setState("off");
-    if (unexpected) notice("Lost the connection to the hub.");
+    if (unexpected) { notice("Lost the connection to the hub. Reconnecting…"); reconnect(); }
   },
   program(started) {
     if (started || (state !== "running" && state !== "ready")) return;
@@ -624,22 +671,60 @@ const events = {
   },
 };
 
+let attempt = 0; // a newer attempt, or Cancel, makes older ones give up
+async function attach(opener, id) {
+  const h = new Hub({ ...events, closed: () => { if (hub === h) events.closed(); } });
+  await h.open(opener);
+  if (id !== attempt) { h.link.close(); throw new Error("cancelled"); }
+  if (h.dead) throw new Error("The hub disconnected.");
+  hub = h;
+  notice();
+  $("hubname").textContent = `${h.name} (${h.link.via})`;
+  log(`Connected to ${h.name} over ${h.link.via}, firmware ${h.firmware}`);
+  setState("idle"); // the robot never starts moving again by itself
+}
 async function connect(opener) {
-  if (hub) { const h = hub; await stop(); h.leaving = true; h.link.close(); h.closed(); return; }
+  if (state !== "off") return;
+  const id = ++attempt;
   notice();
   setState("connecting");
-  const h = new Hub({ ...events, closed: () => { if (hub === h) events.closed(); } });
-  try {
-    await h.open(opener);
-    if (h.dead) throw new Error("The hub disconnected.");
-    hub = h;
-    $("hubname").textContent = h.name;
-    log(`Connected to ${h.name}, firmware ${h.firmware}`);
-    setState("idle");
-  } catch (e) {
+  try { await attach(opener, id); }
+  catch (e) {
+    if (id !== attempt) return;
     setState("off");
-    if (e.name !== "NotFoundError") notice("Could not connect: " + e.message);
+    if (e.name !== "NotFoundError") notice("Could not connect: " + e.message + (opener === openUsb ? " Close the SPIKE App if it is open." : ""));
   }
+}
+async function disconnect() {
+  attempt++;
+  const h = hub;
+  if (!h) { notice(); setState("off"); return; }
+  await stop();
+  h.leaving = true;
+  h.link.close();
+  h.closed();
+}
+async function reconnect() {
+  const id = ++attempt, until = performance.now() + 120000;
+  setState("reconnecting");
+  while (performance.now() < until) {
+    await sleep(1000);
+    // The cable wins if it is plugged in; otherwise the Bluetooth hub used before.
+    for (const link of [linkUsb, linkBluetooth]) {
+      if (id !== attempt) return;
+      if (link === linkUsb ? !(await usbPorts()).length : !bluetoothDevice) continue;
+      try { await attach(link, id); return; } catch { /* try again */ }
+    }
+  }
+  if (id === attempt) { setState("off"); notice("Could not reconnect. Connect the hub again."); }
+}
+// A hub allowed once connects as soon as its cable is plugged in, or when the page opens.
+async function autoUsb() {
+  if (state !== "off" || !(await usbPorts()).length || state !== "off") return;
+  const id = ++attempt;
+  setState("connecting");
+  try { await attach(linkUsb, id); }
+  catch (e) { if (id === attempt) { setState("off"); log("USB hub found but not connected: " + e.message, true); } }
 }
 
 function sendDrive(powers) {
@@ -747,9 +832,12 @@ function render() {
   $("init").disabled = !idle;
   $("start").disabled = state !== "ready";
   $("stop").disabled = !active();
-  $("connect").textContent = hub ? "Disconnect" : "Connect hub";
+  const linked = !!hub || state === "reconnecting";
+  $("connect").textContent = hub ? "Disconnect" : linked ? "Cancel" : "Connect Bluetooth";
   $("connect").disabled = ["connecting", "stopping"].includes(state);
-  $("demo").hidden = !!hub;
+  $("usb").hidden = linked || !navigator.serial;
+  $("usb").disabled = state === "connecting";
+  $("demo").hidden = linked;
   $("demo").disabled = state === "connecting";
   $("auto").disabled = $("tele").disabled = active() || state === "stopping";
   $("autoLabel").classList.toggle("active", isAuto(selected));
@@ -839,7 +927,8 @@ function buildConfig() {
   field("Driver program slot (INIT replaces what is in it)", slot, "wide");
 }
 
-$("connect").onclick = () => connect(openBluetooth);
+$("connect").onclick = () => state === "off" ? connect(openBluetooth) : disconnect();
+$("usb").onclick = () => connect(openUsb);
 $("demo").onclick = () => connect(openDemo);
 $("init").onclick = init;
 $("start").onclick = start;
@@ -884,8 +973,9 @@ buildMenus();
 buildConfig();
 render();
 setInterval(tick, 50);
-if (!navigator.bluetooth) {
-  $("notice").textContent = "This browser has no Web Bluetooth, so it cannot reach a hub. Use Chrome or Edge on a computer, Chromebook or Android. The demo hub still works here.";
+if (navigator.serial) { navigator.serial.addEventListener("connect", () => setTimeout(autoUsb, 500)); autoUsb(); }
+if (!navigator.bluetooth && !navigator.serial) {
+  $("notice").textContent = "This browser cannot reach a hub. Use Chrome or Edge on a computer, Chromebook or Android. The demo hub still works here.";
   $("notice").hidden = false;
 }
 </script>

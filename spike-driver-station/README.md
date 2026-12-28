@@ -1,7 +1,7 @@
 # SPIKE Prime Driver Station
 
 An FTC-style driver station for a LEGO SPIKE Prime hub. It is one file: open `index.html` in Chrome or Edge
-on a computer, Chromebook or Android device. iPhone, iPad, Safari and Firefox do not support Web Bluetooth.
+on a computer, Chromebook or Android device. iPhone, iPad and Safari cannot reach the hub.
 
 **Status:** tested against a simulated hub only, not yet on a real one. The hub side uses
 `hub.config["module_tunnel"]`, which the LEGO Group's documentation does not cover. If it is missing in your
@@ -11,7 +11,7 @@ firmware, INIT fails and the reason appears in the log.
 
 1. Put the robot on a stand with its wheels off the ground.
 2. The hub needs SPIKE App 3 firmware. Close the SPIKE App, turn the hub on and press its Bluetooth button.
-3. Press **Connect hub** and choose the hub.
+3. Press **Connect USB cable** or **Connect Bluetooth** and choose the hub. USB needs a computer or Chromebook.
 4. Open **Robot configuration** and set the motor ports. Tick **Reverse** if a side turns the wrong way.
 5. Press **INIT**, then **START**. **STOP** or the space bar stops it.
 
@@ -28,6 +28,12 @@ The defaults match a tank drive with a collector and a shooter. Change them in *
 | Shooter | E | Right trigger | F |
 
 One press is one shot: E moves 90 degrees at full power and returns.
+
+## Staying connected
+
+After you allow a hub on USB once, it connects whenever the cable is plugged in. If a connection drops, the
+station tries again for two minutes: the cable first, then the Bluetooth hub used before. The OpMode stops when
+the connection drops. Press INIT and START to drive again.
 
 ## Stopping
 

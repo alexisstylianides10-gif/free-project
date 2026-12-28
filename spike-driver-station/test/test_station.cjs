@@ -129,8 +129,53 @@ const { chromium } = require("playwright");
   await page.selectOption("#tele", "1");
   await page.click("#init"); await until("Ready"); await page.click("#start"); await until("Running");
   await page.evaluate(() => window.dropLink());
-  await until("Connect a hub");
+  await until("Reconnecting");
   assert.match(await text("notice"), /Lost the connection/);
+  await until("Press INIT");
+  assert.match(await text("hubname"), /Bluetooth/);
+  await page.click("#connect"); await until("Connect a hub");
+  await page.waitForTimeout(1500);
+  assert.equal(await text("state"), "Connect a hub to begin", "Disconnect must not reconnect");
+
+  // USB cable: leftover bytes first, then drive, unplug and plug back in.
+  await page.evaluate(() => {
+    bluetoothDevice = null;
+    window.plugged = true;
+    const port = {
+      getInfo: () => ({ usbVendorId: 0x0694 }), readable: null, writable: null,
+      async open(o) {
+        if (o.baudRate !== 115200) throw new Error("baud");
+        if (this.readable) throw new Error("already open");
+        let ctl;
+        this.readable = new ReadableStream({ start(c) { ctl = c; } });
+        ctl.enqueue(Uint8Array.of(62, 62, 62, 32));
+        const sim = await openDemo(b => { try { ctl.enqueue(b); } catch { /* closed */ } }, () => {});
+        this.writable = new WritableStream({ write: b => sim.write(b) });
+        window.unplug = () => { window.plugged = false; this.readable = null; ctl.error(new Error("device lost")); };
+      },
+      async close() { if (this.writable && this.writable.locked) throw new Error("locked"); this.readable = this.writable = null; },
+    };
+    window.serial = new EventTarget();
+    serial.requestPort = async () => port;
+    serial.getPorts = async () => window.plugged ? [port] : [];
+    Object.defineProperty(navigator, "serial", { configurable: true, value: serial });
+    serial.addEventListener("connect", () => setTimeout(autoUsb, 500));
+    render();
+  });
+  await page.click("#usb"); await until("Press INIT");
+  assert.match(await text("hubname"), /USB/);
+  await page.click("#init"); await until("Ready"); await page.click("#start"); await until("Running");
+  await page.evaluate(() => window.unplug());
+  await until("Reconnecting"); await page.waitForTimeout(1300);
+  await page.evaluate(() => { window.plugged = true; });
+  await until("Press INIT");
+  await page.waitForTimeout(200);
+  assert.equal(await text("state"), "Press INIT", "must not drive after reconnecting");
+  await page.click("#connect"); await until("Connect a hub"); await page.waitForTimeout(200);
+  await page.evaluate(() => { serial.dispatchEvent(new Event("connect")); });
+  await until("Press INIT");
+  await page.evaluate(() => window.unplug()); await until("Reconnecting");
+  await page.click("#connect"); await until("Connect a hub");
 
   // Demo hub, phone layout.
   await page.setViewportSize({ width: 390, height: 844 });
