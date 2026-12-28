@@ -19,8 +19,8 @@ from usys import stdin
 PORTS = (Port.A, Port.B, Port.C, Port.D, Port.E, Port.F)
 WATCHDOG_MS = 400
 WIND_LIMIT_MS = 600  # kick from wherever it got to
-KICK_LIMIT_MS = 800  # give up if the shooter is jammed
-RETURN_LIMIT_MS = 800
+KICK_LIMIT_MS = 1200  # give up if the shooter is jammed
+RETURN_LIMIT_MS = 2200
 
 hub = PrimeHub()
 clock = StopWatch()
