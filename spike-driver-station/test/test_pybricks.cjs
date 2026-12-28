@@ -19,11 +19,11 @@ const { chromium } = require("playwright");
     const emit = (...b) => { ch.value = new DataView(Uint8Array.from(b).buffer); ch.dispatchEvent(new Event("characteristicvaluechanged")); };
     const status = () => emit(0, h.running ? 64 : 0, 2, 0, 0, 0, h.selected);
     const print = s => { const b = [...new TextEncoder().encode(s + "\r\n")]; for (let i = 0; i < b.length; i += 9) emit(1, ...b.slice(i, i + 9)); };
-    h.end = () => { h.running = false; status(); };
+    h.end = () => { emit(1, ...new TextEncoder().encode("E 5 0 79")); h.running = false; status(); };
     let busy = false;
     Object.assign(ch, {
       startNotifications: async () => status(),
-      async writeValueWithoutResponse(b) { h.fast++; return this.writeValueWithResponse(b); },
+      async writeValueWithoutResponse(b) { h.fast++; if (h.dropFast && b[0] === 6) return; return this.writeValueWithResponse(b); },
       async writeValueWithResponse(b) {
         if (h.broken) throw new Error("GATT Error Unknown.");
         if (busy) throw new Error("GATT operation already in progress");
@@ -34,7 +34,7 @@ const { chromium } = require("playwright");
         if ((b[0] === 3 || b[0] === 4 || b[0] === 1) && h.running) throw new Error("busy");
         if (b[0] === 3) { h.size = v.getUint32(1, true); if (h.size) h.programs.add(h.selected); }
         if (b[0] === 4) h.ram.set(b.subarray(5), v.getUint32(1, true));
-        if (b[0] === 1) { h.listening = false; h.waiting = 0; h.count = 0; setTimeout(() => { h.listening = true; print("R"); }, 900); if (b.length !== 2 || !h.programs.has(b[1])) throw new Error("bad slot"); h.started.push(b[1]); h.running = true; status(); }
+        if (b[0] === 1) { h.listening = false; h.waiting = 0; h.count = 0; setTimeout(() => { h.listening = true; print("R"); }, 900); if (h.crash) setTimeout(() => { print("OSError: test"); h.end(); }, 300); if (b.length !== 2 || !h.programs.has(b[1])) throw new Error("bad slot"); h.started.push(b[1]); h.running = true; status(); }
         if (b[0] === 6 && h.running) {
           if (!h.listening && (h.waiting += b.length) > 60) { h.overflow = true; throw new Error("GATT operation failed for unknown reason."); }
           if (h.jam || ++h.count % 7 === 0) throw new Error("GATT operation failed for unknown reason.");
@@ -141,6 +141,17 @@ const { chromium } = require("playwright");
   assert.equal(await page.evaluate(() => fake.running), false, "stopped after reconnecting");
   assert.match(await text("log"), /STOP confirmed after reconnecting/);
   await page.click("#init"); await until("Ready"); await page.click("#stop"); await until("Press INIT");
+
+  // Packets sent without a receipt get lost: INIT switches to confirmed ones.
+  await page.evaluate(() => { fake.dropFast = true; });
+  await page.click("#init"); await until("Ready"); await page.click("#stop"); await until("Press INIT");
+  assert.match(await text("log"), /switching to confirmed/);
+  // A crash during INIT is reported at once.
+  await page.evaluate(() => { fake.crash = true; });
+  await page.click("#init");
+  await page.waitForFunction(() => /stopped by itself/.test(document.getElementById("notice").textContent), null, { timeout: 2000 });
+  assert.match(await text("log"), /OSError: test/);
+  await until("Press INIT");
 
   // Copy log.
   await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async t => { window.copied = t; } } }));

@@ -79,7 +79,7 @@ w = run([*idle, (1300, b"junk\nD12\n"), (1320, pkt(2, 1, 50, 0, -70, 20, 0, 70))
 assert [c[2] for c in of(w, 2)] == [-70, 0] and [c[2] for c in of(w, 5)] == [70, 0], w.calls
 assert 380 <= of(w, 2)[1][0] - of(w, 2)[0][0] <= 420, w.calls
 assert of(w, 0)[0][2] == 50, "slow motor found"
-assert "E 2 8 7900" in w.out and w.out[:2] == ["R", "E 1 0 7900"] and w.out[2].startswith("T "), w.out
+assert "E 2 8 7900" in w.out and [l for l in w.out if l not in "WR"][0] == "E 1 0 7900" and w.out[:5] == ["W"] * 4 + ["R"] and [l for l in w.out if l not in "WR"][1].startswith("T "), w.out
 assert "T 7900 0:49:M:0:0 1:2:D:0:0 2:49:M:0:0 3:0:X:19:0 4:2:D:0:0 5:49:M:0:0" in w.out, w.out
 
 # A motor that shows up long after the start is still found, and was reset once on the way.

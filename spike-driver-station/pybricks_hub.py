@@ -4,7 +4,8 @@
 # Line in:   D + 13 bytes in hex: sequence, enabled, six signed power bytes (ports A-F),
 #            shooter port (255 = none), shot counter, signed 16-bit angle,
 #            return flag + 2 * (wind-up angle / 10)
-# Lines out: R once, when it starts listening
+# Lines out: W while it looks for motors
+#            R when it is listening, repeated until the first packet
 #            E sequence missing-ports-mask millivolts
 #            T millivolts [port:device id:kind:angle:speed ...]   kind M = motor, D = no rotation sensor,
 #            X = nothing usable, with the error number in place of the angle
@@ -56,15 +57,13 @@ def find_motor(i, attempt):
             pass
 
 
-def find_motors(attempt):
+# A port with an unknown device can be slow to answer, so do not hold up INIT for long.
+attempt = turn = 0
+while attempt < 4 and clock.time() < 3000:
+    print("W")
     for i in range(6):
         if motors[i] is None:
             find_motor(i, attempt)
-
-
-attempt = 0
-while attempt < 4:
-    find_motors(attempt)
     attempt += 1
     wait(250)
 
@@ -99,8 +98,7 @@ shots = home = None
 phase = 0  # 0 resting, 1 kicking, 2 returning, 3 winding up
 since = wind = angle = sign = shooter = 0
 last = looked = clock.time()
-report = last - 500
-print("R")
+report = said = last - 500
 
 while True:
     now = clock.time()
@@ -108,6 +106,9 @@ while True:
     if got:
         packet = got
         last = now
+    elif packet is None and now - said >= 400:
+        said = now
+        print("R")
     p = packet
     alive = p is not None and now - last < WATCHDOG_MS
     active = alive and p[1]
@@ -203,7 +204,12 @@ while True:
         print(" ".join(parts))
     # Keep looking for missing motors, but never while the robot is driving.
     if not active and phase == 0 and now - looked >= 600:
-        find_motors(attempt)
-        attempt += 1
+        lost = [i for i in range(6) if motors[i] is None]
+        if lost:
+            find_motor(lost[turn % len(lost)], attempt)
+            turn += 1
+            if turn >= len(lost):
+                turn = 0
+                attempt += 1
         looked = clock.time()
     wait(5)
