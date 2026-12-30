@@ -1,0 +1,22 @@
+{
+  "name": "card-games",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "npm run typecheck && npm run test -w @cards/pilotta && npm run test -w @cards/server",
+    "dev:server": "npm run dev -w @cards/server"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.13.2",
+    "@cloudflare/workers-types": "^5.0.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2",
+    "vitest": "4.1.12",
+    "wrangler": "^4.177.0"
+  }
+}

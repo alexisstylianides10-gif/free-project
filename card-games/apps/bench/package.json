@@ -1,0 +1,6 @@
+{
+  "name": "@cards/bench", "version": "0.0.0", "private": true, "type": "module",
+  "description": "A page for trying the rules by hand. Not part of the product.",
+  "scripts": { "build": "node build.mjs" },
+  "dependencies": { "@cards/core": "*", "@cards/pilotta": "*" }
+}

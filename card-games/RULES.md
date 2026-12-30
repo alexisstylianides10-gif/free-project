@@ -1,10 +1,10 @@
 # Cypriot Pilotta (Πιλόττα): rules for version 1
 
-**Status: DRAFT, waiting for approval. No code has been written.**
+**Status: approved on 30 December 2026, with every ★ default.** The engine in `packages/pilotta` follows this document.
 
 This describes the *palaristi* (παλαριστή) game: four players, two partnerships, bidding in points.
 
-- Rules marked **[Qn]** differ between sources, or no source settles them. The text shows the proposed default. The choices are in [section 12](#12-house-rules-to-decide).
+- Rules marked **[Qn]** differ between sources, or no source settles them. The text shows the approved default. The choices are in [section 12](#12-house-rules).
 - Rules without a mark are agreed by the sources that cover them, apart from the outliers listed in section 13.
 
 ---
@@ -89,7 +89,7 @@ Runs use the normal order: **A K Q J 10 9 8 7**.
 | Four of a kind | four Js | 200 |
 
 - Four 7s or four 8s score nothing.
-- A player can have several declarations, but one card cannot be used in two of them. (Pilotta is the exception, section 8.)
+- A player can have several declarations, but one card cannot be used in two of them. (Pilotta is the exception, section 8.) If four of a kind uses a card from a run, what is left of the run still counts if it is 3 cards or more. No source covers this.
 - A run of 6, 7 or 8 is one declaration worth 100. It beats a shorter run. **[Q5]**
 
 **When:** announce during the first trick, before you play your card. Show the cards in the second trick, before you play your card. A declaration that is not announced and shown does not count. How the app handles this: **[Q6]**
@@ -153,7 +153,7 @@ Two trick totals that add to 162 always round to **16**, except when both end in
 
 ## 10. Examples
 
-These use the proposed defaults.
+These use the defaults.
 
 | # | Situation | Bidders | Defenders |
 |---|---|---|---|
@@ -174,9 +174,9 @@ These use the proposed defaults.
 
 ---
 
-## 12. House rules to decide
+## 12. House rules
 
-**★** is the proposed default. "Nobody covers it" means I found no source and the default is my own judgement.
+**★** is the default, and the one in use. The engine can also be switched to the other option for Q9, Q10, Q11 and Q12, and to the targets in Q14. The rest are fixed. "Nobody covers it" means I found no source and the default is my own judgement.
 
 ### Most important: these change scores or strategy
 
