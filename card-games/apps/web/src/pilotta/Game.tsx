@@ -15,7 +15,7 @@ import {
 } from "@cards/pilotta";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { Strings } from "../strings.ts";
-import type { Screen } from "../table.ts";
+import type { Player, Screen } from "../table.ts";
 import { Bidding } from "./Bidding.tsx";
 import { CardFace, SuitMark, cardName } from "./Card.tsx";
 import { sortHand } from "./sort.ts";
@@ -29,8 +29,10 @@ interface Props {
   t: Strings;
   send: (version: number, action: Action) => Promise<string | null>;
   hint: (version: number) => Promise<Hint | null>;
-  review: (hand: number) => Promise<HandReview>;
-  onAgain: () => void;
+  review: (round: number, hand: number) => Promise<HandReview>;
+  /** Starts another game at this table. */
+  start: () => Promise<string | null>;
+  onLeave: () => void;
 }
 
 /** How long a finished trick stays on the table. Shorter than the pause before a bot leads. */
@@ -64,13 +66,87 @@ function useNotice() {
   return [notice, setNotice] as const;
 }
 
-function Seat({ view, seat, t, children }: { view: View; seat: number; t: Strings; children?: preact.ComponentChildren }) {
+/** What to call each seat. Your own name is "You". */
+const namesAt = (screen: Screen<unknown>, t: Strings) =>
+  screen.players.map((p, seat) => (seat === screen.seat ? t.you : (p.kind === "person" && p.name) || t.botNames[seat]!));
+
+/** Everyone reads the score at their own speed, so a finished hand stays until this player closes it. */
+function useFinishedHand({ view, round }: Screen<View> & { view: View }) {
+  const [kept, setKept] = useState<{ key: string; view: View; round: number } | null>(null);
+  const [closed, setClosed] = useState("");
+  const [rested, setRested] = useState("");
+  const key = `${round}.${view.sheet.length}`;
+  const done = view.result !== null;
+  useEffect(() => {
+    if (!done) return;
+    setKept({ key, view, round });
+    const timer = setTimeout(() => setRested(key), REST);
+    return () => clearTimeout(timer);
+  }, [key, done]);
+  const hand = kept && kept.key !== closed && (rested === kept.key || kept.key !== key || !done) ? kept : null;
+  return { hand, movedOn: hand !== null && (hand.key !== key || !done), close: () => setClosed(kept?.key ?? "") };
+}
+
+export function Game(props: Props) {
+  const { screen, t, send, start, review } = props;
+  const { hand, movedOn, close } = useFinishedHand(screen);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
+  const names = namesAt(screen, t);
+
+  const next = async () => {
+    if (!hand || busy) return;
+    if (!movedOn) {
+      setBusy(true);
+      const error = await (hand.view.winner === null ? send(hand.view.version, { type: "nextHand" }) : start());
+      setBusy(false);
+      // Someone else may have been quicker, which is just as good.
+      const failed = error !== null && error !== "outOfDate" && error !== "alreadyStarted";
+      setProblem(failed);
+      if (failed) return;
+    }
+    setProblem(false);
+    close();
+  };
+
+  return (
+    <>
+      <Play key={screen.round} {...props} names={names} />
+      {hand && <Summary view={hand.view} busy={busy} problem={problem} movedOn={movedOn ? (hand.round === screen.round ? t.movedOn : t.gameMovedOn) : null} t={t} onNext={next} onLeave={props.onLeave} onReview={() => setReviewing(true)} />}
+      {hand && reviewing && (
+        <Review
+          hands={hand.view.winner === null ? [hand.view.sheet.length - 1] : hand.view.sheet.map((_, i) => i)}
+          seat={hand.view.seat}
+          names={names}
+          t={t}
+          load={(index) => review(hand.round, index)}
+          onClose={() => setReviewing(false)}
+        />
+      )}
+    </>
+  );
+}
+
+interface SeatProps {
+  view: View;
+  seat: number;
+  name: string;
+  player: Player;
+  friends: boolean;
+  t: Strings;
+  children?: preact.ComponentChildren;
+}
+
+function Seat({ view, seat, name, player, friends, t, children }: SeatProps) {
   const side = ["me", "right", "top", "left"][(seat - view.seat + 4) % 4]!;
   const playing = view.phase !== "handOver" && view.phase !== "gameOver";
   return (
     <div class={`seat ${side} ${playing && view.turn === seat ? "turn" : ""}`}>
       <span class="name">
-        {t.names[(seat - view.seat + 4) % 4]}
+        <span class="who">{name}</span>
+        {side !== "me" && player.kind === "person" && !player.here && <small class="away">{t.away}</small>}
+        {friends && player.kind === "bot" && <small>{t.bot}</small>}
         {side === "top" && <small>{t.partner}</small>}
         {view.dealer === seat && <small>{t.toDeal}</small>}
       </span>
@@ -84,8 +160,9 @@ function Seat({ view, seat, t, children }: { view: View; seat: number; t: String
   );
 }
 
-export function Game({ screen, t, send, hint: askHint, review, onAgain }: Props) {
-  const { view } = screen;
+function Play({ screen, t, send, hint: askHint, names }: Props & { names: string[] }) {
+  const { view, players, friends } = screen;
+  const alone = players.filter((p) => p.kind === "person").length === 1;
   const us = teamOf(view.seat);
   const trump = view.contract?.trump;
   const resting = useRestingTrick(view);
@@ -96,7 +173,6 @@ export function Game({ screen, t, send, hint: askHint, review, onAgain }: Props)
 
   const [hint, setHint] = useState<{ version: number; hint: Hint } | null>(null);
   const [asking, setAsking] = useState(false);
-  const [reviewing, setReviewing] = useState(false);
   const declinedNow = declined === `${view.deal}`;
   const stale = declinedNow && hint?.hint.action.type === "declare";
   const advice = hint?.version === view.version && !stale ? hint.hint : null;
@@ -165,13 +241,20 @@ export function Game({ screen, t, send, hint: askHint, review, onAgain }: Props)
     return words ? <span class="bubble">{words}</span> : null;
   };
 
+  const isAway = (seat: number) => {
+    const player = players[seat]!;
+    return player.kind === "person" && !player.here;
+  };
+  const place = (seat: number) => (
+    <Seat view={view} seat={seat} name={names[seat]!} player={players[seat]!} friends={friends} t={t}>{bubble(seat)}</Seat>
+  );
   const status = finished
     ? ""
     : legal?.phase === "bidding"
       ? t.yourBid
       : mayPlay
         ? lifted ? t.yourPlayAgain : t.yourPlay
-        : legal ? "" : t.theirTurn(t.names[(view.turn - view.seat + 4) % 4]!);
+        : legal ? "" : isAway(view.turn) ? t.awayTurn(names[view.turn]!) : t.theirTurn(names[view.turn]!);
 
   // From the second trick on, the declarations that counted are shown.
   const shown = view.tricksWon[0] + view.tricksWon[1] === 1 && !resting ? view.shown : [];
@@ -190,7 +273,7 @@ export function Game({ screen, t, send, hint: askHint, review, onAgain }: Props)
                 {view.contract.points} <SuitMark suit={view.contract.trump} label={t.suits[view.contract.trump]} />
                 {view.contract.multiplier > 1 && <em>×{view.contract.multiplier}</em>}
               </strong>
-              <span>{t.names[(view.contract.seat - view.seat + 4) % 4]}</span>
+              <span>{names[view.contract.seat]}</span>
             </>
           )}
         </div>
@@ -198,15 +281,15 @@ export function Game({ screen, t, send, hint: askHint, review, onAgain }: Props)
       </header>
 
       <div class="felt">
-        <Seat view={view} seat={top} t={t}>{bubble(top)}</Seat>
-        <Seat view={view} seat={left} t={t}>{bubble(left)}</Seat>
-        <Seat view={view} seat={right} t={t}>{bubble(right)}</Seat>
+        {place(top)}
+        {place(left)}
+        {place(right)}
         <div class="trick" key={resting ? "rest" : "live"}>
           {plays.map((p) => (
             <span
               key={p.card}
               role="img"
-              aria-label={`${t.names[(p.seat - view.seat + 4) % 4]}: ${cardName(p.card, t)}`}
+              aria-label={`${names[p.seat]}: ${cardName(p.card, t)}`}
               class={`card played ${["me", "right", "top", "left"][(p.seat - view.seat + 4) % 4]} ${resting ? "still" : ""} ${winner === p.seat ? "winner" : ""}`}
             >
               <CardFace card={p.card} />
@@ -217,7 +300,7 @@ export function Game({ screen, t, send, hint: askHint, review, onAgain }: Props)
           <ul class="shown">
             {shown.map(({ seat, declaration }) => (
               <li key={declaration.cards.join()}>
-                <span>{t.names[(seat - view.seat + 4) % 4]} · {declaration.points}</span>
+                <span>{names[seat]} · {declaration.points}</span>
                 <span class="small-cards">
                   {declaration.cards.map((c) => (
                     <b key={c} role="img" aria-label={cardName(c, t)}>{rankOf(c) === "T" ? "10" : rankOf(c)}<SuitMark suit={suitOf(c)} /></b>
@@ -227,12 +310,12 @@ export function Game({ screen, t, send, hint: askHint, review, onAgain }: Props)
             ))}
           </ul>
         )}
-        <Seat view={view} seat={me} t={t}>{bubble(me)}</Seat>
+        {place(me)}
       </div>
 
       <div class="status-row">
         <p class={`status ${legal ? "mine" : ""}`} role="status">{notice ?? status}</p>
-        {legal && !advice && !(declinedNow && legal.phase === "playing" && legal.declarations.length > 0) && <button type="button" class="hint-button" disabled={asking} onClick={help}>{t.hint}</button>}
+        {alone && legal && !advice && !(declinedNow && legal.phase === "playing" && legal.declarations.length > 0) && <button type="button" class="hint-button" disabled={asking} onClick={help}>{t.hint}</button>}
       </div>
       {advice && (
         <div class="hint" role="status">
@@ -286,17 +369,6 @@ export function Game({ screen, t, send, hint: askHint, review, onAgain }: Props)
           </button>
         ))}
       </div>
-
-      {finished && !resting && <Summary view={view} busy={busy} t={t} send={perform} onAgain={onAgain} onReview={() => setReviewing(true)} />}
-      {finished && reviewing && (
-        <Review
-          hands={view.winner === null ? [view.sheet.length - 1] : view.sheet.map((_, i) => i)}
-          seat={view.seat}
-          t={t}
-          load={review}
-          onClose={() => setReviewing(false)}
-        />
-      )}
     </main>
   );
 }

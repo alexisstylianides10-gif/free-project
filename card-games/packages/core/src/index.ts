@@ -27,6 +27,8 @@ export interface GameModule<State extends { version: number }, Action, View, Opt
   viewFor(state: State, seat: number): View;
   /** Whose move the game is waiting for. Null if it waits for anyone, or is over. */
   toAct(state: State): number | null;
+  /** The whole game has a winner. */
+  isOver(state: State): boolean;
   /** Milliseconds people need to take in the last move before a bot makes the next. */
   pause(state: State): number;
   /** Chooses a move for `seat` from only what a player there would know. */

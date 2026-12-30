@@ -3,20 +3,21 @@ import { useEffect, useState } from "preact/hooks";
 import type { Strings } from "../strings.ts";
 import { moveText, whyText } from "./advice.ts";
 import { CardFace, cardName } from "./Card.tsx";
-import { seated } from "./lessons.ts";
 import { Rich } from "./Rich.tsx";
 import { sortHand } from "./sort.ts";
 
 interface Props {
   hands: number[];
   seat: number;
+  /** By seat at the table. */
+  names: string[];
   t: Strings;
   load: (hand: number) => Promise<HandReview>;
   onClose: () => void;
 }
 
 /** Your mistakes in one hand or a whole game, judged by what you knew when you played. */
-export function Review({ hands, seat, t, load, onClose }: Props) {
+export function Review({ hands, seat, names, t, load, onClose }: Props) {
   const [reviews, setReviews] = useState<HandReview[]>([]);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -57,7 +58,7 @@ export function Review({ hands, seat, t, load, onClose }: Props) {
           {ready ? (mistakes.length === 0 ? t.noMistakes(choices) : t.goodChoices(choices - wrong, choices)) : failed ? t.reviewFailed : t.reviewing(reviews.length + 1, hands.length)}
         </p>
         {mistakes.map(({ hand, mistake }, i) => (
-          <MistakeCard key={i} mistake={mistake} hand={hands.length > 1 ? hand + 1 : null} seat={seat} t={t} />
+          <MistakeCard key={i} mistake={mistake} hand={hands.length > 1 ? hand + 1 : null} seat={seat} names={names} t={t} />
         ))}
         {ready && mistakes.length > 0 && <p class="fine">{t.reviewNote}</p>}
         {failed && <button type="button" class="plain" onClick={() => setAttempt(attempt + 1)}>{t.tryAgain}</button>}
@@ -67,7 +68,7 @@ export function Review({ hands, seat, t, load, onClose }: Props) {
   );
 }
 
-function MistakeCard({ mistake, hand, seat, t }: { mistake: Mistake; hand: number | null; seat: number; t: Strings }) {
+function MistakeCard({ mistake, hand, seat, names, t }: { mistake: Mistake; hand: number | null; seat: number; names: string[]; t: Strings }) {
   const { did, better, contract, tricksDone } = mistake;
   const where = [hand === null ? null : t.handNumber(hand), tricksDone === null ? t.inBidding : t.trickNumber(tricksDone + 1)].filter(Boolean).join(", ");
   const card = (action: Mistake["did"]) => (action.type === "play" ? action.card : null);
@@ -79,8 +80,8 @@ function MistakeCard({ mistake, hand, seat, t }: { mistake: Mistake; hand: numbe
       </h3>
       {mistake.trick.length > 0 && (
         <div class="was-played">
-          {seated(mistake.trick.map((p) => p.card)).map(({ seat: from, card: c }) => (
-            <span key={c}><small>{t.names[from]}</small><span class="card" role="img" aria-label={cardName(c, t)}><CardFace card={c} /></span></span>
+          {mistake.trick.map(({ seat: from, card: c }) => (
+            <span key={c}><small>{names[from]}</small><span class="card" role="img" aria-label={cardName(c, t)}><CardFace card={c} /></span></span>
           ))}
         </div>
       )}

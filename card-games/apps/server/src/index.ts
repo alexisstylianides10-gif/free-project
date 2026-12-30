@@ -21,45 +21,80 @@ async function readBody(request: Request): Promise<string | null> {
   return text.length > MAX_BODY ? null : text;
 }
 
+/** The JSON object in a request body. Anything else counts as an empty one. */
+function parse(body: string): Record<string, unknown> {
+  try {
+    const input: unknown = JSON.parse(body);
+    return typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
 /**
- * POST /api/tables               open a table      {game, options?, bots?: "easy"|"medium"|"hard"}
- * POST /api/tables/:code/join    take a free seat
- * GET  /api/tables/:code         what I can see    (Authorization: Bearer token)
+ * POST /api/tables               open a table      {game, options?, bots?: "easy"|"medium"|"hard", friends?: boolean}
+ * GET  /api/tables/:code/invite  who is there, for someone with the link
+ * POST /api/tables/:code/join    take a seat       {name} at a table for friends
+ *
+ * The rest needs the token that join returned (Authorization: Bearer token):
+ * GET  /api/tables/:code         what I can see
+ * POST /api/tables/:code/sit     change seats before the game    {seat}
+ * POST /api/tables/:code/start   start the first game (host), or another one when it is over (anyone)
+ * POST /api/tables/:code/leave   give up my seat
  * POST /api/tables/:code/actions make a move       {version, action}
- * GET  /api/tables/:code/live    WebSocket: my view after every move
+ * GET  /api/tables/:code/live    WebSocket: my view after every change
  * GET  /api/tables/:code/hint    a suggested move and why, only when playing against bots
- * GET  /api/tables/:code/review/:hand    my mistakes in a finished hand, counting from 0
+ * GET  /api/tables/:code/review/:round/:hand    my mistakes in a finished hand. Rounds count from 1, hands from 0
  */
 export default {
   async fetch(request, env): Promise<Response> {
-    const [api, tables, code, verb, hand, ...rest] = new URL(request.url).pathname.split("/").filter(Boolean);
-    if (api !== "api" || tables !== "tables" || rest.length > 0 || (hand !== undefined && verb !== "review")) return error(404, "notFound");
-    const body = request.method === "POST" ? await readBody(request) : "";
+    const [api, tables, code, verb, round, hand, ...rest] = new URL(request.url).pathname.split("/").filter(Boolean);
+    if (api !== "api" || tables !== "tables" || rest.length > 0 || (round !== undefined && verb !== "review")) return error(404, "notFound");
+    const { method } = request;
+    if (method !== "GET" && method !== "POST") return error(405, "badMethod");
+    const body = method === "POST" ? await readBody(request) : "";
     if (body === null) return error(413, "tooLarge");
 
+    if (method === "POST" && (code === undefined || verb === "join")) {
+      // Cloudflare always sets this header. Only tests and local tools go without.
+      const visitor = request.headers.get("cf-connecting-ip");
+      if (visitor && !(await env.VISITORS.limit({ key: visitor })).success) return error(429, "tooMany");
+    }
+
     if (code === undefined) {
-      if (request.method !== "POST") return error(405, "badMethod");
-      let input: { game?: unknown; options?: unknown; bots?: unknown } | null;
-      try {
-        input = JSON.parse(body);
-      } catch {
-        return error(400, "badRequest");
-      }
-      if (typeof input?.game !== "string") return error(400, "unknownGame");
+      if (method !== "POST") return error(405, "badMethod");
+      const { game, options, bots, friends } = parse(body);
+      if (typeof game !== "string") return error(400, "unknownGame");
       const table = newCode();
-      const opened = await env.TABLES.getByName(table).open(input.game, input.options, input.bots);
+      const opened = await env.TABLES.getByName(table).open({ game, options, bots, friends });
       return opened.status === 201 ? send({ status: 201, body: JSON.stringify({ table }) }) : send(opened);
     }
 
     if (!CODE.test(code)) return error(404, "noTable");
     const table = env.TABLES.getByName(code);
     const token = request.headers.get("authorization")?.replace(/^Bearer /, "") ?? "";
-    if (verb === "join" && request.method === "POST") return send(await table.join());
-    if (verb === "actions" && request.method === "POST") return send(await table.act(token, body));
-    if (verb === "live" && request.method === "GET") return table.fetch(request);
-    if (verb === "hint" && request.method === "GET") return send(await table.hint(token));
-    if (verb === "review" && request.method === "GET" && /^\d{1,3}$/.test(hand ?? "")) return send(await table.review(token, Number(hand)));
-    if (verb === undefined && request.method === "GET") return send(await table.look(token));
+    switch (`${method} ${verb ?? ""}`) {
+      case "GET ":
+        return send(await table.look(token));
+      case "GET invite":
+        return send(await table.invite());
+      case "POST join":
+        return send(await table.join(parse(body).name));
+      case "POST sit":
+        return send(await table.sit(token, parse(body).seat));
+      case "POST start":
+        return send(await table.start(token));
+      case "POST leave":
+        return send(await table.leave(token));
+      case "POST actions":
+        return send(await table.act(token, body));
+      case "GET live":
+        return table.fetch(request);
+      case "GET hint":
+        return send(await table.hint(token));
+      case "GET review":
+        if (/^\d{1,4}$/.test(round ?? "") && /^\d{1,3}$/.test(hand ?? "")) return send(await table.review(token, Number(round), Number(hand)));
+    }
     return error(404, "notFound");
   },
 } satisfies ExportedHandler<Env>;

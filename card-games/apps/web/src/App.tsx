@@ -1,11 +1,12 @@
 import { BOT_LEVELS, type BotLevel } from "@cards/core";
 import { OPTION_VALUES, type Action, type Hint, type Review, type View } from "@cards/pilotta";
 import { useEffect, useState } from "preact/hooks";
+import { InviteButton, JoinScreen, Lobby, NameScreen } from "./Friends.tsx";
 import { CardFace } from "./pilotta/Card.tsx";
 import { Game } from "./pilotta/Game.tsx";
 import { Lessons } from "./pilotta/Lessons.tsx";
 import { type Language, type Strings, firstLanguage, rememberLanguage, strings } from "./strings.ts";
-import type { Link, Screen, Seat, Tables } from "./table.ts";
+import { type Link, Refused, type Screen, type Seat, type Tables } from "./table.ts";
 
 type PilottaSeat = Seat<View, Action, Hint, Review>;
 interface Setup {
@@ -15,30 +16,45 @@ interface Setup {
 
 export function App({ tables }: { tables: Tables<View, Action, Hint, Review> }) {
   const [language, setLanguage] = useState<Language>(firstLanguage);
-  const [seat, setSeat] = useState<PilottaSeat | null>(null);
   const [setup, setSetup] = useState<Setup>({ level: "easy", target: 301 });
-  const [state, setState] = useState<"idle" | "opening" | "failed">("idle");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
   const [learning, setLearning] = useState(false);
+  /** Choosing a name before opening a table for friends. */
+  const [naming, setNaming] = useState(false);
+  /** The table whose link was opened. */
+  const [invited, setInvited] = useState(tables.invited);
+  const [seat, setSeat] = useState<PilottaSeat | null>(() => (invited ? tables.resume(invited) : null));
   const t = strings[language];
 
   useEffect(() => {
     rememberLanguage(language);
     document.title = t.game;
   }, [language]);
+  useEffect(() => {
+    if (seat || !invited) tables.address(seat);
+  }, [seat, invited]);
 
-  const start = async () => {
-    setState("opening");
-    try {
-      setSeat(await tables.open({ game: "pilotta", bots: setup.level, options: { target: setup.target } }));
-      setState("idle");
-    } catch {
-      setState("failed");
-    }
-  };
-  const quit = () => {
-    seat?.leave();
+  const home = () => {
     setSeat(null);
+    setInvited(null);
+    setNaming(false);
+    setProblem(null);
   };
+  const enter = async (find: () => Promise<PilottaSeat>) => {
+    setBusy(true);
+    setProblem(null);
+    try {
+      setSeat(await find());
+      setInvited(null);
+      setNaming(false);
+    } catch (e) {
+      const code = e instanceof Refused ? e.code : "";
+      setProblem(code === "tableFull" ? t.tableFull : code === "tooMany" ? t.tooMany : code === "noTable" ? t.gone : t.openFailed);
+    }
+    setBusy(false);
+  };
+  const open = (name?: string) => enter(() => tables.open({ game: "pilotta", bots: setup.level, options: { target: setup.target } }, name));
 
   const languageButton = (short: boolean) => (
     <button type="button" class="language" lang={language === "en" ? "el" : "en"} aria-label={t.otherLanguage} onClick={() => setLanguage(language === "en" ? "el" : "en")}>
@@ -47,7 +63,37 @@ export function App({ tables }: { tables: Tables<View, Action, Hint, Review> }) 
   );
 
   if (seat) {
-    return <TableScreen key={String(state)} seat={seat} t={t} languageButton={languageButton(true)} onQuit={quit} onAgain={() => { quit(); void start(); }} />;
+    return (
+      <TableScreen
+        seat={seat}
+        pretend={tables.pretend}
+        t={t}
+        languageButton={languageButton(true)}
+        onHome={home}
+        onLeave={() => {
+          seat.leave();
+          home();
+        }}
+        onGone={() => {
+          seat.leave();
+          // The seat is lost, but the table may still be there to come back to.
+          setInvited(seat.invite?.split("/").at(-1) ?? null);
+          setSeat(null);
+        }}
+      />
+    );
+  }
+  if (invited || naming) {
+    return (
+      <>
+        <nav class="corner">{languageButton(false)}</nav>
+        {invited ? (
+          <JoinScreen t={t} look={() => tables.look(invited)} problem={problem} busy={busy} onName={(name) => enter(() => tables.join(invited, name))} onBack={home} />
+        ) : (
+          <NameScreen t={t} title={t.playFriends} note={t.friendsNote} action={t.openTable} problem={problem} busy={busy} onName={open} onBack={home} />
+        )}
+      </>
+    );
   }
   if (learning) {
     return (
@@ -58,7 +104,7 @@ export function App({ tables }: { tables: Tables<View, Action, Hint, Review> }) 
     );
   }
   return (
-    <Home t={t} setup={setup} onSetup={setSetup} state={state} languageButton={languageButton(false)} onPlay={start} resume={tables.resume()} onResume={setSeat} onLearn={() => setLearning(true)} />
+    <Home t={t} setup={setup} onSetup={setSetup} busy={busy} problem={problem} languageButton={languageButton(false)} onPlay={() => void open()} onFriends={() => { setProblem(null); setNaming(true); }} resume={tables.resume()} onResume={setSeat} onLearn={() => setLearning(true)} />
   );
 }
 
@@ -66,15 +112,17 @@ interface HomeProps {
   t: Strings;
   setup: Setup;
   onSetup: (setup: Setup) => void;
-  state: "idle" | "opening" | "failed";
+  busy: boolean;
+  problem: string | null;
   languageButton: preact.ComponentChildren;
   onPlay: () => void;
+  onFriends: () => void;
   resume: PilottaSeat | null;
   onResume: (seat: PilottaSeat) => void;
   onLearn: () => void;
 }
 
-function Home({ t, setup, onSetup, state, languageButton, onPlay, resume, onResume, onLearn }: HomeProps) {
+function Home({ t, setup, onSetup, busy, problem, languageButton, onPlay, onFriends, resume, onResume, onLearn }: HomeProps) {
   return (
     <main class="home">
       <nav>{languageButton}</nav>
@@ -112,10 +160,11 @@ function Home({ t, setup, onSetup, state, languageButton, onPlay, resume, onResu
             </label>
           ))}
         </fieldset>
-        {state === "failed" && <p class="problem" role="alert">{t.openFailed}</p>}
+        {problem && <p class="problem" role="alert">{problem}</p>}
+        <button class="main wide" disabled={busy}>{busy ? t.opening : t.play}</button>
         <div class="buttons">
+          <button type="button" class="plain" onClick={onFriends}>{t.playFriends}</button>
           <button type="button" class="plain" onClick={onLearn}>{t.learn}</button>
-          <button class="main" disabled={state === "opening"}>{state === "opening" ? t.opening : t.play}</button>
         </div>
       </form>
     </main>
@@ -126,44 +175,54 @@ interface TableProps {
   seat: PilottaSeat;
   t: Strings;
   languageButton: preact.ComponentChildren;
-  onQuit: () => void;
-  onAgain: () => void;
+  pretend: boolean;
+  /** Goes to the start and keeps the seat. */
+  onHome: () => void;
+  onLeave: () => void;
+  onGone: () => void;
 }
 
-function TableScreen({ seat, t, languageButton, onQuit, onAgain }: TableProps) {
+function TableScreen({ seat, pretend, t, languageButton, onHome, onLeave, onGone }: TableProps) {
   const [screen, setScreen] = useState<Screen<View> | null>(null);
   const [link, setLink] = useState<Link>("live");
   const [round, setRound] = useState(0);
   const [leaving, setLeaving] = useState(false);
   useEffect(() => seat.watch(setScreen, setLink), [seat, round]);
+  useEffect(() => {
+    if (link === "gone" && seat.invite) onGone();
+  }, [link]);
 
   if (link === "gone" || link === "elsewhere") {
     return (
       <main class="message">
         <p>{t[link]}</p>
         {link === "elsewhere" && <button type="button" class="main" onClick={() => setRound(round + 1)}>{t.useHere}</button>}
-        <button type="button" class="plain" onClick={onQuit}>{t.home}</button>
+        <button type="button" class="plain" onClick={link === "gone" ? onLeave : onHome}>{t.home}</button>
       </main>
     );
   }
+  // Late friends can still take a bot's seat.
+  const canInvite = seat.invite && !pretend && screen?.view && screen.players.some((p) => p.kind === "bot");
   return (
     <div class="table">
       <div class="bar">
         <button type="button" onClick={() => setLeaving(true)}>{t.leave}</button>
-        {link === "lost" && <span role="status">{t.lost}</span>}
+        {link === "lost" ? <span role="status">{t.lost}</span> : canInvite && <InviteButton link={seat.invite!} t={t} class="late" />}
         {languageButton}
       </div>
       {screen?.view ? (
-        <Game screen={screen as Screen<View> & { view: View }} t={t} send={seat.send} hint={seat.hint} review={seat.review} onAgain={onAgain} />
+        <Game screen={screen as Screen<View> & { view: View }} t={t} send={seat.send} hint={seat.hint} review={seat.review} start={seat.start} onLeave={onLeave} />
+      ) : screen && seat.invite ? (
+        <Lobby screen={screen} link={seat.invite} pretend={pretend} t={t} onSit={seat.sit} onStart={seat.start} />
       ) : (
         <main class="message"><p>{t.opening}</p></main>
       )}
       {leaving && (
         <div class="veil">
           <section class="sheet" role="alertdialog" aria-modal="true" aria-labelledby="leave-title">
-            <h2 id="leave-title">{t.leaveSure}</h2>
+            <h2 id="leave-title">{!seat.invite ? t.leaveSure : screen?.view ? t.leaveFriends : t.leaveLobby}</h2>
             <div class="buttons">
-              <button type="button" class="plain" onClick={onQuit}>{t.leave}</button>
+              <button type="button" class="plain" onClick={onLeave}>{t.leave}</button>
               <button type="button" class="main" autofocus onClick={() => setLeaving(false)}>{t.stay}</button>
             </div>
           </section>

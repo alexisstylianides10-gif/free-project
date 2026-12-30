@@ -7,7 +7,7 @@ interface Body {
   table?: string;
   token: string;
   seat: number;
-  seated: number;
+  players: { kind: string; name?: string; here?: boolean; host?: boolean }[];
   view: View;
 }
 
@@ -22,9 +22,10 @@ async function call(method: string, path: string, options: { token?: string; bod
 }
 
 async function fullTable(options: unknown = {}) {
-  const { table } = await call("POST", "", { body: { game: "pilotta", options } });
+  const { table } = await call("POST", "", { body: { game: "pilotta", options, friends: true } });
   const tokens: string[] = [];
-  for (let i = 0; i < 4; i++) tokens.push((await call("POST", `/${table}/join`)).token);
+  for (let i = 0; i < 4; i++) tokens.push((await call("POST", `/${table}/join`, { body: { name: `P${i}` } })).token);
+  await call("POST", `/${table}/start`, { token: tokens[0]! });
   const look = (seat: number) => call("GET", `/${table}`, { token: tokens[seat]! });
   const act = (seat: number, version: number, action: unknown) =>
     call("POST", `/${table}/actions`, { token: tokens[seat]!, body: { version, action } });
@@ -33,21 +34,24 @@ async function fullTable(options: unknown = {}) {
 
 describe("tables", () => {
   it("seats four players, then deals", async () => {
-    const { table } = await call("POST", "", { body: { game: "pilotta" } });
+    const { table } = await call("POST", "", { body: { game: "pilotta", friends: true } });
     const seats = [];
+    let host = "";
     for (let i = 1; i <= 4; i++) {
-      const joined = await call("POST", `/${table}/join`);
+      const joined = await call("POST", `/${table}/join`, { body: { name: `P${i}` } });
+      host ||= joined.token;
       seats.push(joined.seat);
-      expect(joined.seated).toBe(i);
-      expect(joined.view === null).toBe(i < 4);
+      expect(joined.players.filter((p) => p.kind === "person")).toHaveLength(i);
+      expect(joined.view).toBeNull();
     }
     expect(seats).toEqual([0, 1, 2, 3]);
-    expect(await call("POST", `/${table}/join`)).toMatchObject({ status: 409, code: "tableFull" });
+    expect(await call("POST", `/${table}/join`, { body: { name: "P5" } })).toMatchObject({ status: 409, code: "tableFull" });
+    expect((await call("POST", `/${table}/start`, { token: host })).view.hand).toHaveLength(8);
   });
 
   it("never seats two people in one chair when they join together", async () => {
-    const { table } = await call("POST", "", { body: { game: "pilotta" } });
-    const joined = await Promise.all(Array.from({ length: 6 }, () => call("POST", `/${table}/join`)));
+    const { table } = await call("POST", "", { body: { game: "pilotta", friends: true } });
+    const joined = await Promise.all(Array.from({ length: 6 }, (_, i) => call("POST", `/${table}/join`, { body: { name: `P${i}` } })));
     expect(joined.filter((j) => j.status === 200).map((j) => j.seat).sort()).toEqual([0, 1, 2, 3]);
   });
 

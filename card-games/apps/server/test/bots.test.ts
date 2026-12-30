@@ -5,8 +5,8 @@ import type { Env } from "../src/table.ts";
 
 interface Screen {
   seat: number;
-  seated: number;
-  bots: (string | null)[];
+  players: { kind: string }[];
+  round: number;
   view: View;
 }
 
@@ -33,7 +33,7 @@ const connect = (table: string, protocol: string) =>
 describe("playing with bots", () => {
   it("starts as soon as one person sits down", async () => {
     const solo = await soloTable();
-    expect(solo).toMatchObject({ seat: 0, seated: 4, bots: [null, "easy", "easy", "easy"] });
+    expect(solo).toMatchObject({ seat: 0, players: [{ kind: "person" }, { kind: "bot" }, { kind: "bot" }, { kind: "bot" }] });
     expect(solo.view.hand).toHaveLength(8);
     expect(await post(`/${solo.table}/join`)).toMatchObject({ status: 409, code: "tableFull" });
     expect(await post("", { game: "pilotta", bots: "impossible" })).toMatchObject({ status: 400, code: "badBots" });
@@ -75,7 +75,7 @@ describe("playing with bots", () => {
         expect(view.version).toBe(before + 1);
       }
     }
-    const reviewed = () => SELF.fetch(`https://x/api/tables/${table}/review/0`, { headers: { authorization: `Bearer ${token}` } }).then((r) => r.text());
+    const reviewed = () => SELF.fetch(`https://x/api/tables/${table}/review/1/0`, { headers: { authorization: `Bearer ${token}` } }).then((r) => r.text());
     const review = await reviewed();
     expect(JSON.parse(review).review).toMatchObject({ hand: 0, mistakes: expect.any(Array) });
     expect(await reviewed()).toBe(review);
@@ -101,13 +101,14 @@ describe("playing with bots", () => {
     expect(status).toBe(200);
     expect(await post(`/${table}/actions`, { version, action: hint.action }, token)).toMatchObject({ status: 200 });
     expect(await get("/hint", "wrong")).toMatchObject({ status: 401 });
-    expect(await get("/review/0")).toMatchObject({ status: 404, code: "noHand" });
-    expect(await get("/review/x")).toMatchObject({ status: 404 });
+    expect(await get("/review/1/0")).toMatchObject({ status: 404, code: "noHand" });
+    expect(await get("/review/1/x")).toMatchObject({ status: 404 });
     expect(await get("/hint/1")).toMatchObject({ status: 404 });
 
-    const { table: friends } = await post("", { game: "pilotta" });
+    const { table: friends } = await post("", { game: "pilotta", friends: true });
     const seats = [];
-    for (let i = 0; i < 4; i++) seats.push(await post(`/${friends}/join`));
+    for (let i = 0; i < 2; i++) seats.push(await post(`/${friends}/join`, { name: `P${i}` }));
+    await post(`/${friends}/start`, {}, seats[0]!.token);
     const r = await SELF.fetch(`https://x/api/tables/${friends}/hint`, { headers: { authorization: `Bearer ${seats[0]!.token}` } });
     expect(r.status).toBe(403);
     await r.text();
@@ -129,6 +130,10 @@ describe("playing with bots", () => {
     const stub = tables.getByName(table);
     const due = await runInDurableObject(stub, (_, state) => state.storage.getAlarm());
     expect(due! - Date.now()).toBeGreaterThan(6 * 24 * 3600 * 1000);
+    await runInDurableObject(stub, async (_, state) => {
+      const stored = (await state.storage.get<{ touched: number }>("table"))!;
+      await state.storage.put("table", { ...stored, touched: Date.now() - 8 * 24 * 3600 * 1000 });
+    });
     await runDurableObjectAlarm(stub);
     expect(await post(`/${table}/join`)).toMatchObject({ status: 404, code: "noTable" });
   });

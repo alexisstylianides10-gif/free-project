@@ -1,49 +1,67 @@
-import type { Link, Screen, Seat, Tables } from "./table.ts";
+import { type Link, Refused, type Screen, type Seat, type Tables } from "./table.ts";
 
-const SAVED = "cards.seat";
+const SAVED = "cards.seats";
+const INVITED = /^\/t\/([A-Z2-7]{12})$/;
 
 interface Saved {
   table: string;
   token: string;
+  friends: boolean;
 }
 
 // Storage can be switched off in the browser. The game still works without it.
-const save = (saved: Saved | null) => {
+const load = (): Saved[] => {
   try {
-    if (saved) localStorage.setItem(SAVED, JSON.stringify(saved));
-    else localStorage.removeItem(SAVED);
-  } catch {}
-};
-const load = (): Saved | null => {
-  try {
-    return JSON.parse(localStorage.getItem(SAVED) ?? "null");
+    const list: unknown = JSON.parse(localStorage.getItem(SAVED) ?? "[]");
+    return Array.isArray(list) ? list : [];
   } catch {
-    return null;
+    return [];
   }
 };
+/** Newest first. A few are kept, so that opening a friend's link does not lose the game before it. */
+const save = (list: Saved[]) => {
+  try {
+    localStorage.setItem(SAVED, JSON.stringify(list.slice(0, 8)));
+  } catch {}
+};
+const remember = (saved: Saved) => save([saved, ...load().filter((s) => s.table !== saved.table)]);
+const forget = (table: string) => save(load().filter((s) => s.table !== table));
 
 async function call(method: string, path: string, body?: unknown, token?: string) {
   const response = await fetch(`/api/tables${path}`, {
     method,
     headers: token ? { authorization: `Bearer ${token}` } : {},
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    // Leaving still reaches the server if the page is closed right after.
+    keepalive: path.endsWith("/leave"),
   });
   return { status: response.status, body: await response.json() };
 }
 
-function seatAt<V extends { version: number }, A, H, R>({ table, token }: Saved): Seat<V, A, H, R> {
+function seatAt<V, A, H, R>({ table, token, friends }: Saved): Seat<V, A, H, R> {
   let show: ((screen: Screen<V>) => void) | null = null;
   let newest = -1;
 
   // Replies and pushes can arrive in either order. Never go back in time.
   const receive = (screen: Screen<V>) => {
-    const version = screen.view?.version ?? -1;
-    if (version < newest) return;
-    newest = version;
+    if (screen.revision < newest) return;
+    newest = screen.revision;
     show?.(screen);
   };
 
+  const ask = async (verb: string, body?: unknown) => {
+    try {
+      const answer = await call("POST", `/${table}/${verb}`, body, token);
+      if (answer.body.players) receive(answer.body);
+      return answer.status === 200 ? null : ((answer.body.code as string) ?? "failed");
+    } catch {
+      return "offline";
+    }
+  };
+
   return {
+    invite: friends ? `${location.origin}/t/${table}` : null,
+
     watch(onScreen, onLink) {
       show = onScreen;
       let socket: WebSocket | null = null;
@@ -114,15 +132,9 @@ function seatAt<V extends { version: number }, A, H, R>({ table, token }: Saved)
       };
     },
 
-    async send(version, action) {
-      try {
-        const { status, body } = await call("POST", `/${table}/actions`, { version, action }, token);
-        if (body.view) receive(body);
-        return status === 200 ? null : (body.code ?? "failed");
-      } catch {
-        return "offline";
-      }
-    },
+    send: (version, action) => ask("actions", { version, action }),
+    sit: (seat) => ask("sit", { seat }),
+    start: () => ask("start"),
 
     async hint(version) {
       const { status, body } = await call("GET", `/${table}/hint`, undefined, token);
@@ -130,31 +142,49 @@ function seatAt<V extends { version: number }, A, H, R>({ table, token }: Saved)
       return body.version === version ? body.hint : null;
     },
 
-    async review(hand) {
-      const { status, body } = await call("GET", `/${table}/review/${hand}`, undefined, token);
+    async review(round, hand) {
+      const { status, body } = await call("GET", `/${table}/review/${round}/${hand}`, undefined, token);
       if (status !== 200) throw new Error(body.code);
       return body.review;
     },
 
-    leave: () => save(null),
+    leave() {
+      forget(table);
+      void ask("leave");
+    },
   };
 }
 
 /** Tables kept by the server, which is the only one who knows all the cards. */
-export function serverTables<V extends { version: number }, A, H, R>(): Tables<V, A, H, R> {
+export function serverTables<V, A, H, R>(): Tables<V, A, H, R> {
+  const sit = async (table: string, name?: string) => {
+    const joined = await call("POST", `/${table}/join`, { name });
+    if (joined.status !== 200) throw new Refused(joined.body.code);
+    const saved = { table, token: joined.body.token, friends: name !== undefined };
+    remember(saved);
+    return seatAt<V, A, H, R>(saved);
+  };
   return {
-    async open(table) {
-      const opened = await call("POST", "", table);
-      if (opened.status !== 201) throw new Error(opened.body.code);
-      const joined = await call("POST", `/${opened.body.table}/join`);
-      if (joined.status !== 200) throw new Error(joined.body.code);
-      const saved = { table: opened.body.table, token: joined.body.token };
-      save(saved);
-      return seatAt(saved);
+    pretend: false,
+    async open(table, name) {
+      const opened = await call("POST", "", { ...table, friends: name !== undefined });
+      if (opened.status !== 201) throw new Refused(opened.body.code);
+      return sit(opened.body.table, name);
     },
-    resume() {
-      const saved = load();
-      return saved && seatAt(saved);
+    invited: () => INVITED.exec(location.pathname)?.[1] ?? null,
+    async look(table) {
+      const { status, body } = await call("GET", `/${table}/invite`);
+      if (status !== 200) throw new Refused(body.code);
+      return body;
+    },
+    join: sit,
+    resume(table) {
+      const saved = load().find((s) => table === undefined || s.table === table);
+      return saved ? seatAt(saved) : null;
+    },
+    address(seat) {
+      const path = seat?.invite ? new URL(seat.invite).pathname : "/";
+      if (location.pathname !== path) history.replaceState(null, "", path);
     },
   };
 }

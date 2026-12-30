@@ -421,6 +421,8 @@ export const pilotta: GameModule<State, Action, View, Options, Hint, Review> = {
     });
   },
 
+  isOver: (state) => state.phase === "gameOver",
+
   toAct: (state) => (state.phase === "handOver" || state.phase === "gameOver" ? null : state.turn),
 
   // A finished trick stays on the table for a moment.

@@ -20,6 +20,8 @@ npm run build # apps/web/dist (the site) and apps/web/dist-preview (one page, no
 
 **Bots:** a bot receives only `BotInput`: its own view, and the tricks already played. Easy plays partly at random. Medium follows simple rules. Hard imagines 60 to 80 deals that fit what it has seen and picks the move that scores best on average. `packages/pilotta/tools` holds the scripts that fitted the bidding and that play the levels against each other; bundle them with esbuild to run them.
 
+**Friends:** opening a table for friends returns a code, and the link `/t/CODE` is all a friend needs. People gather in a lobby, choose seats, and the host starts. Bots take empty seats, and a friend who arrives late takes over a bot's seat. Each person has a secret token in their browser, which brings them back to their seat after a refresh or a lost connection. After 45 seconds away (90 if the line dies without closing), a bot moves for them, but only while somebody else is there waiting. Someone who comes back without the token gets the seat by typing the same name, once a bot would be moving for them. So keep the link among friends: it is the only lock.
+
 **Coach:** `packages/pilotta/src/coach` gives hints and reviews finished hands with the hard bot's reasoning, and works out why from facts about the table. Like the bots, it judges only by what the player could know. The server refuses hints when more than one person is at the table. Lessons are data in `apps/web/src/pilotta/lessons.ts`, and the engine decides their answers.
 
 **Adding a game:** implement `GameModule` in a new package and add it to `apps/server/src/games.ts`, then add its screens to `apps/web`.

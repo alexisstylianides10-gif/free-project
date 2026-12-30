@@ -48,7 +48,7 @@ export function whyText(why: Why, t: Strings): string {
         why.jack && why.nine ? w.jackAndNine : why.jack ? w.jack : why.nine ? w.nine : null,
         why.aces > 0 ? w.aces(why.aces) : null,
       ].filter((x) => x !== null);
-      return (why.kind === "raise" ? w.raise : "") + (holds.length > 0 ? `${w.youHold(w.list(holds))} ` : "") + w.madeIn(inTen(why.made));
+      return (why.kind === "raise" ? w.raise : "") + (holds.length > 0 ? `${w.youHold(t.list(holds))} ` : "") + w.madeIn(inTen(why.made));
     }
     case "passWeak":
       return w.passWeak(`${why.points} {${why.trump}}`, inTen(why.made));
