@@ -42,7 +42,7 @@ it.each([2, 3, 4])("agonia plays a whole game against bots at a table for %i, an
     }
     if (!refused && state.phase === "playing") {
       const other = state.hands[1]![0]!;
-      expect((await call("POST", `/${table}/actions`, token, { version: view.version, action: { type: "play", card: other } })).code).toBe("cardNotInHand");
+      expect((await call("POST", `/${table}/actions`, token, { version: view.version, action: { type: "play", card: other, suit: "H" } })).code).toBe("cardNotInHand");
       refused = true;
     }
     const card = view.legal?.cards[0];
