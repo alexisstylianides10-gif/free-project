@@ -1,0 +1,76 @@
+/** Pure helpers for voice: no browser APIs, so they are unit tested. */
+
+/** Markdown → what should be said aloud. */
+export function speakable(markdown: string): string {
+  return markdown
+    .replace(/```[\s\S]*?(```|$)/g, " ")
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/https?:\/\/\S+/g, "")
+    .replace(/^\s*\|?[\s:|-]+\|?\s*$/gm, "")
+    .replace(/^\s*(#{1,6}|[-*+]|>)\s+/gm, "")
+    .replace(/[*_`~|]/g, "")
+    .replace(/\s+/g, " ").trim();
+}
+
+/** Cuts finished sentences off the front of streaming text so speech can begin before the reply ends. */
+export function takeSentences(buffer: string, final: boolean): { ready: string[]; rest: string } {
+  if ((buffer.match(/```/g)?.length ?? 0) % 2 && !final) return { ready: [], rest: buffer };
+  const ready: string[] = [];
+  let start = 0;
+  for (const m of buffer.matchAll(/[.!?…]["')\]*_]*(?=\s)|\n/g)) {
+    const end = m.index + m[0].length;
+    const piece = buffer.slice(start, end);
+    if (m[0] === "." && /\b(Mr|Mrs|Ms|Dr|St|vs|e\.g|i\.e|\d)\.$/.test(piece)) continue;
+    // Join very short sentences to the next one: each request to the speech service adds a small pause.
+    if (speakable(piece).length < 24 && m[0] !== "\n") continue;
+    ready.push(piece);
+    start = end;
+  }
+  let rest = buffer.slice(start);
+  if (final) { ready.push(rest); rest = ""; }
+  return { ready: ready.map(speakable).filter((s) => /[\p{L}\p{N}]/u.test(s)), rest };
+}
+
+/** Detects the start and end of speech from loudness, adapting to background noise. */
+export class Vad {
+  private floor = 0.004;
+  private loud = 0;
+  private quiet = 0;
+  speaking = false;
+  constructor(private silenceMs = 1100, private onsetMs = 120) {}
+
+  push(rms: number, ms: number, boost = 1): "start" | "end" | null {
+    const threshold = Math.max(0.01, this.floor * 3) * boost;
+    const isLoud = rms > (this.speaking ? threshold * 0.6 : threshold);
+    if (!isLoud && !this.speaking) this.floor = this.floor * 0.95 + rms * 0.05;
+    if (isLoud) { this.loud += ms; this.quiet = 0; } else { this.quiet += ms; if (!this.speaking) this.loud = 0; }
+    if (!this.speaking && this.loud >= this.onsetMs) { this.speaking = true; return "start"; }
+    if (this.speaking && this.quiet >= this.silenceMs) { this.speaking = false; this.loud = 0; return "end"; }
+    return null;
+  }
+  reset() { this.speaking = false; this.loud = this.quiet = 0; }
+}
+
+export const rms = (samples: Float32Array) => Math.sqrt(samples.reduce((s, x) => s + x * x, 0) / (samples.length || 1));
+
+/** Mono 16-bit WAV at 16 kHz, averaging samples down from the device's rate. */
+export function encodeWav(blocks: Float32Array[], inputRate: number, rate = 16_000): Blob {
+  const total = blocks.reduce((n, b) => n + b.length, 0);
+  const all = new Float32Array(total);
+  let at = 0;
+  for (const b of blocks) { all.set(b, at); at += b.length; }
+  const ratio = inputRate / rate, length = Math.floor(total / ratio);
+  const view = new DataView(new ArrayBuffer(44 + length * 2));
+  const text = (offset: number, s: string) => [...s].forEach((c, i) => view.setUint8(offset + i, c.charCodeAt(0)));
+  text(0, "RIFF"); view.setUint32(4, 36 + length * 2, true); text(8, "WAVEfmt "); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+  view.setUint32(24, rate, true); view.setUint32(28, rate * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true); text(36, "data"); view.setUint32(40, length * 2, true);
+  for (let i = 0; i < length; i++) {
+    const from = Math.floor(i * ratio), to = Math.max(from + 1, Math.floor((i + 1) * ratio));
+    let sum = 0;
+    for (let j = from; j < to; j++) sum += all[j] ?? 0;
+    const v = Math.max(-1, Math.min(1, sum / (to - from)));
+    view.setInt16(44 + i * 2, v < 0 ? v * 0x8000 : v * 0x7fff, true);
+  }
+  return new Blob([view.buffer], { type: "audio/wav" });
+}

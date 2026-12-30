@@ -1,0 +1,49 @@
+import { useEffect } from "react";
+import { useSearchParams } from "react-router-dom";
+import { AREAS, VOICES, type Area, type Level } from "@shared";
+import { api } from "../api";
+import { jarvis, useJarvis, useResource } from "../store";
+import { ago, cx, Load, Page } from "../ui";
+
+const LEVELS = ["Off", "Read", "Prepare", "Execute"];
+const ABOUT: Record<Area, string> = { gmail: "Read mail, write drafts, send", calendar: "See events, create and change them", contacts: "Look people up, prepare calls", tasks: "Tasks, projects and reminders", memory: "Recall, remember and forget", research: "Search the web, save reports" };
+const GOOGLE: Record<string, string> = { connected: "Google is connected.", partial: "Google is connected, but you left some permissions out.", declined: "Google was not connected.", failed: "Google did not complete the sign-in. Please try again.", invalid: "That sign-in link had expired. Please try again." };
+
+export function Settings() {
+  const { user, status } = useJarvis(), s = user!.settings;
+  const [params, setParams] = useSearchParams();
+  const activity = useResource<{ action: string; outcome: string; detail: string; createdAt: number }[]>("/activity");
+  const models = useResource<string[]>(status?.ai.configured ? "/models" : null);
+  const result = params.get("google");
+  useEffect(() => { if (result) { jarvis.alert(GOOGLE[result] ?? null); setParams({}, { replace: true }); void jarvis.refresh(); } }, [result]);
+  const connect = async () => { const r = await jarvis.attempt(api<{ url: string }>("/google/connect", "POST")); if (r) location.assign(r.url); };
+  const password = async (e: React.FormEvent<HTMLFormElement>) => { e.preventDefault(); const f = e.currentTarget; if (await jarvis.attempt(api("/auth/password", "POST", Object.fromEntries(new FormData(f))))) { f.reset(); jarvis.alert("Password changed. Other devices have been signed out."); } };
+  const erase = async (e: React.FormEvent<HTMLFormElement>) => { e.preventDefault(); const body = Object.fromEntries(new FormData(e.currentTarget)); if (confirm("Delete your account and everything JARVIS knows? This can't be undone.") && await jarvis.attempt(api("/auth/delete-account", "POST", body))) { localStorage.clear(); location.assign("/"); } };
+  return <Page title="Settings" actions={<button onClick={() => void jarvis.signOut()}>Sign out</button>}><div className="settings">
+    <section className="panel"><h2>Connections</h2>
+      <div className="setting"><div><strong>OpenAI</strong><small>{status?.ai.configured ? "Key installed on the server" : "Not configured. Set OPENAI_API_KEY on the server (docs/SETUP.md, step 3)."}</small></div><span className={cx("dot", status?.ai.configured ? "ok" : "bad")} /></div>
+      <div className="setting"><div><strong>Google</strong><small>{!status ? "" : !status.google.configured ? "Not configured. Add a Google OAuth client to the server (docs/SETUP.md, step 4)." : status.google.connected ? `${status.google.account}: ${status.google.services.join(", ") || "nothing granted"}` : status.google.expired ? "Access expired" : "Not connected"}</small></div>
+        {status?.google.configured && <div className="row">{(status.google.connected || status.google.expired) && <button onClick={async () => { await jarvis.attempt(api("/google/disconnect", "POST")); void jarvis.refresh(); }}>Disconnect</button>}<button className={status.google.connected ? "" : "primary"} onClick={() => void connect()}>{status.google.connected || status.google.expired ? "Reconnect" : "Connect"}</button></div>}</div>
+    </section>
+    <section className="panel"><h2>Permissions</h2><p className="muted">The most JARVIS may do in each area. Even at Execute, sending, inviting, changing events and deleting always ask you first.</p>
+      {AREAS.map((a) => <div className="setting" key={a}><div><strong>{a[0]!.toUpperCase() + a.slice(1)}</strong><small>{ABOUT[a]}</small></div><div className="segments" role="radiogroup" aria-label={`${a} permission`}>{LEVELS.map((l, i) => <button key={l} role="radio" aria-checked={s.permissions[a] === i} onClick={() => void jarvis.saveSettings({ permissions: { [a]: i as Level } })}>{l}</button>)}</div></div>)}
+    </section>
+    <section className="panel"><h2>Voice and manner</h2>
+      <label className="setting"><strong>Speak replies aloud</strong><input type="checkbox" checked={s.speakReplies} onChange={(e) => { if (!e.target.checked) jarvis.hush(); void jarvis.saveSettings({ speakReplies: e.target.checked }); }} /></label>
+      <label className="setting"><strong>Voice</strong><select value={s.voice} onChange={(e) => void jarvis.saveSettings({ voice: e.target.value as (typeof VOICES)[number] })}>{VOICES.map((v) => <option key={v} value={v}>{v[0]!.toUpperCase() + v.slice(1)}</option>)}</select></label>
+      <label className="setting"><strong>Speed</strong><select value={s.speed} onChange={(e) => void jarvis.saveSettings({ speed: Number(e.target.value) })}>{[0.8, 0.9, 1, 1.1, 1.2, 1.35, 1.5].map((v) => <option key={v} value={v}>{v}×</option>)}</select></label>
+      <div className="setting"><strong>Try it</strong><button disabled={!status?.ai.configured} onClick={() => { jarvis.speaker.unlock(); jarvis.hush(); jarvis.speaker.say("Good evening. All systems are at your disposal."); }}>Hear the voice</button></div>
+      <label className="setting"><div><strong>Call me</strong><small>How JARVIS addresses you</small></div><input key={s.addressAs} defaultValue={s.addressAs} maxLength={40} placeholder={user!.name} onBlur={(e) => e.target.value !== s.addressAs && void jarvis.saveSettings({ addressAs: e.target.value })} /></label>
+      <label className="setting"><strong>Time zone</strong><select value={s.timezone} onChange={(e) => void jarvis.saveSettings({ timezone: e.target.value })}>{[...new Set([s.timezone, "UTC", ...Intl.supportedValuesOf("timeZone")])].map((z) => <option key={z}>{z}</option>)}</select></label>
+      <label className="setting"><div><strong>AI model</strong><small>{models.error ?? "Larger models reason better, cost more and answer slower"}</small></div><select value={s.model} onChange={(e) => void jarvis.saveSettings({ model: e.target.value })}>{[...new Set([s.model, ...(models.data ?? [])])].map((m) => <option key={m}>{m}</option>)}</select></label>
+    </section>
+    <section className="panel"><h2>Activity log</h2><p className="muted">Every action JARVIS took or was refused.</p>
+      <Load of={activity} empty="Nothing yet.">{(list) => <ul className="lines scroll">{list.map((a, i) => <li key={i}><span className={cx("dot", a.outcome === "ok" ? "ok" : a.outcome === "failed" ? "bad" : "")} /><span>{a.action.replace(/[._]/g, " ")} <small>{a.outcome}{a.detail && `: ${a.detail}`}</small></span><span className="when">{ago(a.createdAt)}</span></li>)}</ul>}</Load>
+    </section>
+    <section className="panel"><h2>Account</h2>
+      <div className="setting"><div><strong>{user!.name}</strong><small>{user!.email}</small></div><a className="button" href="/api/export" download>Export my data</a></div>
+      <form className="add" onSubmit={password}><input name="current" type="password" required autoComplete="current-password" aria-label="Current password" placeholder="Current password" /><input name="next" type="password" required minLength={12} autoComplete="new-password" aria-label="New password" placeholder="New password" /><button>Change password</button></form>
+      <form className="add" onSubmit={erase}><input name="password" type="password" required autoComplete="current-password" aria-label="Password to confirm deletion" placeholder="Password" /><button className="danger">Delete my account</button></form>
+    </section>
+  </div></Page>;
+}

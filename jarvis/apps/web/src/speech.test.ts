@@ -1,0 +1,47 @@
+import { describe, expect, it } from "vitest";
+import { encodeWav, speakable, takeSentences, Vad } from "./speech";
+
+describe("speakable", () => {
+  it("drops markup, links and code", () => {
+    expect(speakable("## Plan\n- **Ski** at [Bansko](https://x.y/z)\n```js\nx()\n```\nSee https://a.b")).toBe("Plan Ski at Bansko See");
+  });
+});
+describe("takeSentences", () => {
+  it("releases only finished sentences while streaming, and the rest at the end", () => {
+    const a = takeSentences("Good evening, sir. You have three meetings tomor", false);
+    expect(a).toEqual({ ready: [], rest: "Good evening, sir. You have three meetings tomor" });
+    const b = takeSentences(a.rest + "row. The first is", false);
+    expect(b).toEqual({ ready: ["Good evening, sir. You have three meetings tomorrow."], rest: " The first is" });
+    expect(takeSentences(b.rest + " at 3.30", true).ready).toEqual(["The first is at 3.30"]);
+  });
+  it("does not break after titles or inside code", () => {
+    expect(takeSentences("Your appointment is with Dr. Banner at noon today. Next", false).ready).toEqual(["Your appointment is with Dr. Banner at noon today."]);
+    expect(takeSentences("Here it is.\n```\na. b. c. ", false).ready).toEqual([]);
+  });
+});
+describe("Vad", () => {
+  const feed = (v: Vad, level: number, n: number) => Array.from({ length: n }, () => v.push(level, 43)).filter(Boolean);
+  it("finds one utterance and ignores a click", () => {
+    const v = new Vad();
+    expect(feed(v, 0.003, 20)).toEqual([]);
+    expect(feed(v, 0.2, 1)).toEqual([]);
+    expect(feed(v, 0.003, 5)).toEqual([]);
+    expect(feed(v, 0.1, 10)).toEqual(["start"]);
+    expect(feed(v, 0.003, 10)).toEqual([]);
+    expect(feed(v, 0.1, 10)).toEqual([]);
+    expect(feed(v, 0.003, 30)).toEqual(["end"]);
+  });
+  it("adapts to a noisy room", () => {
+    const v = new Vad();
+    for (let i = 0; i < 6; i++) feed(v, 0.009, 20);
+    expect(feed(v, 0.02, 10)).toEqual([]);
+    expect(feed(v, 0.09, 10)).toEqual(["start"]);
+  });
+});
+describe("encodeWav", () => {
+  it("writes a valid 16 kHz header and downsamples", async () => {
+    const view = new DataView(await encodeWav([new Float32Array(48_000).fill(0.5)], 48_000).arrayBuffer());
+    expect([view.getUint32(24, true), view.getUint32(40, true), view.byteLength]).toEqual([16_000, 32_000, 32_044]);
+    expect(view.getInt16(44, true)).toBeCloseTo(0.5 * 0x7fff, -1);
+  });
+});
