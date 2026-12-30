@@ -1,10 +1,10 @@
 # Biriba (Μπιρίμπα): rules for the app
 
-**Status: draft, waiting for approval. No code has been written.**
+**Status: approved on 30 December 2026, with every ★ default.** The engine in `packages/biriba` follows this document.
 
 This describes the usual game for four players in two partnerships, and the version for two.
 
-- Rules marked **[Qn]** differ between sources, or no source settles them. The text shows the proposed default. The choices are in [section 11](#11-house-rules-to-approve).
+- Rules marked **[Qn]** differ between sources, or no source settles them. The text shows the approved default. The choices are in [section 11](#11-house-rules).
 - Rules without a mark come from Pagat and are not contradicted by the other sources, apart from the outliers in section 12.
 
 ---
@@ -29,7 +29,7 @@ You put cards face up on the table in groups. A group belongs to your team. You 
 
 **Run (κέντα):** 3 or more cards in a row in one suit.
 
-- The ace is low (A 2 3) or high (Q K A), never both in one run. K A 2 is not a run.
+- The ace is low (A 2 3) or high (Q K A), never both in one run. K A 2 is not a run, unless the 2 is a wild card that stands for the queen.
 - The longest run is 13 cards, from A to K or from 2 to A.
 
 **Set (σερνική):** 3 or more cards of the same rank. Two equal cards, such as two 9♠, may be in the same set. **[Q3]**
@@ -141,9 +141,9 @@ Hearts are kozi. Team A closes.
 - If both have, the higher score wins. If they are equal, play another hand.
 - There is no minimum for the first cards you put down. **[Q11]**
 
-## 11. House rules to approve
+## 11. House rules
 
-★ is the proposed default.
+★ is the approved default.
 
 | | Question | Options |
 |---|---|---|
