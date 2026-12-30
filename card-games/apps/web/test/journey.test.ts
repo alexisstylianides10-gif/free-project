@@ -1,6 +1,6 @@
 import { OPTION_VALUES } from "@cards/pilotta";
 import { describe, expect, it } from "vitest";
-import { ALL_STARS, STOPS, countStars, earn, isOpen, parseProgress, savedStars, setOut, starsFor, stopOf } from "../src/journey.ts";
+import { ALL_STARS, STOPS, countStars, earn, isOpen, parseProgress, savedStars, setOut, starsFor, stopOf } from "../src/pilotta/journey.ts";
 
 describe("journey", () => {
   it("gives stars for wins only, by how much", () => {

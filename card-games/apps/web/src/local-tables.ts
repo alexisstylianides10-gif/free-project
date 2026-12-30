@@ -1,7 +1,9 @@
 import { type GameModule, REACTIONS, type Reaction, cryptoRandom } from "@cards/core";
 import type { Player, Screen, Tables } from "./table.ts";
 
-const person = (name: string, host = false): Player => ({ kind: "person", name, host, here: true });
+type AnyGame = GameModule<{ version: number }, unknown, unknown, unknown>;
+
+const person = (name: string, host = false): Player => ({ kind: "person", name, host, here: true, asleep: false });
 const PRETEND = ["Maria", "Giorgos"];
 
 /**
@@ -9,7 +11,7 @@ const PRETEND = ["Maria", "Giorgos"];
  * in the page's memory, so this must never be used between real players. At a
  * table for friends, pretend friends arrive and bots move for them.
  */
-export function localTables<S extends { version: number }, V, A, O, H, R>(game: GameModule<S, A, V, O, H, R>): Tables<V, A, H, R> {
+export function localTables(games: ReadonlyMap<string, AnyGame>): Tables {
   return {
     pretend: true,
     resume: () => null,
@@ -17,36 +19,52 @@ export function localTables<S extends { version: number }, V, A, O, H, R>(game: 
     address() {},
     look: () => Promise.reject(new Error("noTable")),
     join: () => Promise.reject(new Error("noTable")),
-    async open({ bots, options }, name) {
+    async open({ game: id, bots, options, clock = 0, seats }, name) {
+      const game = games.get(id)!;
+      const count = seats ?? game.seats[0]!;
       const parsed = game.parseOptions(options);
       if (!parsed.ok) throw new Error(parsed.code);
       const friends = name !== undefined;
-      let state: S | null = null;
+      let state: { version: number } | null = null;
+      let missed = 0;
       let round = 0;
       let revision = 0;
       let me = 0;
-      let players: Player[] = Array.from({ length: game.seats }, (_, i) => (i === 0 ? person(name ?? "", true) : { kind: friends ? "free" : "bot" }));
-      let show: ((screen: Screen<V>) => void) | null = null;
+      let players: Player[] = Array.from({ length: count }, (_, i) => (i === 0 ? person(name ?? "", true) : { kind: friends ? "free" : "bot" }));
+      let show: ((screen: Screen<unknown>) => void) | null = null;
       let say: ((seat: number, reaction: Reaction) => void) | null = null;
       let timer: ReturnType<typeof setTimeout> | undefined;
       let arrivals: ReturnType<typeof setTimeout>[] = [];
 
       const next = () => {
-        show?.({ seat: me, revision: ++revision, friends, round, level: bots, options, players: [...players], view: state && game.viewFor(state, me) });
-        clearTimeout(timer);
         const seat = state && game.toAct(state);
-        if (!show || !state || seat === null || seat === me) return;
+        // As on the server: after two missed turns nobody waits any more.
+        const asleep = missed >= 2;
+        const left = friends && clock && seat === me && !asleep ? clock * 1000 + game.pause(state!) : null;
+        players[me] = { ...(players[me] as Extract<Player, { kind: "person" }>), asleep };
+        show?.({
+          game: id, seat: me, revision: ++revision, friends, round, level: bots, options, players: [...players],
+          teams: players.map((_, i) => game.teamOf(i, count)),
+          moveClock: clock,
+          clock: left === null ? null : { left, of: clock * 1000 },
+          outcome: state && game.outcome(state),
+          wins: null,
+          view: state && game.viewFor(state, me),
+        });
+        clearTimeout(timer);
+        if (!show || !state || seat === null || (seat === me && left === null && !asleep)) return;
         timer = setTimeout(() => {
+          if (seat === me) missed++;
           const move = game.apply(state!, seat, game.botAction(state!, seat, bots, cryptoRandom)!, cryptoRandom);
           if (!move.ok) throw new Error(move.code);
           state = move.value;
           next();
-        }, game.pause(state));
+        }, left ?? game.pause(state));
       };
       const deal = () => {
         arrivals.forEach(clearTimeout);
         players = players.map((p) => (p.kind === "free" ? { kind: "bot" } : p));
-        state = game.create(parsed.value, cryptoRandom);
+        state = game.create(parsed.value, cryptoRandom, count);
         round++;
       };
       if (!friends) deal();
@@ -78,6 +96,7 @@ export function localTables<S extends { version: number }, V, A, O, H, R>(game: 
           const move = game.apply(state, me, action, cryptoRandom);
           if (!move.ok) return move.code;
           state = move.value;
+          missed = 0;
           next();
           return null;
         },
@@ -89,8 +108,18 @@ export function localTables<S extends { version: number }, V, A, O, H, R>(game: 
           return null;
         },
         async start() {
-          if (state && !game.isOver(state)) return "alreadyStarted";
+          if (state && !game.outcome(state)) return "alreadyStarted";
           deal();
+          next();
+          return null;
+        },
+        async remove(seat) {
+          players[seat] = { kind: "free" };
+          next();
+          return null;
+        },
+        async back() {
+          missed = 0;
           next();
           return null;
         },

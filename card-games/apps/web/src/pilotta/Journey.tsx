@@ -1,7 +1,7 @@
 import { useState } from "preact/hooks";
-import { Face } from "./Face.tsx";
+import { Face } from "../Face.tsx";
 import { ALL_STARS, PARTNER, SECOND_STAR, STOPS, type Stop, THIRD_STAR, countStars, isOpen, savedStars } from "./journey.ts";
-import type { Language, Strings } from "./strings.ts";
+import type { Language, Strings } from "../strings.ts";
 
 // The coast, in degrees east and north, clockwise from the north-west. Simplified.
 const COAST = [

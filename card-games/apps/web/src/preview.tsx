@@ -4,4 +4,4 @@ import { App } from "./App.tsx";
 import { localTables } from "./local-tables.ts";
 import "./style.css";
 
-render(<App tables={localTables(pilotta)} />, document.getElementById("app")!);
+render(<App tables={localTables(new Map([[pilotta.id, pilotta as never]]))} />, document.getElementById("app")!);

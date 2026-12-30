@@ -160,8 +160,8 @@ describe("coming and going", () => {
     await runDurableObjectAlarm(stub);
     expect((await get(0)).view!.version).toBe(view.version);
 
-    await connect(table, tokens[waiting]!);
     await change(stub, (t) => void (t.chairs[missing]!.left = Date.now() - 5_000));
+    await connect(table, tokens[waiting]!);
     await runDurableObjectAlarm(stub);
     expect((await get(0)).view!.version).toBe(view.version);
     // The next look is set for when the 45 seconds are over.

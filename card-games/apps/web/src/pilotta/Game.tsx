@@ -17,13 +17,14 @@ import {
 import type { Reaction } from "@cards/core";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { Face, type Look, type Mood } from "../Face.tsx";
-import { PARTNER, REGULARS, STOPS, type Stop, earn, starsFor } from "../journey.ts";
-import { StarRow } from "../Journey.tsx";
+import { PARTNER, REGULARS, STOPS, type Stop, earn, starsFor } from "./journey.ts";
+import { StarRow } from "./Journey.tsx";
 import type { Language } from "../strings.ts";
 import { FACES, ReactionRow, type Said } from "../Reactions.tsx";
 import { play } from "../sound.ts";
 import type { Strings } from "../strings.ts";
-import type { Player, Screen } from "../table.ts";
+import type { Player, Screen, Seat as TableSeat } from "../table.ts";
+import { ClockBar, type Countdown, useClock } from "../Clock.tsx";
 import { Bidding } from "./Bidding.tsx";
 import { CardFace, SuitMark, cardName } from "./Card.tsx";
 import { sortHand } from "./sort.ts";
@@ -34,18 +35,13 @@ import { moveText, whyText } from "./advice.ts";
 
 interface Props {
   screen: Screen<View> & { view: View };
+  seat: TableSeat<View, Action, Hint, HandReview>;
   t: Strings;
-  send: (version: number, action: Action) => Promise<string | null>;
-  hint: (version: number) => Promise<Hint | null>;
-  review: (round: number, hand: number) => Promise<HandReview>;
-  /** Starts another game at this table. */
-  start: () => Promise<string | null>;
   onLeave: () => void;
   /** Set when this is a game of the journey. */
   stop: Stop | undefined;
   language: Language;
   said: Said;
-  onReact: (reaction: Reaction) => void;
 }
 
 /** How long a finished trick stays on the table. Shorter than the pause before a bot leads. */
@@ -184,7 +180,8 @@ function useFinishedHand({ view, round }: Screen<View> & { view: View }) {
 }
 
 export function Game(props: Props) {
-  const { screen, t, send, start, review } = props;
+  const { screen, t } = props;
+  const { send, start, review, react } = props.seat;
   const { hand, movedOn, close } = useFinishedHand(screen);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState(false);
@@ -223,7 +220,8 @@ export function Game(props: Props) {
           {stop && hand.view.winner === teamOf(hand.view.seat) && <Earned view={hand.view} stop={stop} language={language} t={t} />}
           {company(screen) && (
             <>
-              <ReactionRow t={t} onReact={props.onReact} />
+              {screen.wins && screen.wins.some((w) => w.wins > 0) && <p class="wins">{t.winsHere} {screen.wins.map((w) => `${w.name} ${w.wins}`).join(" · ")}</p>}
+              <ReactionRow t={t} onReact={react} />
               <p class="heard" role="status">{Object.entries(props.said).map(([seat, r]) => `${names[Number(seat)]}: ${FACES[r]} ${t.reactions[r]}`).join("  ")}</p>
             </>
           )}
@@ -264,11 +262,12 @@ interface SeatProps {
   name: string;
   player: Player;
   friends: boolean;
+  countdown: Countdown;
   t: Strings;
   children?: preact.ComponentChildren;
 }
 
-function Seat({ look, mood, view, seat, name, player, friends, t, children }: SeatProps) {
+function Seat({ look, mood, view, seat, name, player, friends, countdown, t, children }: SeatProps) {
   const side = ["me", "right", "top", "left"][(seat - view.seat + 4) % 4]!;
   const playing = view.phase !== "handOver" && view.phase !== "gameOver";
   return (
@@ -282,16 +281,19 @@ function Seat({ look, mood, view, seat, name, player, friends, t, children }: Se
       <span class="name">
         <span class="who">{name}</span>
         {side !== "me" && player.kind === "person" && !player.here && <small class="away">{t.away}</small>}
+        {side !== "me" && player.kind === "person" && player.here && player.asleep && <small class="away">{t.asleep}</small>}
         {friends && player.kind === "bot" && <small>{t.bot}</small>}
         {side === "top" && <small>{t.partner}</small>}
         {view.dealer === seat && <small>{t.toDeal}</small>}
+        {side !== "me" && playing && view.turn === seat && <ClockBar countdown={countdown} />}
       </span>
       {children}
     </div>
   );
 }
 
-function Play({ screen, stop, t, send, hint: askHint, names, said: reactions, onReact }: Props & { names: string[] }) {
+function Play({ screen, stop, t, seat: { send, hint: askHint, react: onReact }, names, said: reactions }: Props & { names: string[] }) {
+  const countdown = useClock(screen);
   const { view, players, friends } = screen;
   const alone = !company(screen);
   const [reacting, setReacting] = useState(false);
@@ -395,7 +397,7 @@ function Play({ screen, stop, t, send, hint: askHint, names, said: reactions, on
     return player.kind === "person" && !player.here;
   };
   const place = (seat: Play["seat"]) => (
-    <Seat look={characterAt(screen, stop, seat).look} mood={moodOf(seat)} view={view} seat={seat} name={names[seat]!} player={players[seat]!} friends={friends} t={t}>{bubble(seat)}</Seat>
+    <Seat look={characterAt(screen, stop, seat).look} mood={moodOf(seat)} view={view} seat={seat} name={names[seat]!} player={players[seat]!} friends={friends} countdown={countdown} t={t}>{bubble(seat)}</Seat>
   );
   const status = finished
     ? ""
@@ -473,6 +475,7 @@ function Play({ screen, stop, t, send, hint: askHint, names, said: reactions, on
           </span>
         )}
         <p class={`status ${legal ? "mine" : ""}`} role="status">{notice ?? status}</p>
+        {legal && !resting && <ClockBar countdown={countdown} />}
         {alone && legal && !advice && !(declinedNow && legal.phase === "playing" && legal.declarations.length > 0) && <button type="button" class="hint-button" disabled={asking} onClick={help}>{t.hint}</button>}
       </div>
       {advice && (

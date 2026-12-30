@@ -1,4 +1,4 @@
-import { type Link, Refused, type Screen, type Seat, type Tables } from "./table.ts";
+import { type AnySeat, type Link, Refused, type Screen, type Tables } from "./table.ts";
 
 const SAVED = "cards.seats";
 const INVITED = /^\/t\/([A-Z2-7]{12})$/;
@@ -38,12 +38,12 @@ async function call(method: string, path: string, body?: unknown, token?: string
   return { status: response.status, body: await response.json() };
 }
 
-function seatAt<V, A, H, R>({ table, token, friends }: Saved): Seat<V, A, H, R> {
-  let show: ((screen: Screen<V>) => void) | null = null;
+function seatAt({ table, token, friends }: Saved): AnySeat {
+  let show: ((screen: Screen<unknown>) => void) | null = null;
   let newest = -1;
 
   // Replies and pushes can arrive in either order. Never go back in time.
-  const receive = (screen: Screen<V>) => {
+  const receive = (screen: Screen<unknown>) => {
     if (screen.revision < newest) return;
     newest = screen.revision;
     show?.(screen);
@@ -141,6 +141,8 @@ function seatAt<V, A, H, R>({ table, token, friends }: Saved): Seat<V, A, H, R> 
     send: (version, action) => ask("actions", { version, action }),
     sit: (seat) => ask("sit", { seat }),
     start: () => ask("start"),
+    remove: (seat) => ask("remove", { seat }),
+    back: () => ask("back"),
     react: (reaction) => void ask("react", { reaction }),
 
     async hint(version) {
@@ -163,13 +165,13 @@ function seatAt<V, A, H, R>({ table, token, friends }: Saved): Seat<V, A, H, R> 
 }
 
 /** Tables kept by the server, which is the only one who knows all the cards. */
-export function serverTables<V, A, H, R>(): Tables<V, A, H, R> {
+export function serverTables(): Tables {
   const sit = async (table: string, name?: string) => {
     const joined = await call("POST", `/${table}/join`, { name });
     if (joined.status !== 200) throw new Refused(joined.body.code);
     const saved = { table, token: joined.body.token, friends: name !== undefined };
     remember(saved);
-    return seatAt<V, A, H, R>(saved);
+    return seatAt(saved);
   };
   return {
     pretend: false,

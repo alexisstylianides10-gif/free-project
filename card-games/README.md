@@ -4,10 +4,10 @@ Greek and Cypriot card games online. Version 1 is Cypriot Pilotta. The rules are
 
 | Folder | What it is |
 |---|---|
-| `packages/core` | The `GameModule` interface that every game implements, and shuffling. |
+| `packages/core` | What every game must provide (`GameModule`), and shuffling. The server knows games only through it. |
 | `packages/pilotta` | The Pilotta rules, and the bots in `src/bot`. Pure TypeScript with no UI or network code. |
 | `apps/server` | Cloudflare Worker. One Durable Object per table holds the cards, checks every move and moves the bots. It also serves the web app. |
-| `apps/web` | The web app (Preact), in Greek and English. Pilotta's screens are in `src/pilotta`. |
+| `apps/web` | The web app (Preact), in Greek and English. `src` holds what all games share: lobby, links, clock, history. Pilotta's own screens are in `src/pilotta`. |
 
 ```bash
 npm install
@@ -20,14 +20,26 @@ npm run build # apps/web/dist (the site) and apps/web/dist-preview (one page, no
 
 **Bots:** a bot receives only `BotInput`: its own view, and the tricks already played. Easy plays partly at random. Medium follows simple rules. Hard imagines 60 to 80 deals that fit what it has seen and picks the move that scores best on average. `packages/pilotta/tools` holds the scripts that fitted the bidding and that play the levels against each other; bundle them with esbuild to run them.
 
-**Friends:** opening a table for friends returns a code, and the link `/t/CODE` is all a friend needs. People gather in a lobby, choose seats, and the host starts. Bots take empty seats, and a friend who arrives late takes over a bot's seat. Each person has a secret token in their browser, which brings them back to their seat after a refresh or a lost connection. After 45 seconds away (90 if the line dies without closing), a bot moves for them, but only while somebody else is there waiting. Someone who comes back without the token gets the seat by typing the same name, once a bot would be moving for them. So keep the link among friends: it is the only lock.
+**Friends:** opening a table for friends returns a code, and the link `/t/CODE` is all a friend needs. People gather in a lobby, choose seats, and the host starts. Bots take empty seats, and a friend who arrives late takes over a bot's seat. Each person has a secret token in their browser, which brings them back to their seat after a refresh or a lost connection. After 45 seconds away (90 if the line dies without closing), a bot moves for them, but only while somebody else is there waiting. Someone who comes back without the token gets the seat by typing the same name, once a bot would be moving for them. So keep the link among friends: it is the only lock. If the host is gone for 45 seconds, someone else becomes the host. The host can take people out of the lobby.
+
+**Clock:** the host picks no limit, 30 seconds, 60 seconds (the default) or 2 minutes for each move. It runs only while someone else is waiting. When it runs out a bot makes that one move. After two missed turns in a row nobody waits for that player any more, until they come back or press "I'm back". Games against bots have no clock.
+
+**One at a time:** every request to a table waits in a queue (`#alone` in `table.ts`), so two that arrive together can never both act on the same state. Put any new table method through it.
+
+**History:** a table keeps its last 20 finished games, for reviews and for the count of wins, and is deleted after 7 days without use or when everybody leaves. The list "My games" is kept in the browser (`apps/web/src/history.ts`), at most 100 games.
 
 **Coach:** `packages/pilotta/src/coach` gives hints and reviews finished hands with the hard bot's reasoning, and works out why from facts about the table. Like the bots, it judges only by what the player could know. The server refuses hints when more than one person is at the table. Lessons are data in `apps/web/src/pilotta/lessons.ts`, and the engine decides their answers.
 
-**Journey:** the stops, opponents and star rules are in `apps/web/src/journey.ts`, and faces are drawn in `apps/web/src/Face.tsx`. Progress is kept on the device only, so clearing the browser clears the stars. The server knows nothing about it.
+**Journey:** the stops, opponents and star rules are in `apps/web/src/pilotta/journey.ts`, and faces are drawn in `apps/web/src/Face.tsx`. Progress is kept on the device only, so clearing the browser clears the stars. The server knows nothing about it.
 
 **Game feel:** sounds are made in the browser (`apps/web/src/sound.ts`), so there are no audio files. Reactions are a fixed list in `packages/core`, are never stored, and are limited to one a second per player. All motion stops when the device asks for reduced motion.
 
 **Online:** https://card-games.alexis-stylianides10.workers.dev is the Cloudflare Worker `card-games`. Cloudflare builds it from this repository, but only when someone starts the build by hand: Workers & Pages, `card-games`, Deployments. A push does not change the live site. Publishing briefly drops open connections, and players reconnect to their tables by themselves.
 
-**Adding a game:** implement `GameModule` in a new package and add it to `apps/server/src/games.ts`, then add its screens to `apps/web`.
+**Adding a game:**
+
+1. Write its rules file and have the house rules approved.
+2. Implement `GameModule` in a new package and add it to `apps/server/src/games.ts`. That gives it tables, links, lobbies, clocks, bots, reconnecting, reviews and history.
+3. Write its start page and table as a `GameUI` and add it to `apps/web/src/games.ts`.
+
+`apps/server/test/platform.test.ts` runs the server with a small made-up game for two to five players without partners, to prove that nothing in it depends on Pilotta.

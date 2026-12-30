@@ -1,6 +1,6 @@
 import type { BotLevel } from "@cards/core";
-import type { Look } from "./Face.tsx";
-import type { Language } from "./strings.ts";
+import type { Look } from "../Face.tsx";
+import type { Language } from "../strings.ts";
 
 type Text = Record<Language, string>;
 export interface Character {

@@ -255,6 +255,7 @@ export class Table extends DurableObject<Env> {
       options: table.options,
       players: table.chairs.map((c) => (c.kind === "person" ? { kind: c.kind, name: c.name, host: c.host, here: this.#isHere(table, c), asleep: c.missed >= ASLEEP } : { kind: c.kind })),
       teams: table.chairs.map((_, i) => rules.teamOf(i, table.chairs.length)),
+      moveClock: table.clock,
       clock: this.#clock(table),
       outcome,
       wins: outcome && this.#wins(table),
@@ -424,7 +425,7 @@ export class Table extends DurableObject<Env> {
     });
   }
 
-  /** The host takes someone out: anyone before the game, and only the missing once it runs. */
+  /** The host takes someone out of the lobby. Once a game runs, bots cover for the missing. */
   remove(token: string, wanted: unknown): Promise<Reply> {
     return this.#alone(async () => {
       const entered = await this.#enter(token);
@@ -433,8 +434,8 @@ export class Table extends DurableObject<Env> {
       if (!(table.chairs[seat] as Person).host) return reply(403, { code: "notHost" });
       const target = typeof wanted === "number" && wanted !== seat ? table.chairs[wanted] : undefined;
       if (target?.kind !== "person") return reply(400, { code: "badSeat" });
-      if (table.state && this.#isHere(table, target) && target.missed < ASLEEP) return reply(409, { code: "stillHere" });
-      table.chairs[wanted as number] = { kind: table.state ? "bot" : "free" };
+      if (table.state) return reply(409, { code: "alreadyStarted" });
+      table.chairs[wanted as number] = { kind: "free" };
       for (const socket of this.ctx.getWebSockets(target.hash)) socket.close(4001, "removed");
       await this.#save(table);
       return reply(200, this.#view(table, seat));

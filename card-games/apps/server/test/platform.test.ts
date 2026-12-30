@@ -235,7 +235,7 @@ describe("the host", () => {
     expect(await post(1, "/start")).toMatchObject({ status: 200 });
   });
 
-  it("can take someone out before the game, but only the missing during it", async () => {
+  it("can take someone out before the game, and nobody during it", async () => {
     const { get, post, connect } = await gather(["Maria", "Giorgos", "Anna"]);
     const giorgos = await connect(1);
     await connect(2);
@@ -245,7 +245,7 @@ describe("the host", () => {
     await expect.poll(() => giorgos.closed).toEqual([4001]);
     expect(await get(1)).toMatchObject({ status: 401 });
     await post(0, "/start");
-    expect(await post(0, "/remove", { seat: 2 })).toMatchObject({ status: 409, code: "stillHere" });
+    expect(await post(0, "/remove", { seat: 2 })).toMatchObject({ status: 409, code: "alreadyStarted" });
   });
 });
 
