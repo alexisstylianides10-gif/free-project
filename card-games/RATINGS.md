@@ -1,6 +1,6 @@
-# Ratings: the plan for Phase 4
+# Ratings
 
-Status: **waiting for approval. Nothing here is built yet.** ★ marks a choice that can still change.
+Status: **approved and built, 30 December 2026.** ★ marks a choice. The formula is in `packages/rating`, the database side in `apps/server/src/ranked.ts`, and the rules for tables in `apps/server/src/table.ts`.
 
 ## 1. The three numbers
 
@@ -85,28 +85,30 @@ Real players are not a simulation. The numbers `½`, `2/n` and τ should be chec
 - The table was marked as ranked before it started. Everyone sees that before sitting down.
 - Same settings for all: the usual length of the game, 30 seconds a turn, no hints.
 - One ranked game at a time.
+- The first game at a table waits until every seat is taken by someone with a connection. If a rematch cannot count, for example because someone has gone, it is played for fun and a message says why.
 - ★ Friends can mark their own table as ranked now. Ranked games against strangers come with matchmaking in Phase 5.
 
 ## 8. Leaving
 
 - Left means: the Leave button, 3 minutes away, or 3 turns in a row played by the bot.
 - Whoever leaves gets **a loss, or the last place**, even if their side wins.
-- With two people the game ends and the other one wins. Otherwise a bot plays the seat to the end and the rest get their real result.
+- As soon as everyone who is still there is on one side, the game ends and they win. Until then a hard bot plays the seat, and the rest get their real result.
+- Whoever left cannot come back, and cannot start another ranked game until this one is over.
 - ★ The partner of someone who left loses no points, but still gains if the side wins.
 - ★ Pause from ranked games after leaving: first time in 24 hours none, second 10 minutes, third 1 hour, then 24 hours.
 - No extra points are taken. The rating should say how well you play. The pause is the punishment.
-- If someone leaves before every player has made a move, nobody's rating changes, but it counts for the pause.
+- If someone leaves before every player has made a move, nobody's rating changes, but it counts for the pause. The game goes on for fun.
 
 ## 9. Against farming
 
-- ★ Only the first **3 ranked games a day** with the same opponent count.
+- ★ Only the first **3 ranked games in 24 hours** with the same opponent count. The table says so when the next one starts, and it is played for fun. With more than two players, one such pair is enough.
 - Beating weak or new accounts gives little: an established 1600 who beats ten new accounts in a row gains 57 points in total, and needs ten accounts to do it.
 - A new player who beats one friend 3 times stands at 1753, but provisional. The five opponents of section 6 keep that off the leaderboards.
 - What this does not stop: a group of friends who lose on purpose for weeks. Finding that is part of Phase 7.
 
 ## 10. What is stored
 
-A row for each account and game with `r`, `RD`, `σ`, the number of ranked games and the last date. The change is kept with each game in the history. The rating is public on the profile, like the stats, and the privacy page will say so. Deleting the account deletes it. It stays on the free plan.
+A row for each account and game with `r`, `RD`, `σ`, the number of ranked games and the last date. The change is kept with each game in the history. The rating is public on the profile, like the stats, and the privacy page will say so. Deleting the account deletes it. It stays on the free plan. The time of leaving is kept for a day, up to a week until the next clean-up.
 
 ## 11. What to choose
 

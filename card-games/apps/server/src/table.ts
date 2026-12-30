@@ -1,10 +1,12 @@
 import { DurableObject } from "cloudflare:workers";
 import { BOT_LEVELS, type BotLevel, CLOCKS, type Outcome, REACTIONS, cryptoRandom } from "@cards/core";
+import { type Shown, settle, walkover } from "@cards/rating";
 import { digest } from "./crypto.ts";
 import { type Env, type Reply, reply } from "./env.ts";
 import { games } from "./games.ts";
 import { cleanName } from "./names.ts";
 import type { Card } from "./players.ts";
+import { type Aborted, type Change, enterRanked, pauseOf, ratingIn, saveAborted } from "./ranked.ts";
 import { type Result, saveResult } from "./results.ts";
 
 /** Someone with an account. The id is secret, the card is not. */
@@ -26,6 +28,8 @@ interface Person {
   missed: number;
   /** Only they can take this seat back. */
   member?: Member;
+  /** In this game. Only at a ranked table. */
+  rating?: Shown;
 }
 type Chair = { kind: "free" } | { kind: "bot" } | Person;
 
@@ -35,6 +39,19 @@ interface Played extends Outcome {
   /** Names by seat. Null for bots. */
   players: (string | null)[];
 }
+
+/** A ranked game that is being played. */
+interface Match {
+  /** Who sat down, by seat. They stay here when they leave. */
+  seats: { user: string; name: string }[];
+  /** When each of them left, or null. */
+  left: (number | null)[];
+  /** Who has made a move of their own. */
+  moved: boolean[];
+  since: number;
+}
+/** Why a game at a ranked table does not count, or cannot start. */
+type Off = "often" | "early" | "paused" | "busy" | "notFull" | "notHere" | "accountsDown";
 
 interface Stored {
   game: string;
@@ -60,10 +77,21 @@ interface Stored {
   revision: number;
   touched: number;
   /** Results the database does not have yet. */
-  unsaved?: Result[];
+  unsaved?: (Result | Aborted)[];
   /** When to try storing them, and how often that failed. */
   saveAt?: number;
   saveFailed?: number;
+  /** Games here count for the rating. Everyone needs an account. */
+  ranked?: boolean;
+  /** The ranked game that is on. Null when this game does not count, or is over. */
+  match?: Match | null;
+  off?: Off | null;
+  /** Set when a game ended because everyone else had left. */
+  over?: Outcome | null;
+  /** What the last ranked game did to the ratings. */
+  changes?: ({ name: string } & Change)[] | null;
+  /** Who played the last ranked game, by seat. */
+  sat?: string[];
 }
 
 /** A table nobody has touched for this long is deleted. */
@@ -74,6 +102,12 @@ const GRACE = 45 * 1000;
 const SILENCE = 90 * 1000;
 /** After missing this many turns in a row, a player is taken to be asleep and nobody waits for them. */
 const ASLEEP = 2;
+/** In a ranked game, this many missed turns in a row count as leaving, and so does being away this long. */
+const GONE = 3;
+const AWAY = 3 * 60 * 1000;
+/** Seconds for each turn in a ranked game, and who plays on for someone who left. */
+const RANKED_CLOCK = 30;
+const RANKED_LEVEL: BotLevel = "hard";
 /** Finished games kept at a table. */
 const GAMES_KEPT = 20;
 /** How long to wait before storing a result again: a minute, then longer each time, up to six hours. */
@@ -166,9 +200,13 @@ export class Table extends DurableObject<Env> {
 
   #isHere = (table: Stored, person: Person) => this.#socketsOf(person.hash).length > 0 && this.#dueAt(table, person) > Date.now();
 
+  #outcome = (table: Stored): Outcome | null => table.over ?? (table.state && games.get(table.game)!.outcome(table.state));
+
+  #toAct = (table: Stored): number | null => (table.state && !table.over ? games.get(table.game)!.toAct(table.state) : null);
+
   /** The player whose move it is, if it is a person and someone else is there waiting. */
   #isAwaited(table: Stored): Person | null {
-    const seat = table.state && games.get(table.game)!.toAct(table.state);
+    const seat = this.#toAct(table);
     const chair = seat === null ? undefined : table.chairs[seat];
     if (chair?.kind !== "person") return null;
     return table.chairs.some((c) => c !== chair && c.kind === "person" && this.#isHere(table, c)) ? chair : null;
@@ -183,7 +221,7 @@ export class Table extends DurableObject<Env> {
   /** The earliest moment a bot may make the next move, or null if only a person can. */
   #botMoveAt(table: Stored): number | null {
     const rules = games.get(table.game)!;
-    const seat = table.state && rules.toAct(table.state);
+    const seat = this.#toAct(table);
     if (seat === null) return null;
     const paused = table.movedAt + rules.pause(table.state!);
     if (table.chairs[seat]!.kind === "bot") return paused;
@@ -201,8 +239,16 @@ export class Table extends DurableObject<Env> {
     return this.#dueAt(table, host);
   }
 
+  /** Who has been away from a ranked game for longest, and when that counts as leaving. */
+  #nextGone({ match, chairs, ...rest }: Stored): { seat: number; at: number } | null {
+    if (!match) return null;
+    const table = { match, chairs, ...rest };
+    const all = chairs.flatMap((c, seat) => (c.kind === "person" ? [{ seat, at: Math.max(this.#dueAt(table, c) - GRACE, match.since) + AWAY }] : []));
+    return all.sort((a, b) => a.at - b.at)[0] ?? null;
+  }
+
   #nextAlarm = (table: Stored) =>
-    Math.max(Date.now(), Math.min(table.touched + KEEP_FOR, this.#botMoveAt(table) ?? Infinity, this.#newHostAt(table) ?? Infinity, table.unsaved?.length ? table.saveAt! : Infinity));
+    Math.max(Date.now(), Math.min(table.touched + KEEP_FOR, this.#nextGone(table)?.at ?? Infinity, this.#botMoveAt(table) ?? Infinity, this.#newHostAt(table) ?? Infinity, table.unsaved?.length ? table.saveAt! : Infinity));
 
   /** Puts a new state on the table, and keeps a record when it ends the game. */
   async #moved(table: Stored, state: { version: number }) {
@@ -212,25 +258,65 @@ export class Table extends DurableObject<Env> {
     table.movedAt = Date.now();
     const outcome = rules.outcome(state);
     if (!outcome) return;
+    await this.#ended(table, table.match ? { ...outcome, places: settle(outcome.places, this.#teams(table), table.match.left.map((at) => at !== null)) } : outcome);
+  }
+
+  #teams = (table: Stored) => table.chairs.map((_, i) => games.get(table.game)!.teamOf(i, table.chairs.length));
+
+  /** Writes down a game that is over. */
+  async #ended(table: Stored, outcome: Outcome) {
     table.played.push({ round: table.round, ...outcome, players: table.chairs.map((c) => (c.kind === "person" ? c.name : null)) });
     table.played = table.played.slice(-GAMES_KEPT);
     this.#keepResult(table, outcome);
-    await this.ctx.storage.put(stateKey(table.round), state);
+    await this.ctx.storage.put(stateKey(table.round), table.state);
     await this.ctx.storage.delete(stateKey(table.round - GAMES_KEPT));
+  }
+
+  #gameId = (table: Stored, round = table.round) => `${this.ctx.id.name ?? this.ctx.id}.${round}`;
+
+  /** Takes someone out of their seat for good. A bot plays on. */
+  #vacate(table: Stored, seat: number) {
+    const { hash, host } = table.chairs[seat] as Person;
+    table.chairs[seat] = { kind: table.state ? "bot" : "free" };
+    for (const socket of this.ctx.getWebSockets(hash)) socket.close(4001, "left");
+    const people = table.chairs.filter((c) => c.kind === "person");
+    if (host && people.length > 0) (people.find((p) => this.#isHere(table, p)) ?? people[0]!).host = true;
+  }
+
+  /** Someone leaves a ranked game. That ends it if everyone who is still there is on one side. */
+  async #forfeit(table: Stored, seat: number) {
+    const match = table.match!;
+    this.#vacate(table, seat);
+    match.left[seat] = Date.now();
+    if (!match.moved.every(Boolean)) {
+      // Too early to say anything about anyone's play. It goes on as a normal game.
+      table.match = null;
+      table.off = "early";
+      (table.unsaved ??= []).push({ aborted: this.#gameId(table), leaves: [{ user: match.seats[seat]!.user, at: match.left[seat]! }] });
+      table.saveAt = Date.now();
+      return;
+    }
+    const places = walkover(this.#teams(table), match.left.map((at) => at !== null));
+    if (!places) return;
+    table.over = { places, scores: [] };
+    table.clockFrom = null;
+    await this.#ended(table, table.over);
   }
 
   /** The alarm stores it, so that nobody waits for the database and nothing is lost if it is down. */
   #keepResult(table: Stored, outcome: Outcome) {
-    if (!table.chairs.some((c) => c.kind === "person" && c.member)) return;
-    const { game, level, round, chairs } = table;
+    const { game, level, chairs, match } = table;
+    table.match = null;
+    if (!match && !chairs.some((c) => c.kind === "person" && c.member)) return;
     const now = Date.now();
-    const rules = games.get(game)!;
     (table.unsaved ??= []).push({
-      id: `${this.ctx.id.name ?? this.ctx.id}.${round}`,
+      id: this.#gameId(table),
       game, level, at: now, places: outcome.places, scores: outcome.scores,
-      teams: chairs.map((_, i) => rules.teamOf(i, chairs.length)),
-      seats: chairs.map((c) => (c.kind !== "person" ? "bot" : c.member ? { user: c.member.id } : "guest")),
+      teams: this.#teams(table),
+      seats: match ? match.seats.map(({ user }) => ({ user })) : chairs.map((c) => (c.kind !== "person" ? "bot" : c.member ? { user: c.member.id } : "guest")),
+      ...(match && { left: match.left }),
     });
+    if (match) table.sat = match.seats.map((s) => s.name);
     table.saveAt = now;
   }
 
@@ -238,7 +324,18 @@ export class Table extends DurableObject<Env> {
   async #storeResults(table: Stored): Promise<boolean> {
     while (table.unsaved?.length) {
       try {
-        await saveResult(this.env, table.unsaved[0]!);
+        const next = table.unsaved[0]!;
+        if ("aborted" in next) await saveAborted(this.env, next);
+        else {
+          const changes = await saveResult(this.env, next);
+          if (changes) {
+            table.changes = next.id === this.#gameId(table) ? changes.map((c, i) => ({ name: table.sat![i]!, ...c })) : null;
+            for (const chair of table.chairs) {
+              const seat = next.seats.findIndex((s) => typeof s === "object" && chair.kind === "person" && s.user === chair.member?.id);
+              if (chair.kind === "person" && seat !== -1) chair.rating = { value: changes[seat]!.after, provisional: changes[seat]!.provisional };
+            }
+          }
+        }
         table.unsaved.shift();
         table.saveFailed = 0;
       } catch (e) {
@@ -269,7 +366,7 @@ export class Table extends DurableObject<Env> {
 
   #view(table: Stored, seat: number) {
     const rules = games.get(table.game)!;
-    const outcome = table.state && rules.outcome(table.state);
+    const outcome = this.#outcome(table);
     return {
       game: table.game,
       seat,
@@ -278,12 +375,13 @@ export class Table extends DurableObject<Env> {
       round: table.round,
       level: table.level,
       options: table.options,
-      players: table.chairs.map((c) => (c.kind === "person" ? { kind: c.kind, name: c.name, host: c.host, here: this.#isHere(table, c), asleep: c.missed >= ASLEEP, ...(c.member && { username: c.member.card.username, face: c.member.card.face }) } : { kind: c.kind })),
-      teams: table.chairs.map((_, i) => rules.teamOf(i, table.chairs.length)),
+      players: table.chairs.map((c) => (c.kind === "person" ? { kind: c.kind, name: c.name, host: c.host, here: this.#isHere(table, c), asleep: c.missed >= ASLEEP, ...(c.member && { username: c.member.card.username, face: c.member.card.face }), ...(table.ranked && c.rating && { rating: c.rating }) } : { kind: c.kind })),
+      teams: this.#teams(table),
       moveClock: table.clock,
       clock: this.#clock(table),
       outcome,
       wins: outcome && this.#wins(table),
+      ranked: table.ranked ? { off: table.off ?? null, walkover: !!table.over, changes: table.changes ?? null } : null,
       view: table.state && rules.viewFor(table.state, seat),
     };
   }
@@ -301,15 +399,20 @@ export class Table extends DurableObject<Env> {
     table.state = games.get(table.game)!.create(table.options, cryptoRandom, table.chairs.length);
     table.movedAt = Date.now();
     table.clockFrom = null;
+    table.over = null;
+    table.changes = null;
     table.round++;
   }
 
-  open(input: { game: string; options?: unknown; bots?: unknown; friends?: unknown; seats?: unknown; clock?: unknown }): Promise<Reply> {
+  open(input: { game: string; options?: unknown; bots?: unknown; friends?: unknown; seats?: unknown; clock?: unknown; ranked?: unknown }): Promise<Reply> {
     return this.#alone(async () => {
       if (await this.#load()) return reply(409, { code: "tableExists" });
       const rules = games.get(input.game);
       if (!rules) return reply(400, { code: "unknownGame" });
-      const parsed = rules.parseOptions(input.options);
+      const { ranked = false } = input;
+      if (typeof ranked !== "boolean" || (ranked && input.friends !== true)) return reply(400, { code: "badRequest" });
+      // A ranked game is the same for everyone, whatever was asked for.
+      const parsed = rules.parseOptions(ranked ? undefined : input.options);
       if (!parsed.ok) return reply(400, { code: parsed.code });
       const level = BOT_LEVELS.find((l) => l === (input.bots ?? "easy"));
       if (!level) return reply(400, { code: "badBots" });
@@ -321,11 +424,12 @@ export class Table extends DurableObject<Env> {
         game: input.game,
         options: parsed.value,
         friends,
-        level,
+        level: ranked ? RANKED_LEVEL : level,
         // The person who opens the table takes the first seat.
         chairs: Array.from({ length: seats }, (_, seat) => ({ kind: friends || seat === 0 ? "free" : "bot" })),
         state: null,
-        clock,
+        clock: ranked ? RANKED_CLOCK : clock,
+        ranked,
         movedAt: 0,
         clockFrom: null,
         played: [],
@@ -347,6 +451,7 @@ export class Table extends DurableObject<Env> {
         names: table.chairs.flatMap((c) => (c.kind === "person" ? [c.name] : [])),
         started: table.state !== null,
         full: table.chairs.every((c) => c.kind === "person"),
+        ranked: table.ranked === true,
       });
     });
   }
@@ -366,6 +471,7 @@ export class Table extends DurableObject<Env> {
       const hash = await digest(token);
       const table = await this.#load();
       if (!table) return reply(404, { code: "noTable" });
+      if (table.ranked && !member) return reply(403, { code: "needsAccount" });
       const name = !table.friends ? "" : member ? member.card.name : cleanName(wanted);
       if (name === null) return reply(400, { code: "badName" });
 
@@ -377,6 +483,19 @@ export class Table extends DurableObject<Env> {
       let seat = member && table.friends ? chairs.findIndex((c) => c.kind === "person" && c.member?.id === member.id) : -1;
       const mine = chairs[seat];
       if (mine?.kind === "person") for (const socket of this.ctx.getWebSockets(mine.hash)) socket.close(4000, "openedElsewhere");
+      let rating: Shown | null = null;
+      if (table.ranked) {
+        // A ranked game goes on with those who started it.
+        if (seat === -1 && table.match) return reply(409, { code: "rankedRunning" });
+        try {
+          const minutes = seat === -1 ? await pauseOf(this.env, [member!.id]) : 0;
+          if (minutes > 0) return reply(403, { code: "paused", minutes });
+          rating = await ratingIn(this.env, table.game, member!.id);
+        } catch (e) {
+          console.error(e);
+          return reply(503, { code: "accountsDown" });
+        }
+      }
       if (seat === -1 && table.friends && !member) seat = chairs.findIndex((c) => same(c) && c.kind === "person" && this.#dueAt(table, c) <= Date.now());
       if (seat === -1) seat = chairs.findIndex((c) => c.kind === "free");
       if (seat === -1 && table.friends) seat = chairs.findIndex((c) => c.kind === "bot");
@@ -384,7 +503,7 @@ export class Table extends DurableObject<Env> {
 
       const before = chairs[seat]!;
       const host = before.kind === "person" ? before.host : !chairs.some((c) => c.kind === "person");
-      chairs[seat] = { kind: "person", hash, name, host, left: Date.now(), missed: 0, ...(member && { member }) };
+      chairs[seat] = { kind: "person", hash, name, host, left: Date.now(), missed: 0, ...(member && { member }), ...(rating && { rating }) };
       if (!table.friends) this.#deal(table);
       await this.#save(table);
       return reply(200, { token, ...this.#view(table, seat) });
@@ -423,13 +542,39 @@ export class Table extends DurableObject<Env> {
       const entered = await this.#enter(token);
       if (entered.refused) return entered.refused;
       const { table, seat } = entered;
-      if (table.state && !games.get(table.game)!.outcome(table.state)) return reply(409, { code: "alreadyStarted" });
+      if (table.state && !this.#outcome(table)) return reply(409, { code: "alreadyStarted" });
       if (!table.state && !(table.chairs[seat] as Person).host) return reply(403, { code: "notHost" });
+      if (table.ranked) {
+        const refused = await this.#enterRanked(table);
+        // The first game waits until it can count. Later ones are played anyway, and everyone sees that they do not.
+        if (refused && refused !== "often" && !table.state) return refused === "accountsDown" ? reply(503, { code: refused }) : reply(409, { code: refused });
+        table.off = refused;
+      }
       table.chairs = table.chairs.map((c) => (c.kind === "free" ? { kind: "bot" } : c));
       this.#deal(table);
       await this.#save(table);
       return reply(200, this.#view(table, seat));
     });
+  }
+
+  /** Makes the next game a ranked one, or says why it cannot be. */
+  async #enterRanked(table: Stored): Promise<Off | null> {
+    const people = table.chairs.flatMap((c) => (c.kind === "person" && c.member ? [c] : []));
+    if (people.length < table.chairs.length) return "notFull";
+    // Nobody should lose points in a game they do not know has started.
+    if (!people.every((p) => this.#isHere(table, p))) return "notHere";
+    // The last game first, since it may change what counts now.
+    if (table.unsaved?.length && !(await this.#storeResults(table))) return "accountsDown";
+    const seats = people.map((p) => ({ user: p.member!.id, name: p.name }));
+    try {
+      const entered = await enterRanked(this.env, this.#gameId(table, table.round + 1), seats.map((s) => s.user), this.#teams(table));
+      if (entered !== "ok") return entered;
+    } catch (e) {
+      console.error(e);
+      return "accountsDown";
+    }
+    table.match = { seats, left: seats.map(() => null), moved: seats.map(() => false), since: Date.now() };
+    return null;
   }
 
   /** Gives up the seat for good. A bot plays on, until someone with the link takes over. */
@@ -438,15 +583,10 @@ export class Table extends DurableObject<Env> {
       const entered = await this.#enter(token);
       if (entered.refused) return entered.refused;
       const { table, seat } = entered;
-      const { hash, host } = table.chairs[seat] as Person;
-      table.chairs[seat] = { kind: table.state ? "bot" : "free" };
-      for (const socket of this.ctx.getWebSockets(hash)) socket.close(4001, "left");
-      const people = table.chairs.filter((c) => c.kind === "person");
-      if (people.length === 0 && !table.unsaved?.length) await this.#delete();
-      else {
-        if (host && people.length > 0) (people.find((p) => this.#isHere(table, p)) ?? people[0]!).host = true;
-        await this.#save(table);
-      }
+      if (table.match) await this.#forfeit(table, seat);
+      else this.#vacate(table, seat);
+      if (table.chairs.every((c) => c.kind !== "person") && !table.unsaved?.length) await this.#delete();
+      else await this.#save(table);
       return reply(200, {});
     });
   }
@@ -513,7 +653,7 @@ export class Table extends DurableObject<Env> {
       const { table, seat } = entered;
       if (!table.state) return reply(409, { code: "notStarted" });
       // Against other people, a hint would be cheating.
-      if (table.chairs.filter((c) => c.kind === "person").length > 1) return reply(403, { code: "noHints" });
+      if (table.match || table.chairs.filter((c) => c.kind === "person").length > 1) return reply(403, { code: "noHints" });
       if (await this.#tooManyQuestions(table, seat)) return reply(429, { code: "tooMany" });
       const hint = games.get(table.game)!.hint(table.state, seat, cryptoRandom);
       return hint ? reply(200, { version: table.state.version, hint }) : reply(409, { code: "notYourTurn" });
@@ -557,11 +697,12 @@ export class Table extends DurableObject<Env> {
       const action = rules.parseAction(input?.action);
       if (!action.ok) return reply(400, { code: action.code });
       // A double tap, or a move based on an old screen.
-      if (input?.version !== table.state.version) return reply(409, { code: "outOfDate", ...this.#view(table, seat) });
+      if (table.over || input?.version !== table.state.version) return reply(409, { code: "outOfDate", ...this.#view(table, seat) });
 
       const next = rules.apply(table.state, seat, action.value, cryptoRandom);
       if (!next.ok) return reply(422, { code: next.code });
       (table.chairs[seat] as Person).missed = 0;
+      if (table.match) table.match.moved[seat] = true;
       await this.#moved(table, next.value);
       await this.#save(table);
       return reply(200, this.#view(table, seat));
@@ -619,10 +760,12 @@ export class Table extends DurableObject<Env> {
       if (!table) return;
       const now = Date.now();
       if (now >= table.touched + KEEP_FOR) return this.#delete();
+      // The same object unless a ranked game was stored.
+      const { changes } = table;
       if (table.unsaved?.length && table.saveAt! <= now) {
         const stored = await this.#storeResults(table);
         if (stored && !table.chairs.some((c) => c.kind === "person")) return this.#delete();
-        // Nothing changed for the players, so nobody is shown anything new.
+        // Without new ratings, nothing changed for the players, and nobody is shown anything new.
         await this.ctx.storage.put("table", table);
       }
 
@@ -633,8 +776,14 @@ export class Table extends DurableObject<Env> {
         for (const person of people) person.host = person === next;
       }
 
+      let news = hostGone || changes !== table.changes;
+      for (let gone = this.#nextGone(table); gone && gone.at <= now; gone = this.#nextGone(table)) {
+        await this.#forfeit(table, gone.seat);
+        news = true;
+      }
+
       const rules = games.get(table.game)!;
-      const seat = table.state && rules.toAct(table.state);
+      const seat = this.#toAct(table);
       const chair = seat === null ? undefined : table.chairs[seat];
       const standIn = chair?.kind === "person" && (this.#botMoveAt(table) ?? Infinity) <= now;
       if (seat !== null && (chair?.kind === "bot" || standIn)) {
@@ -643,7 +792,8 @@ export class Table extends DurableObject<Env> {
         if (!next.ok) throw new Error(`${table.level} bot made an illegal move: ${next.code}`);
         if (standIn && rules.turnId(next.value) !== rules.turnId(table.state!)) chair.missed++;
         await this.#moved(table, next.value);
-      } else if (!hostGone) {
+        if (table.match && standIn && chair.missed >= GONE) await this.#forfeit(table, seat);
+      } else if (!news) {
         await this.ctx.storage.setAlarm(this.#nextAlarm(table));
         return;
       }

@@ -1,6 +1,19 @@
 import type { BotLevel, Clock, Outcome, Portrait, Reaction } from "@cards/core";
+import type { Shown } from "@cards/rating";
 
-export type Player = { kind: "free" } | { kind: "bot" } | { kind: "person"; name: string; host: boolean; here: boolean; asleep: boolean; username?: string; face?: Portrait };
+export type Player = { kind: "free" } | { kind: "bot" } | { kind: "person"; name: string; host: boolean; here: boolean; asleep: boolean; username?: string; face?: Portrait; rating?: Shown };
+
+/** Why a game at a ranked table does not count. */
+export type Off = "often" | "early" | "paused" | "busy" | "notFull" | "notHere" | "accountsDown";
+
+export interface Ranked {
+  /** Null while the game counts. */
+  off: Off | null;
+  /** Everyone on the other side has left. */
+  walkover: boolean;
+  /** By seat, a moment after a ranked game has ended. */
+  changes: ({ name: string; before: number; after: number; provisional: boolean })[] | null;
+}
 
 /** What a table shows one player. `V` is the game's own view. */
 export interface Screen<V> {
@@ -25,6 +38,8 @@ export interface Screen<V> {
   outcome: Outcome | null;
   /** How many games each person here has won at this table. Set when a game is over. */
   wins: { name: string; wins: number }[] | null;
+  /** Null at a table where games never count. */
+  ranked?: Ranked | null;
   /** Null until the first game starts. */
   view: V | null;
 }
@@ -39,6 +54,8 @@ export interface NewTable {
   clock?: Clock;
   /** How many play. The game's usual number if left out. */
   seats?: number;
+  /** Counts for the rating. Only among friends with accounts. The server chooses the settings. */
+  ranked?: boolean;
 }
 
 export interface Invite {
@@ -46,6 +63,7 @@ export interface Invite {
   names: string[];
   started: boolean;
   full: boolean;
+  ranked?: boolean;
 }
 
 /** A seat at a table, wherever the table is kept. */
@@ -87,7 +105,8 @@ export const SIDES: Record<number, readonly ("me" | "right" | "top" | "left")[]>
 
 /** Why a table could not be opened or joined. */
 export class Refused extends Error {
-  constructor(readonly code: string) {
+  /** `minutes` is how long someone who left ranked games still has to wait. */
+  constructor(readonly code: string, readonly minutes = 0) {
     super(code);
   }
 }

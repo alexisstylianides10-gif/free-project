@@ -1,6 +1,6 @@
 # Card games
 
-Greek and Cypriot card games online. The games so far are Cypriot Pilotta ([rules](RULES.md)), Biriba ([rules](RULES-BIRIBA.md)), King ([rules](RULES-KING.md)), Xeri ([rules](RULES-XERI.md)), Agonia ([rules](RULES-AGONIA.md)), and nine whose rules are not approved yet: Diloti ([rules](RULES-DILOTI.md)), Kontsina ([rules](RULES-KONTSINA.md)), Koum Kan ([rules](RULES-KOUMKAN.md)), Thanasis ([rules](RULES-THANASIS.md)), Prefa ([rules](RULES-PREFA.md)), Koupes ([rules](RULES-KOUPES.md)), Bourloto ([rules](RULES-BOURLOTO.md)), Vida ([rules](RULES-VIDA.md)) and 66 ([rules](RULES-EKSINTAEKSI.md)). [Accounts](ACCOUNTS.md) are built and not online yet.
+Greek and Cypriot card games online. The games so far are Cypriot Pilotta ([rules](RULES.md)), Biriba ([rules](RULES-BIRIBA.md)), King ([rules](RULES-KING.md)), Xeri ([rules](RULES-XERI.md)), Agonia ([rules](RULES-AGONIA.md)), and nine whose rules are not approved yet: Diloti ([rules](RULES-DILOTI.md)), Kontsina ([rules](RULES-KONTSINA.md)), Koum Kan ([rules](RULES-KOUMKAN.md)), Thanasis ([rules](RULES-THANASIS.md)), Prefa ([rules](RULES-PREFA.md)), Koupes ([rules](RULES-KOUPES.md)), Bourloto ([rules](RULES-BOURLOTO.md)), Vida ([rules](RULES-VIDA.md)) and 66 ([rules](RULES-EKSINTAEKSI.md)). [Accounts](ACCOUNTS.md) are online. [Ratings](RATINGS.md) are built and not online yet.
 
 | Folder | What it is |
 |---|---|
@@ -11,6 +11,7 @@ Greek and Cypriot card games online. The games so far are Cypriot Pilotta ([rule
 | `packages/king` | The same for King. `src/rules.ts` knows which cards may be played and what a trick costs or brings. |
 | `packages/xeri` | The same for Xeri. `src/rules.ts` knows what takes the pile and what everything is worth. |
 | `packages/agonia` | The same for Agonia. `src/rules.ts` knows which card fits. |
+| `packages/rating` | The rating formula: Glicko-2, partners, games of three and four, leaving ([plan](RATINGS.md)). |
 | `packages/kit` | What the nine newer games share: cards, tricks, Belote points, sums, rummy groups, bots and secrecy (`game.ts`). |
 | `packages/diloti`, `kontsina`, `koumkan`, `thanasis`, `prefa`, `koupes`, `bourloto`, `vida`, `eksintaeksi` | One file of rules each, written as `Rules` for `makeGame` in the kit. |
 | `apps/web` | The web app (Preact), in Greek and English. `src` holds what all games share: lobby, links, clock, history. Each game's own screens and words are in a folder with its name. The nine newer games share the screens in `src/shelf`, and each has one file there with its words and lessons (`Spec`). |

@@ -1,4 +1,5 @@
 import type { Portrait } from "@cards/core";
+import type { Shown } from "@cards/rating";
 
 export interface PlayerCard {
   username: string;
@@ -22,11 +23,18 @@ export interface Stat {
   streak: number;
   best: number;
 }
+/** Someone's rating in one game. */
+export interface GameRating extends Shown {
+  game: string;
+  /** Ranked games. */
+  played: number;
+}
 export type Relation = "me" | "friend" | "asked" | "asksYou" | "none";
 export interface Profile extends PlayerCard {
   since: string;
   relation: Relation;
   stats: Stat[];
+  ratings: GameRating[];
 }
 export interface Social {
   friends: PlayerCard[];
@@ -43,6 +51,8 @@ export interface PastGame {
   teams: number[];
   places: number[];
   scores: number[];
+  /** The rating before and after, if it was a ranked game. */
+  change?: [before: number, after: number];
   players: { kind: "account" | "guest" | "bot" | "deleted"; username?: string; name?: string }[];
 }
 

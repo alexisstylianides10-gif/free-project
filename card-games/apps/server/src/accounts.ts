@@ -5,6 +5,7 @@ import { NEWCOMER, hasGoogle } from "./google.ts";
 import { cleanName, isReserved, isRude, isUsername } from "./names.ts";
 import { type Passkey, challengeOf, isSignedBy, newPasskey } from "./passkey.ts";
 import { cardOf, historyOf, removeUser, statsOf } from "./players.ts";
+import { ratingsOf } from "./ranked.ts";
 import { type Me, SESSION, type User, cookie, newSession, newTicket, readCookie, useTicket } from "./sessions.ts";
 
 type Input = Record<string, unknown>;
@@ -187,13 +188,13 @@ export async function newCode(env: Env, me: Me): Promise<Reply> {
 /** One file with everything we store about the person. Others appear only by their public names. */
 export async function download(env: Env, me: Me): Promise<Reply> {
   const people = async (sql: string) => (await env.DB.prepare(`SELECT u.username ${sql}`).bind(me.id).all<{ username: string }>()).results.map((r) => r.username);
-  const [account, stats, games, friends, asked, asking] = await Promise.all([
-    myself(env, me), statsOf(env, me.id), historyOf(env, me.id),
+  const [account, stats, ratings, games, friends, asked, asking] = await Promise.all([
+    myself(env, me), statsOf(env, me.id), ratingsOf(env, me.id), historyOf(env, me.id),
     people("FROM friends f JOIN users u ON u.id = f.friend_id WHERE f.user_id = ?"),
     people("FROM requests r JOIN users u ON u.id = r.to_id WHERE r.from_id = ?"),
     people("FROM requests r JOIN users u ON u.id = r.from_id WHERE r.to_id = ?"),
   ]);
-  return reply(200, { account, stats, games, friends, asked, asking });
+  return reply(200, { account, stats, ratings, games, friends, asked, asking });
 }
 
 export async function remove(env: Env, me: Me): Promise<Reply> {

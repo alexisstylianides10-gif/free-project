@@ -210,7 +210,7 @@ describe("friends", () => {
   it("shows a profile to anyone, without anything private", async () => {
     await member("public_p");
     const seen = await new Visitor().call("GET", "/players/PUBLIC_P");
-    expect(Object.keys(JSON.parse(seen.text)).sort()).toEqual(["face", "name", "relation", "since", "stats", "username"]);
+    expect(Object.keys(JSON.parse(seen.text)).sort()).toEqual(["face", "name", "ratings", "relation", "since", "stats", "username"]);
     expect((await new Visitor().call("GET", "/players/nobody_here")).status).toBe(404);
     expect((await new Visitor().call("GET", "/friends")).status).toBe(401);
   });

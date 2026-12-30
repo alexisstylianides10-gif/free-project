@@ -8,6 +8,7 @@ import { gameUIs, uiOf } from "./games.ts";
 import { GameList } from "./History.tsx";
 import { finishedGames, fromServer } from "./history.ts";
 import { FaceEditor, PortraitFace, randomPortrait } from "./Portrait.tsx";
+import { Ratings } from "./Ranked.tsx";
 import { CONTACT } from "./site.ts";
 import type { Language, Strings } from "./strings.ts";
 
@@ -367,11 +368,11 @@ const Head = ({ who, since, x, language }: { who: PlayerCard; since: string; x: 
 function Mine({ me, notice, google, onCode, onOut, ...common }: Common & { me: Me; notice: string | null | undefined; google: Google; onCode: (code: string) => void; onOut: () => void }) {
   const { accounts, account, x, language, back, open } = common;
   const { busy, problem, run } = useTry(x);
-  const [stats, setStats] = useState<Stat[] | null>(null);
+  const [player, setPlayer] = useState<Pick<Profile, "stats" | "ratings"> | null>(null);
   const [deleting, setDeleting] = useState(false);
   /** What to go on with after the person has shown who they are. */
   const [proving, setProving] = useState<(() => Promise<void>) | null>(null);
-  useEffect(() => void accounts.player(me.username).then((p) => setStats(p.stats), () => setStats([])), [me.username]);
+  useEffect(() => void accounts.player(me.username).then(setPlayer, () => setPlayer({ stats: [], ratings: [] })), [me.username]);
 
   const guarded = (what: () => Promise<void>) => run(what, (code) => {
     if (code !== "signInAgain") return false;
@@ -396,7 +397,8 @@ function Mine({ me, notice, google, onCode, onOut, ...common }: Common & { me: M
         <button type="button" class="plain" onClick={() => open({ at: "games", username: me.username, name: me.name })}>{x.games}</button>
       </div>
       <button type="button" class="plain wide" onClick={() => open({ at: "edit" })}>{x.edit}</button>
-      {stats && <Results stats={stats} {...common} />}
+      {player && <Ratings ratings={player.ratings} {...common} />}
+      {player && <Results stats={player.stats} {...common} />}
 
       <section class="box">
         <h2>{x.waysIn}</h2>
@@ -595,6 +597,7 @@ function PlayerPage({ accounts, account, username, x, t, language, back, open }:
           <button type="button" class="plain wide" disabled={busy} onClick={() => act("remove")}>{x.takeBack}</button>
         </>
       ) : null}
+      <Ratings ratings={player.ratings} t={t} language={language} />
       <Results stats={player.stats} x={x} t={t} language={language} />
       {(relation === "friend" || relation === "me") && <button type="button" class="plain wide" onClick={() => open({ at: "games", username: player.username, name: player.name })}>{relation === "me" ? x.games : x.gamesOf(player.name)}</button>}
       {relation === "friend" && <button type="button" class="link" onClick={() => setEnding(true)}>{x.unfriend}</button>}

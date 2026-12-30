@@ -4,6 +4,8 @@ import type { Me, Social } from "./accounts.ts";
 import { PersonFace, PortraitFace } from "./Portrait.tsx";
 import type { Language, Strings } from "./strings.ts";
 import { uiOf } from "./games.ts";
+import { ratingText } from "./Ranked.tsx";
+import { rankedWords } from "./ranked-words.ts";
 import { type Invite, SIDES, type Screen } from "./table.ts";
 
 type Words = ReturnType<ReturnType<typeof uiOf>["words"]>;
@@ -101,8 +103,22 @@ export function JoinScreen({ t, language, look, ...rest }: JoinProps) {
       </main>
     );
   }
-  const note = invite.full ? (rest.me ? rest.x.fullNote : t.fullNote) : invite.started ? t.startedNote : undefined;
-  return <NameScreen t={t} title={invite.names.length > 0 ? uiOf(invite.game).words(t, language).invitedBy(t.list(invite.names)) : t.invited} note={note} action={t.join} {...rest} />;
+  const r = rankedWords[language];
+  const { invitedBy } = uiOf(invite.game).words(t, language);
+  const title = invite.names.length > 0 ? invitedBy(t.list(invite.names)) : t.invited;
+  if (invite.ranked && !rest.me) {
+    return (
+      <main class="learn friends">
+        <h1>{title}</h1>
+        <p class="lesson-text">{r.invited}</p>
+        <p class="lesson-text">{r.needsAccount}</p>
+        <button type="button" class="main wide" onClick={rest.onSignIn}>{rest.x.signIn}</button>
+        <button type="button" class="plain wide" onClick={rest.onBack}>{t.home}</button>
+      </main>
+    );
+  }
+  const note = invite.ranked ? r.invited : invite.full ? (rest.me ? rest.x.fullNote : t.fullNote) : invite.started ? t.startedNote : undefined;
+  return <NameScreen t={t} title={title} note={note} action={t.join} {...rest} />;
 }
 
 export const InviteButton = ({ link, words, t, class: style }: { link: string; words: Words; t: Strings; class: string }) => (
@@ -143,6 +159,7 @@ interface LobbyProps {
   words: Words;
   pretend: boolean;
   t: Strings;
+  language: Language;
   x: AccountWords;
   /** Null for guests. */
   social: Social | null;
@@ -153,9 +170,11 @@ interface LobbyProps {
 }
 
 /** Friends gather here and choose who plays with whom. You are always at the bottom. */
-export function Lobby({ screen, link, words, pretend, t, x, social, onInvite, onSit, onRemove, onStart }: LobbyProps) {
+export function Lobby({ screen, link, words, pretend, t, language, x, social, onInvite, onSit, onRemove, onStart }: LobbyProps) {
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const r = rankedWords[language];
+  const ranked = !!screen.ranked;
   const { players, seat: mine, teams } = screen;
   const partners = new Set(teams).size < players.length;
   const me = players[mine]!;
@@ -166,12 +185,13 @@ export function Lobby({ screen, link, words, pretend, t, x, social, onInvite, on
     setBusy(true);
     const error = await what();
     setBusy(false);
-    setProblem(error === "offline" || error === "failed");
+    setProblem(error === "offline" || error === "failed" ? t.moveFailed : (ranked && error && r.start[error]) || null);
   };
 
   return (
     <main class="lobby">
       <h1>{players.length === 2 ? t.lobbyForTwo : partners ? t.lobbyTitle : t.lobbyAlone}</h1>
+      {ranked && <p class="ranked-sign">{r.title}</p>}
       {partners && <p>{t.partnersNote}</p>}
       <div class="places">
         {SIDES[players.length]!.map((side, i) => {
@@ -182,6 +202,7 @@ export function Lobby({ screen, link, words, pretend, t, x, social, onInvite, on
             <>
               <PersonFace name={player.name} face={player.face} />
               <b>{player.name}</b>
+              {player.rating && <small class="rating">{ratingText(player.rating)}</small>}
               {player.username && player.username !== player.name && <small>@{player.username}</small>}
               <small>{i === 0 ? t.you : !player.here ? t.away : canSit ? t.changePlaces : teams[seat] === teams[mine] ? t.partner : ""}</small>
             </>
@@ -203,15 +224,15 @@ export function Lobby({ screen, link, words, pretend, t, x, social, onInvite, on
         })}
       </div>
       <div class="lobby-foot">
-        {problem && <p role="alert">{t.moveFailed}</p>}
+        {problem && <p role="alert">{problem}</p>}
         {pretend && <p>{t.pretendNote}</p>}
-        {free > 0 && !pretend && <InviteButton link={link} words={words} t={t} class={iAmHost && free < players.length - 1 ? "plain wide" : "main wide"} />}
+        {free > 0 && !pretend && <InviteButton link={link} words={words} t={t} class={iAmHost && !ranked && free < players.length - 1 ? "plain wide" : "main wide"} />}
         {free > 0 && social && <InviteList friends={social.friends.filter((f) => !players.some((p) => p.kind === "person" && p.username === f.username))} x={x} onInvite={onInvite} />}
         <p>{screen.moveClock ? t.clockNote(t.seconds(screen.moveClock)) : t.noClockNote}</p>
         {iAmHost ? (
           <>
-            <button type="button" class={free === players.length - 1 && !pretend ? "plain wide" : "main wide"} disabled={busy} onClick={() => act(onStart)}>{t.startGame}</button>
-            {free > 0 && <p>{t.botsFill(free, t[screen.level])}</p>}
+            <button type="button" class={(ranked ? free > 0 : free === players.length - 1 && !pretend) ? "plain wide" : "main wide"} disabled={busy || (ranked && free > 0)} onClick={() => act(onStart)}>{t.startGame}</button>
+            {free > 0 && <p>{ranked ? r.needAll(free) : t.botsFill(free, t[screen.level])}</p>}
           </>
         ) : (
           <p role="status">{t.waitingFor(host?.kind === "person" ? host.name : "")}</p>

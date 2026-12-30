@@ -21,8 +21,8 @@ export function GameList({ games, t, language }: { games: Finished[]; t: Strings
         {games.map((f) => (
           <li key={f.id} class={f.place === 1 ? "won" : ""}>
             <b>{f.place === 1 ? t.wonShort : t.lostShort}</b>
-            <span class="result">{f.scores.join(" – ")}</span>
-            <small>{uiOf(f.game).words(t, language).title} · {company(f, t)}</small>
+            <span class="result">{f.scores.length > 0 ? f.scores.join(" – ") : t.othersLeft}</span>
+            <small>{uiOf(f.game).words(t, language).title} · {company(f, t)}{f.change && <> · {t.rating} {f.change[0]} → {f.change[1]}</>}</small>
             <time dateTime={new Date(f.at).toISOString()}>{day.format(f.at)}</time>
           </li>
         ))}

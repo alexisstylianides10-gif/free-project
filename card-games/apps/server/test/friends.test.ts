@@ -64,9 +64,9 @@ const kinds = (s: Screen) => s.players.map((p) => p.kind);
 describe("gathering", () => {
   it("shows the invited who is there, and nothing secret", async () => {
     const { table, post } = await gather("Maria", "Giorgos");
-    expect(await call("GET", `/${table}/invite`)).toEqual({ status: 200, game: "pilotta", names: ["Maria", "Giorgos"], started: false, full: false });
+    expect(await call("GET", `/${table}/invite`)).toEqual({ status: 200, game: "pilotta", names: ["Maria", "Giorgos"], started: false, full: false, ranked: false });
     await post(0, "/start");
-    expect(await call("GET", `/${table}/invite`)).toEqual({ status: 200, game: "pilotta", names: ["Maria", "Giorgos"], started: true, full: false });
+    expect(await call("GET", `/${table}/invite`)).toEqual({ status: 200, game: "pilotta", names: ["Maria", "Giorgos"], started: true, full: false, ranked: false });
     expect(await call("GET", "/AAAAAAAAAAAA/invite")).toMatchObject({ status: 404 });
     const solo = await call("POST", "", "", { game: "pilotta" });
     expect(await call("GET", `/${solo.table}/invite`)).toMatchObject({ status: 404 });

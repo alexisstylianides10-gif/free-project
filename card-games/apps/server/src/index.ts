@@ -176,7 +176,7 @@ async function memberOf(request: Request, env: Env) {
 }
 
 /**
- * POST /api/tables               open a table      {game, options?, bots?: "easy"|"medium"|"hard", friends?: boolean, seats?: number, clock?: seconds for a move}
+ * POST /api/tables               open a table      {game, options?, bots?: "easy"|"medium"|"hard", friends?: boolean, seats?: number, clock?: seconds for a move, ranked?: boolean}
  * GET  /api/tables/:code/invite  who is there, for someone with the link
  * POST /api/tables/:code/join    take a seat       {name} at a table for friends
  *
@@ -207,10 +207,10 @@ async function tablesApi(request: Request, env: Env): Promise<Response> {
 
   if (code === undefined) {
     if (method !== "POST") return error(405, "badMethod");
-    const { game, options, bots, friends, seats, clock } = parse(body);
+    const { game, options, bots, friends, seats, clock, ranked } = parse(body);
     if (typeof game !== "string") return error(400, "unknownGame");
     const table = newCode();
-    const opened = await env.TABLES.getByName(table).open({ game, options, bots, friends, seats, clock });
+    const opened = await env.TABLES.getByName(table).open({ game, options, bots, friends, seats, clock, ranked });
     return opened.status === 201 ? send({ status: 201, body: JSON.stringify({ table }) }) : send(opened);
   }
 

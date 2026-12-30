@@ -1,5 +1,5 @@
 import type { Portrait } from "@cards/core";
-import { Accounts, type Answer, type Me, type PastGame, type PlayerCard, type Social, type Stat } from "./accounts.ts";
+import { Accounts, type Answer, type GameRating, type Me, type PastGame, type PlayerCard, type Social, type Stat } from "./accounts.ts";
 
 const face = (style: Portrait["style"], colour: Portrait["colour"], more: Partial<Portrait> = {}): Portrait => ({ style, colour, skin: "#f0c39c", hair: "#5b3a24", beard: "none", glasses: "none", ...more });
 const MARIA: PlayerCard = { username: "maria_k", name: "Μαρία", face: face("curly", "#7a4fa3") };
@@ -11,6 +11,11 @@ const STATS: Stat[] = [
   { game: "agonia", versus: "bots", played: 6, won: 3, streak: 1, best: 2 },
 ];
 
+const RATINGS: GameRating[] = [
+  { game: "pilotta", value: 1614, provisional: false, played: 24 },
+  { game: "xeri", value: 1478, provisional: true, played: 6 },
+];
+
 /** Accounts that exist only until the page is closed, for previews without a server. */
 export function pretendAccounts(): Accounts {
   let me: Me | null = null;
@@ -20,7 +25,7 @@ export function pretendAccounts(): Accounts {
   const past = (): PastGame[] =>
     [[0, "pilotta"], [1, "xeri"], [2, "pilotta"]].map(([n, game]) => ({
       id: `P.${n}`, game: game as string, at: Date.now() - (n as number) * 86_400_000 - 3_600_000, level: "medium", seat: 0, teams: [0, 1, 0, 1],
-      places: n === 1 ? [2, 1, 2, 1] : [1, 2, 1, 2], scores: n === 1 ? [84, 103, 84, 103] : [312, 188, 312, 188],
+      places: n === 1 ? [2, 1, 2, 1] : [1, 2, 1, 2], ...(n === 0 && { change: [1602, 1614] as [number, number] }), scores: n === 1 ? [84, 103, 84, 103] : [312, 188, 312, 188],
       players: [{ kind: "account", ...MARIA }, { kind: "account", ...GIORGOS }, { kind: "bot" }, { kind: n === 2 ? "deleted" : "guest" }],
     }));
 
@@ -32,7 +37,7 @@ export function pretendAccounts(): Accounts {
       if (!who) return { status: 404, code: "noPlayer" };
       if (more) return ok({ games: past() });
       const has = (list: PlayerCard[]) => list.some((p) => p.username === who.username);
-      return ok({ ...who, since: "2027-01", stats: me?.passkeys[0]?.id === "new" && who === me ? [] : STATS, relation: who === me ? "me" : has(social.friends) ? "friend" : has(social.asking) ? "asksYou" : has(social.asked) ? "asked" : "none" });
+      return ok({ ...who, since: "2027-01", stats: me?.passkeys[0]?.id === "new" && who === me ? [] : STATS, ratings: me?.passkeys[0]?.id === "new" && who === me ? [] : RATINGS, relation: who === me ? "me" : has(social.friends) ? "friend" : has(social.asking) ? "asksYou" : has(social.asked) ? "asked" : "none" });
     }
     if (area === "friends") {
       if (method === "GET") return me ? ok(social) : { status: 401, code: "signedOut" };

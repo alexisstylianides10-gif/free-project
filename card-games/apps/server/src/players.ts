@@ -1,5 +1,6 @@
 import type { Portrait } from "@cards/core";
 import { DAY, type Env, type Reply, reply } from "./env.ts";
+import { ratingsOf } from "./ranked.ts";
 import { type Me, USER, type User, readUser } from "./sessions.ts";
 
 /** Games shown in a history. */
@@ -40,25 +41,25 @@ export const statsOf = async (env: Env, id: string) =>
   (await env.DB.prepare("SELECT game, versus, played, won, streak, best FROM stats WHERE user_id = ? ORDER BY game, versus DESC").bind(id).all()).results;
 
 export async function profile(env: Env, me: Me | null, them: User): Promise<Reply> {
-  const [relation, stats] = await Promise.all([relationOf(env, me, them), statsOf(env, them.id)]);
-  return reply(200, { ...cardOf(them), since: them.since, relation, stats });
+  const [relation, stats, ratings] = await Promise.all([relationOf(env, me, them), statsOf(env, them.id), ratingsOf(env, them.id)]);
+  return reply(200, { ...cardOf(them), since: them.since, relation, stats, ratings });
 }
 
 /** Newest first. Names are looked up now, so a deleted account leaves none behind. */
 export async function historyOf(env: Env, id: string) {
   const mine = "SELECT game_id FROM plays WHERE user_id = ?1 ORDER BY at DESC LIMIT ?2";
   const [games, people] = await env.DB.batch([
-    env.DB.prepare(`SELECT g.*, p.seat FROM plays p JOIN games g ON g.id = p.game_id WHERE p.user_id = ?1 ORDER BY p.at DESC LIMIT ?2`).bind(id, HISTORY),
+    env.DB.prepare(`SELECT g.*, p.seat, p.before, p.after FROM plays p JOIN games g ON g.id = p.game_id WHERE p.user_id = ?1 ORDER BY p.at DESC LIMIT ?2`).bind(id, HISTORY),
     env.DB.prepare(`SELECT p.game_id, p.seat, u.username, u.name FROM plays p JOIN users u ON u.id = p.user_id WHERE p.game_id IN (${mine})`).bind(id, HISTORY),
   ]);
   const names = new Map((people!.results as { game_id: string; seat: number; username: string; name: string }[]).map((p) => [`${p.game_id} ${p.seat}`, p]));
-  return (games!.results as { id: string; game: string; at: number; level: string; seat: number; seats: string; teams: string; places: string; scores: string }[]).map((g) => {
+  return (games!.results as { id: string; game: string; at: number; level: string; seat: number; seats: string; teams: string; places: string; scores: string; ranked: number; before: number | null; after: number | null }[]).map((g) => {
     const [seats, teams, places, scores] = [g.seats, g.teams, g.places, g.scores].map((text) => JSON.parse(text)) as [string[], number[], number[], number[]];
     const player = (kind: string, seat: number) => {
       const known = names.get(`${g.id} ${seat}`);
       return kind !== "account" ? { kind } : known ? { kind, username: known.username, name: known.name } : { kind: "deleted" };
     };
-    return { id: g.id, game: g.game, at: g.at, level: g.level, seat: g.seat, teams, places, scores, players: seats.map(player) };
+    return { id: g.id, game: g.game, at: g.at, level: g.level, seat: g.seat, teams, places, scores, players: seats.map(player), ...(g.ranked && { change: [g.before, g.after] }) };
   });
 }
 
@@ -150,6 +151,9 @@ export const removeUser = (env: Env, id: string) =>
       "DELETE FROM games WHERE id IN (SELECT game_id FROM plays WHERE user_id = ?1) AND NOT EXISTS (SELECT 1 FROM plays p WHERE p.game_id = games.id AND p.user_id <> ?1)",
       "DELETE FROM plays WHERE user_id = ?1",
       "DELETE FROM stats WHERE user_id = ?1",
+      "DELETE FROM ratings WHERE user_id = ?1",
+      "DELETE FROM leaves WHERE user_id = ?1",
+      "DELETE FROM busy WHERE user_id = ?1",
       "DELETE FROM invitations WHERE to_id = ?1 OR from_id = ?1",
       "DELETE FROM requests WHERE to_id = ?1 OR from_id = ?1",
       "DELETE FROM friends WHERE user_id = ?1 OR friend_id = ?1",
@@ -169,6 +173,8 @@ export async function tidy(env: Env, now = Date.now()) {
     env.DB.prepare("DELETE FROM tickets WHERE expires < ?").bind(now),
     env.DB.prepare("DELETE FROM sessions WHERE seen < ?").bind(now - 90 * DAY),
     env.DB.prepare("DELETE FROM invitations WHERE at < ?").bind(now - INVITATION),
+    env.DB.prepare("DELETE FROM leaves WHERE at < ?").bind(now - DAY),
+    env.DB.prepare("DELETE FROM busy WHERE since < ?").bind(now - DAY),
     env.DB.prepare("DELETE FROM plays WHERE at < ?").bind(now - KEEP),
     env.DB.prepare("DELETE FROM games WHERE at < ?").bind(now - KEEP),
   ]);

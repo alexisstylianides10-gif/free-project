@@ -173,7 +173,7 @@ function seatAt({ table, token, friends }: Saved): AnySeat {
 export function serverTables(): Tables {
   const sit = async (table: string, name?: string) => {
     const joined = await call("POST", `/${table}/join`, { name });
-    if (joined.status !== 200) throw new Refused(joined.body.code);
+    if (joined.status !== 200) throw new Refused(joined.body.code, joined.body.minutes);
     const saved = { table, token: joined.body.token, friends: name !== undefined };
     remember(saved);
     return seatAt(saved);

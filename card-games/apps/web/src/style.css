@@ -999,3 +999,21 @@ svg.person { display: block; width: 100%; border-radius: 50%; }
   .middle-note, .open-card { top: 62%; }
   .shelf:has(.panel) .middle-note, .shelf:has(.panel) .open-card { left: 34%; }
 }
+
+/* Ranked games */
+.clocks.two { grid-template-columns: 1fr 1fr; }
+.ranked-note { margin: 0; list-style: none; padding: 14px 16px; border-radius: 14px; background: var(--foam); color: var(--ink); display: grid; gap: 6px; font-weight: 600; }
+.ranked-sign { font-weight: 800; color: var(--lemon); }
+.place .rating { font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.rating-changes { padding: 10px 14px; border-radius: 14px; background: #fff8da; text-align: center; font-variant-numeric: tabular-nums; }
+.rating-changes p { margin: 0; overflow-wrap: anywhere; }
+.rating-changes p:first-child { font-weight: 700; font-size: 18px; }
+.rating-changes strong { font-size: 24px; font-weight: 800; }
+.rating-changes i { font-style: normal; font-weight: 800; }
+.rating-changes .up { color: #14713c; }
+.rating-changes .down { color: #a3141c; }
+.ratings { list-style: none; margin: 0; padding: 0; }
+.ratings li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; }
+.ratings li + li { border-top: 1px solid #d8e5ef; }
+.ratings small { display: block; color: var(--quiet); font-size: 15px; }
+.ratings strong { font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; }

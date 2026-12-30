@@ -8,6 +8,8 @@ import { InviteButton, JoinScreen, Lobby, NameScreen } from "./Friends.tsx";
 import { type GameUI, gameUIs, uiOf } from "./games.ts";
 import { History } from "./History.tsx";
 import { finishedGames, remember, summarise } from "./history.ts";
+import { RankedChoice, RankedNote, RankedSheet } from "./Ranked.tsx";
+import { rankedWords } from "./ranked-words.ts";
 import { useReactions } from "./Reactions.tsx";
 import { isMuted, setMuted } from "./sound.ts";
 import { type Language, type Strings, firstLanguage, rememberLanguage, strings } from "./strings.ts";
@@ -36,6 +38,7 @@ export function App({ tables, accounts, arrival }: { tables: Tables; accounts: A
   /** The table for friends that is about to open, while its host types a name. */
   const [naming, setNaming] = useState<NewTable | null>(null);
   const [clock, setClock] = useState<Clock>(60);
+  const [ranked, setRanked] = useState(false);
   /** The table whose link was opened. */
   const [invited, setInvited] = useState(tables.invited);
   const [seat, setSeat] = useState<AnySeat | null>(() => (invited ? tables.resume(invited) : null));
@@ -45,6 +48,7 @@ export function App({ tables, accounts, arrival }: { tables: Tables; accounts: A
   const game = uiOf(gameId);
   const words = game.words(t, language);
   const x = accountWords[language];
+  const r = rankedWords[language];
   const account = useAccount(accounts, seat === null);
   const { me, social } = account;
   /** The screens about accounts, over whatever is open. */
@@ -84,7 +88,8 @@ export function App({ tables, accounts, arrival }: { tables: Tables; accounts: A
       setNaming(null);
     } catch (e) {
       const code = e instanceof Refused ? e.code : "";
-      setProblem(code === "tableFull" ? t.tableFull : code === "tooMany" ? t.tooMany : code === "noTable" ? t.gone : t.openFailed);
+      const why: Record<string, string> = { needsAccount: r.needsAccount, rankedRunning: r.running, accountsDown: r.start.accountsDown!, paused: r.paused(e instanceof Refused ? e.minutes : 0) };
+      setProblem(why[code] ?? (code === "tableFull" ? t.tableFull : code === "tooMany" ? t.tooMany : code === "noTable" ? t.gone : t.openFailed));
     }
     setBusy(false);
   };
@@ -149,8 +154,9 @@ export function App({ tables, accounts, arrival }: { tables: Tables; accounts: A
         {invited ? (
           <JoinScreen t={t} x={x} me={me} onSignIn={signIn} language={language} look={() => tables.look(invited)} problem={problem} busy={busy} onName={(name) => enter(() => tables.join(invited, name))} onBack={home} />
         ) : (
-          <NameScreen t={t} x={x} me={me} onSignIn={signIn} title={t.playFriends} note={t.friendsNote} action={t.openTable} problem={problem} busy={busy} onName={(name) => enter(() => tables.open({ ...naming!, clock }, name))} onBack={home}>
-            <fieldset class="clocks">
+          <NameScreen t={t} x={x} me={me} onSignIn={signIn} title={t.playFriends} note={me && ranked ? undefined : t.friendsNote} action={t.openTable} problem={problem} busy={busy} onName={(name) => enter(() => tables.open({ ...naming!, clock, ranked: ranked && !!me }, name))} onBack={home}>
+            {me ? <RankedChoice ranked={ranked} language={language} onChange={setRanked} /> : <p class="note">{r.withAccount}</p>}
+            {me && ranked ? <RankedNote language={language} /> : <fieldset class="clocks">
               <legend>{t.moveClock}</legend>
               {CLOCKS.map((c) => (
                 <label key={c}>
@@ -158,7 +164,7 @@ export function App({ tables, accounts, arrival }: { tables: Tables; accounts: A
                   <span>{c === 0 ? t.noClock : t.seconds(c)}</span>
                 </label>
               ))}
-            </fieldset>
+            </fieldset>}
           </NameScreen>
         )}
       </>
@@ -291,12 +297,15 @@ function TableScreen({ social, onInvite, seat, language, pretend, t, languageBut
   const { Board, words } = uiOf(screen?.game ?? "");
   const me = screen?.players[screen.seat];
   // Late friends can still take a bot's seat.
-  const canInvite = seat.invite && !pretend && screen?.view && screen.players.some((p) => p.kind === "bot");
+  const r = rankedWords[language];
+  const counts = !!screen?.ranked && !screen.ranked.off && !!screen.view && !over;
+  const canInvite = seat.invite && !pretend && !screen?.ranked && screen?.view && screen.players.some((p) => p.kind === "bot");
   return (
     <div class="table">
       <div class="bar">
         <button type="button" onClick={() => setLeaving(true)}>{t.leave}</button>
         {link === "lost" ? <span role="status">{t.lost}</span> : canInvite && <InviteButton link={seat.invite!} words={words(t, language)} t={t} class="late" />}
+        {link !== "lost" && screen?.view && screen.ranked && <span class="ranked-sign">{screen.ranked.off ? r.notRanked : r.ranked}</span>}
         <span class="tools">
           <MuteButton t={t} />
           {languageButton}
@@ -305,15 +314,16 @@ function TableScreen({ social, onInvite, seat, language, pretend, t, languageBut
       {screen?.view ? (
         <Board screen={screen as Screen<unknown> & { view: {} }} seat={seat} t={t} language={language} said={said} onLeave={onLeave} />
       ) : screen && seat.invite ? (
-        <Lobby screen={screen} link={seat.invite} words={words(t, language)} pretend={pretend} t={t} x={accountWords[language]} social={social} onInvite={onInvite} onSit={seat.sit} onRemove={seat.remove} onStart={seat.start} />
+        <Lobby screen={screen} link={seat.invite} words={words(t, language)} pretend={pretend} t={t} language={language} x={accountWords[language]} social={social} onInvite={onInvite} onSit={seat.sit} onRemove={seat.remove} onStart={seat.start} />
       ) : (
         <main class="message"><p>{t.opening}</p></main>
       )}
+      {screen && <RankedSheet screen={screen} t={t} language={language} onLeave={onLeave} />}
       {me?.kind === "person" && me.asleep && screen?.view && !over && (
         <div class="veil">
           <section class="sheet" role="alertdialog" aria-modal="true" aria-labelledby="asleep-title">
             <h2 id="asleep-title">{t.asleepTitle}</h2>
-            <p>{t.asleepText}</p>
+            <p>{counts ? r.asleep : t.asleepText}</p>
             <button type="button" class="main" autofocus onClick={() => void seat.back()}>{t.imBack}</button>
           </section>
         </div>
@@ -321,7 +331,8 @@ function TableScreen({ social, onInvite, seat, language, pretend, t, languageBut
       {leaving && (
         <div class="veil">
           <section class="sheet" role="alertdialog" aria-modal="true" aria-labelledby="leave-title">
-            <h2 id="leave-title">{!seat.invite ? t.leaveSure : screen?.view ? t.leaveFriends : t.leaveLobby}</h2>
+            <h2 id="leave-title">{counts ? r.leave : !seat.invite ? t.leaveSure : screen?.view ? t.leaveFriends : t.leaveLobby}</h2>
+            {counts && <p>{r.leaveEarly}</p>}
             <div class="buttons">
               <button type="button" class="plain" onClick={onLeave}>{t.leave}</button>
               <button type="button" class="main" autofocus onClick={() => setLeaving(false)}>{t.stay}</button>

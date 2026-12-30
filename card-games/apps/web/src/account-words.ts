@@ -126,15 +126,15 @@ const en = {
   } as Record<string, string>,
   failed: "That did not work. Try again.",
   privacyPage: [
-    ["What we store", ["Your username, the name you play with, your drawn face, your language and the month you joined.", "Your friends, your friend requests, and the games you finished with their results.", "What you sign in with: the public half of your passkeys, or a number from Google that stands for you, and a scrambled copy of your recovery code."]],
+    ["What we store", ["Your username, the name you play with, your drawn face, your language and the month you joined.", "Your friends, your friend requests, and the games you finished with their results.", "Your rating in each game you play ranked. When you leave a ranked game, we note the time for one day, so that we know how long you pause.", "What you sign in with: the public half of your passkeys, or a number from Google that stands for you, and a scrambled copy of your recovery code."]],
     ["What we don't store", ["Your real name, email address, phone number, birthday, photo or address. If you use Google, Google knows that you signed in here. We do not get your name or email from Google.", "The names of people who play as guests are kept only at the table, for up to 7 days."]],
-    ["Who sees it", ["Everyone can see your username, name, face, the month you joined and your results.", "Only you and your friends can see the list of your games.", "We sell nothing and show no ads."]],
+    ["Who sees it", ["Everyone can see your username, name, face, the month you joined, your results and your ratings.", "Only you and your friends can see the list of your games.", "We sell nothing and show no ads."]],
     ["Cookies", ["One cookie keeps you signed in. Signing in with Google uses two more for some minutes. Nothing follows you to other sites."]],
     ["Where and how long", ["Cloudflare runs the site for us and keeps accounts in the European Union. It sees your IP address to deliver the pages. We use the address for a minute to stop abuse.", "An account that nobody uses for 24 months is deleted. Games are deleted after 24 months.", "After you delete your account, copies can stay in backups and at tables where you played for up to 7 days."]],
     ["Your rights", ["You can see, download, change and delete your data under “My account”. You can also complain to the data protection authority of your country."]],
   ] as [string, string[]][],
   contact: (address: string) => `Questions: ${address}`,
-  contactMissing: "(A contact address goes here before accounts open.)",
+  contactMissing: "(The contact address is still missing. We will add it here.)",
 };
 export type AccountWords = typeof en;
 
@@ -264,14 +264,14 @@ const el: AccountWords = {
   },
   failed: "Δεν πέτυχε. Δοκίμασε ξανά.",
   privacyPage: [
-    ["Τι αποθηκεύουμε", ["Το όνομα χρήστη, το όνομα που παίζεις, το ζωγραφισμένο πρόσωπό σου, τη γλώσσα σου και τον μήνα που γράφτηκες.", "Τους φίλους σου, τα αιτήματα φιλίας και τα παιχνίδια που τελείωσες με τα αποτελέσματά τους.", "Αυτά με τα οποία συνδέεσαι: το δημόσιο μισό των passkeys σου, ή έναν αριθμό της Google που σε αντιπροσωπεύει, και ένα κρυπτογραφημένο αποτύπωμα του κωδικού ανάκτησης."]],
+    ["Τι αποθηκεύουμε", ["Το όνομα χρήστη, το όνομα που παίζεις, το ζωγραφισμένο πρόσωπό σου, τη γλώσσα σου και τον μήνα που γράφτηκες.", "Τους φίλους σου, τα αιτήματα φιλίας και τα παιχνίδια που τελείωσες με τα αποτελέσματά τους.", "Τη βαθμολογία σου σε κάθε παιχνίδι που παίζεις με βαθμολογία. Όταν φεύγεις από τέτοιο παιχνίδι, κρατάμε την ώρα για μία μέρα, για να ξέρουμε πόσο θα περιμένεις.", "Αυτά με τα οποία συνδέεσαι: το δημόσιο μισό των passkeys σου, ή έναν αριθμό της Google που σε αντιπροσωπεύει, και ένα κρυπτογραφημένο αποτύπωμα του κωδικού ανάκτησης."]],
     ["Τι δεν αποθηκεύουμε", ["Αληθινό όνομα, email, τηλέφωνο, ημερομηνία γέννησης, φωτογραφία ή διεύθυνση. Αν χρησιμοποιείς Google, η Google ξέρει ότι συνδέθηκες εδώ. Εμείς δεν παίρνουμε από αυτήν το όνομα ή το email σου.", "Τα ονόματα όσων παίζουν σαν επισκέπτες μένουν μόνο στο τραπέζι, το πολύ 7 μέρες."]],
-    ["Ποιος τα βλέπει", ["Όλοι βλέπουν το όνομα χρήστη, το όνομα, το πρόσωπο, τον μήνα που γράφτηκες και τα αποτελέσματά σου.", "Τη λίστα με τα παιχνίδια σου τη βλέπεις μόνο εσύ και οι φίλοι σου.", "Δεν πουλάμε τίποτα και δεν δείχνουμε διαφημίσεις."]],
+    ["Ποιος τα βλέπει", ["Όλοι βλέπουν το όνομα χρήστη, το όνομα, το πρόσωπο, τον μήνα που γράφτηκες, τα αποτελέσματα και τις βαθμολογίες σου.", "Τη λίστα με τα παιχνίδια σου τη βλέπεις μόνο εσύ και οι φίλοι σου.", "Δεν πουλάμε τίποτα και δεν δείχνουμε διαφημίσεις."]],
     ["Cookies", ["Ένα cookie σε κρατάει συνδεδεμένο. Η σύνδεση με Google χρησιμοποιεί άλλα δύο για λίγα λεπτά. Τίποτα δεν σε ακολουθεί σε άλλα site."]],
     ["Πού και για πόσο", ["Το site το τρέχει για μας η Cloudflare και κρατάει τους λογαριασμούς στην Ευρωπαϊκή Ένωση. Βλέπει τη διεύθυνση IP σου για να σου στείλει τις σελίδες. Εμείς τη χρησιμοποιούμε για ένα λεπτό, για να σταματάμε την κατάχρηση.", "Λογαριασμός που δεν χρησιμοποιείται 24 μήνες διαγράφεται. Τα παιχνίδια διαγράφονται μετά από 24 μήνες.", "Αφού διαγράψεις τον λογαριασμό, αντίγραφα μπορεί να μείνουν έως 7 μέρες σε αντίγραφα ασφαλείας και στα τραπέζια που έπαιξες."]],
     ["Τα δικαιώματά σου", ["Βλέπεις, κατεβάζεις, αλλάζεις και διαγράφεις τα δεδομένα σου στο «Ο λογαριασμός μου». Μπορείς και να κάνεις καταγγελία στην αρχή προστασίας δεδομένων της χώρας σου."]],
   ],
   contact: (address) => `Ερωτήσεις: ${address}`,
-  contactMissing: "(Εδώ θα μπει διεύθυνση επικοινωνίας πριν ανοίξουν οι λογαριασμοί.)",
+  contactMissing: "(Η διεύθυνση επικοινωνίας λείπει ακόμη. Θα μπει εδώ.)",
 };
 export const accountWords: Record<Language, AccountWords> = { en, el };

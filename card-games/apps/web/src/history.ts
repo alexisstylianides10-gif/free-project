@@ -19,6 +19,8 @@ export interface Finished {
   rivals: string[];
   bots: number;
   level: BotLevel;
+  /** The rating before and after. */
+  change?: [before: number, after: number];
 }
 
 export function finishedGames(): Finished[] {
@@ -44,7 +46,7 @@ export function fromServer(past: PastGame, words: { guest: string; deleted: stri
 }
 
 /** `who` has a name for each person, and null for bots. */
-function finished({ id, game, at, level, seat, teams, places, scores }: Omit<PastGame, "players">, who: (string | null)[]): Finished {
+function finished({ id, game, at, level, seat, teams, places, scores, change }: Omit<PastGame, "players">, who: (string | null)[]): Finished {
   const mine = teams[seat]!;
   const others = new Map(teams.flatMap((team, i) => (team === mine ? [] : [[team, i] as const])));
   const people = (ours: boolean) => who.flatMap((name, i) => (name !== null && i !== seat && (teams[i] === mine) === ours ? [name] : []));
@@ -53,11 +55,13 @@ function finished({ id, game, at, level, seat, teams, places, scores }: Omit<Pas
     game,
     at,
     place: places[seat]!,
-    scores: [scores[seat]!, ...[...others.values()].sort((a, b) => places[a]! - places[b]!).map((i) => scores[i]!)],
+    // A game that ended because the others left has no scores.
+    scores: scores.length === 0 ? [] : [scores[seat]!, ...[...others.values()].sort((a, b) => places[a]! - places[b]!).map((i) => scores[i]!)],
     partners: people(true),
     rivals: people(false),
     bots: who.filter((name) => name === null).length,
     level,
+    ...(change && { change }),
   };
 }
 

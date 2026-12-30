@@ -204,8 +204,11 @@ describe("my data", () => {
     const { id } = (await DB.prepare("SELECT id FROM users WHERE key = 'leaving'").first<{ id: string }>())!;
     await DB.batch([
       DB.prepare("INSERT INTO stats VALUES (?, 'xeri', 'bots', 1, 1, 1, 1)").bind(id),
-      DB.prepare("INSERT INTO games VALUES ('T.1', 'xeri', 1, 'easy', '[]', '[]', '[]', '[]')"),
-      DB.prepare("INSERT INTO plays VALUES (?, 1, 'T.1', 0)").bind(id),
+      DB.prepare("INSERT INTO games VALUES ('T.1', 'xeri', 1, 'easy', '[]', '[]', '[]', '[]', 1)"),
+      DB.prepare("INSERT INTO plays VALUES (?, 1, 'T.1', 0, 1500, 1600)").bind(id),
+      DB.prepare("INSERT INTO ratings VALUES (?, 'xeri', 1600, 90, 0.06, 5, 1, 1)").bind(id),
+      DB.prepare("INSERT INTO leaves VALUES (?, 1)").bind(id),
+      DB.prepare("INSERT INTO busy VALUES (?, 'T.2', 1)").bind(id),
       DB.prepare("INSERT INTO google VALUES ('g-leaving', ?)").bind(id),
       DB.prepare("INSERT INTO invitations VALUES (?1, 'x', 'T', 'xeri', 1), ('x', ?1, 'T', 'xeri', 1)").bind(id),
       DB.prepare("INSERT INTO requests VALUES (?1, 'x', 1, 0), ('x', ?1, 1, 0)").bind(id),
@@ -215,7 +218,7 @@ describe("my data", () => {
     expect(data.text).not.toContain(id);
     expect((await gone.call("POST", "/account/delete")).status).toBe(200);
     const { results: tables } = await DB.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE '%migrations' AND name NOT LIKE '\\_%' ESCAPE '\\'").all<{ name: string }>();
-    expect(tables.length).toBeGreaterThanOrEqual(11);
+    expect(tables.length).toBeGreaterThanOrEqual(14);
     for (const { name } of tables) expect(JSON.stringify((await DB.prepare(`SELECT * FROM ${name}`).all()).results), name).not.toContain(id);
     expect(await DB.prepare("SELECT 1 FROM games WHERE id = 'T.1'").first()).toBeNull();
     expect((await gone.call("GET", "/account")).me).toBeNull();

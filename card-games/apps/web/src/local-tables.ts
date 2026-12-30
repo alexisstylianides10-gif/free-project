@@ -1,10 +1,11 @@
 import { type GameModule, REACTIONS, type Reaction, cryptoRandom } from "@cards/core";
-import type { Player, Screen, Tables } from "./table.ts";
+import { newcomer, rateGame, shown } from "@cards/rating";
+import type { Player, Ranked, Screen, Tables } from "./table.ts";
 
 type AnyGame = GameModule<{ version: number }, unknown, unknown, unknown>;
 
 const person = (name: string, host = false): Player => ({ kind: "person", name, host, here: true, asleep: false });
-const PRETEND = ["Maria", "Giorgos"];
+const PRETEND = ["Maria", "Giorgos", "Eleni"];
 
 /**
  * A table inside the browser, for previews that have no server. The cards are
@@ -19,7 +20,9 @@ export function localTables(games: ReadonlyMap<string, AnyGame>): Tables {
     address() {},
     look: () => Promise.reject(new Error("noTable")),
     join: () => Promise.reject(new Error("noTable")),
-    async open({ game: id, bots, options, clock = 0, seats }, name) {
+    async open({ game: id, bots, options: wanted, clock: seconds = 0, seats, ranked = false }, name) {
+      const options = ranked ? {} : wanted;
+      const clock = ranked ? 30 : seconds;
       const game = games.get(id)!;
       const count = seats ?? game.seats[0]!;
       const parsed = game.parseOptions(options);
@@ -32,6 +35,8 @@ export function localTables(games: ReadonlyMap<string, AnyGame>): Tables {
       let round = 0;
       let revision = 0;
       let me = 0;
+      let ratings = Array.from({ length: count }, (_, i) => ({ ...newcomer(Date.now()), rating: [1500, 1560, 1440, 1520][i]! }));
+      let changes: Ranked["changes"] = null;
       let players: Player[] = Array.from({ length: count }, (_, i) => (i === 0 ? person(name ?? "", true) : { kind: friends ? "free" : "bot" }));
       let show: ((screen: Screen<unknown>) => void) | null = null;
       let say: ((seat: number, reaction: Reaction) => void) | null = null;
@@ -45,13 +50,21 @@ export function localTables(games: ReadonlyMap<string, AnyGame>): Tables {
         const turn = state ? `${round}.${game.turnId(state)}` : "";
         if (turn !== timed.turn && state) timed = { turn, until: Date.now() + game.pause(state) + clock * 1000 };
         const left = friends && clock && seat === me && !asleep ? Math.max(0, timed.until - Date.now()) : null;
+        const teams = players.map((_, i) => game.teamOf(i, count));
+        const outcome = state && game.outcome(state);
+        if (ranked && outcome && !changes) {
+          const after = rateGame(ratings, teams, outcome.places, players.map(() => false));
+          changes = players.map((p, i) => ({ name: p.kind === "person" ? p.name : "", before: Math.round(ratings[i]!.rating), after: Math.round(after[i]!.rating), provisional: true }));
+          ratings = after;
+        }
         players[me] = { ...(players[me] as Extract<Player, { kind: "person" }>), asleep };
         show?.({
-          game: id, seat: me, revision: ++revision, friends, round, level: bots, options, players: [...players],
-          teams: players.map((_, i) => game.teamOf(i, count)),
+          game: id, seat: me, revision: ++revision, friends, round, level: bots, options, players: players.map((p, i) => (ranked && p.kind === "person" ? { ...p, rating: shown(ratings[i]!, Date.now()) } : p)),
+          teams,
           moveClock: clock,
           clock: left === null ? null : { left, of: clock * 1000 },
-          outcome: state && game.outcome(state),
+          outcome,
+          ranked: ranked ? { off: null, walkover: false, changes } : null,
           wins: null,
           view: state && game.viewFor(state, me),
         });
@@ -70,11 +83,13 @@ export function localTables(games: ReadonlyMap<string, AnyGame>): Tables {
         arrivals.forEach(clearTimeout);
         players = players.map((p) => (p.kind === "free" ? { kind: "bot" } : p));
         state = game.create(parsed.value, cryptoRandom, count);
+        changes = null;
         round++;
       };
       if (!friends) deal();
       else {
-        arrivals = PRETEND.map((friend, i) =>
+        // A ranked game needs everyone. Otherwise a seat stays free, to show how bots fill it.
+        arrivals = PRETEND.slice(0, ranked ? count - 1 : 2).map((friend, i) =>
           setTimeout(() => {
             players[players.findIndex((p) => p.kind === "free")] = person(friend);
             next();
@@ -108,6 +123,7 @@ export function localTables(games: ReadonlyMap<string, AnyGame>): Tables {
         async sit(seat) {
           if (state) return "alreadyStarted";
           [players[me], players[seat]] = [players[seat]!, players[me]!];
+          [ratings[me], ratings[seat]] = [ratings[seat]!, ratings[me]!];
           me = seat;
           next();
           return null;
