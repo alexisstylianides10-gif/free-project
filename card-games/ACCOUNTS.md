@@ -104,7 +104,7 @@ Each step comes with tests, among them: one player cannot read or change another
 ## 12. Before accounts go online
 
 1. **Contact address.** Put it in `apps/web/src/site.ts`. Without it the privacy page shows a note in its place.
-2. **Database.** Create a D1 database called `card-games` with jurisdiction `eu`, which cannot be changed later. Put its id in `apps/server/wrangler.jsonc` in place of the zeros, then run `npx wrangler d1 migrations apply card-games --remote` in `apps/server`. With the zeros a deploy fails on purpose.
+2. **Database.** Done on 30 December 2026: D1 database `card-games`, jurisdiction `eu`, with the tables of `0001_accounts.sql`. For later migrations run `npx wrangler d1 migrations apply card-games --remote` in `apps/server` before the deploy. **The next deploy of this branch puts accounts online.**
 3. **Google (optional).** Without it the button is hidden and everyone uses passkeys.
    1. In Google Cloud, make a project, then an OAuth consent screen: external, published, no extra scopes.
    2. Make a client of type "Web application" with this redirect address: `https://card-games.alexis-stylianides10.workers.dev/api/account/google/callback`.

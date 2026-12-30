@@ -13,8 +13,8 @@
     { "name": "COACH", "namespace_id": "1002", "simple": { "limit": 40, "period": 60 } },
     { "name": "LOOKUPS", "namespace_id": "1003", "simple": { "limit": 60, "period": 60 } }
   ],
-  // Accounts. The id stays empty of meaning until the real database exists, so that a deploy fails instead of making one outside the EU.
-  "d1_databases": [{ "binding": "DB", "database_name": "card-games", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }],
+  // Accounts, kept in the EU. Run new migrations against it before a deploy that needs them.
+  "d1_databases": [{ "binding": "DB", "database_name": "card-games", "database_id": "10ff86dd-24ef-40e3-b34f-bc2f006a38b3", "migrations_dir": "migrations" }],
   // Once a week: old sign-ins, old games, and accounts nobody used for 24 months.
   "triggers": { "crons": ["23 3 * * 2"] },
   "durable_objects": { "bindings": [{ "name": "TABLES", "class_name": "Table" }] },
