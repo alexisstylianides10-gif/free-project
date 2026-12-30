@@ -147,20 +147,21 @@ function Other({ view, seat, name, player, friends, mood, countdown, reaction, t
   );
 }
 
-/** How many cards go in one row of the hand. */
-function useRowLength() {
+/** How many cards go in one row of the hand. Every deal puts a new hand on the page. */
+function useRowLength(deal: number) {
   const box = useRef<HTMLDivElement>(null);
   const [length, setLength] = useState(11);
   useLayoutEffect(() => {
     const element = box.current!;
     const measure = () => {
+      if (element.clientWidth === 0) return;
       const card = parseFloat(getComputedStyle(element.querySelector(".card") ?? element).width);
       setLength(Math.max(6, Math.floor((element.clientWidth - card) / TOUCH) + 1));
     };
     const watcher = new ResizeObserver(measure);
     watcher.observe(element);
     return () => watcher.disconnect();
-  }, []);
+  }, [deal]);
   return { box, length };
 }
 
@@ -189,7 +190,7 @@ function Play({ screen, t, b, names, said, seat: { send, hint: askHint, react } 
   const [busy, setBusy] = useSending(view.version);
   const [hint, setHint] = useState<{ version: number; hint: Hint } | null>(null);
   const [asking, setAsking] = useState(false);
-  const { box, length } = useRowLength();
+  const { box, length } = useRowLength(view.deal);
 
   const dealing = useDealing(view.deal);
   useEffect(() => setChosen([]), [view.deal]);
