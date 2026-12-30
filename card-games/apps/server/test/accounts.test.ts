@@ -1,9 +1,10 @@
-import { env } from "cloudflare:test";
+import { env, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { plainSignature } from "../src/passkey.ts";
 import { toBase64Url } from "../src/crypto.ts";
 import type { Env } from "../src/env.ts";
 import { isReserved, isRude } from "../src/names.ts";
+import { keeper } from "../src/keeper.ts";
 import { tidy } from "../src/players.ts";
 import { ORIGIN, Visitor, face, member } from "./phone.ts";
 
@@ -231,6 +232,20 @@ describe("my data", () => {
     expect((await old.call("GET", "/players/dusty")).status).toBe(404);
     expect((await active.call("GET", "/account")).me).not.toBeNull();
   });
+});
+
+it("cleans up every week by itself, from the first account on", async () => {
+  await member("first_one");
+  const one = keeper(env as unknown as Env);
+  const next = () => runInDurableObject(one, (_, ctx) => ctx.storage.getAlarm());
+  const planned = (await next())!;
+  expect(planned - Date.now()).toBeGreaterThan(6 * 86_400_000);
+  await member("second_one");
+  expect(await next()).toBe(planned);
+  await DB.prepare("INSERT INTO tickets VALUES ('old', 'x', '{}', 1)").run();
+  expect(await runDurableObjectAlarm(one)).toBe(true);
+  expect(await DB.prepare("SELECT 1 FROM tickets WHERE id = 'old'").first()).toBeNull();
+  expect(await next()).toBeGreaterThan(Date.now());
 });
 
 describe("Google", () => {

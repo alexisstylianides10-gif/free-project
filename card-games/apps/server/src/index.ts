@@ -1,10 +1,12 @@
 import * as accounts from "./accounts.ts";
 import { type Env, type Reply, reply } from "./env.ts";
 import { fromGoogle, hasGoogle, toGoogle } from "./google.ts";
+import { keeper } from "./keeper.ts";
 import { isUsername } from "./names.ts";
 import * as players from "./players.ts";
 import { type Me, whoIs } from "./sessions.ts";
 
+export { Keeper } from "./keeper.ts";
 export { Table } from "./table.ts";
 
 const MAX_BODY = 4096;
@@ -92,6 +94,8 @@ async function accountApi(request: Request, env: Env, path: string[]): Promise<R
     case "challenge":
       return send(await accounts.challenge(env, me, input));
     case "signup":
+      // Whatever happens to the clean-up, the person gets their account. The next one tries again.
+      await keeper(env).wake().catch((e) => console.error(e));
       return send(await accounts.signUp(request, env, input));
     case "signin":
       return send(await accounts.signIn(request, env, me, input));
@@ -256,5 +260,4 @@ export default {
       return error(503, "accountsDown");
     }
   },
-  scheduled: (_, env) => players.tidy(env),
 } satisfies ExportedHandler<Env>;

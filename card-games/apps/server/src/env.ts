@@ -1,3 +1,4 @@
+import type { Keeper } from "./keeper.ts";
 import type { Table } from "./table.ts";
 
 export interface Env {
@@ -8,6 +9,7 @@ export interface Env {
   /** Profiles looked up and friends asked. */
   LOOKUPS: RateLimit;
   TABLES: DurableObjectNamespace<Table>;
+  KEEPER: DurableObjectNamespace<Keeper>;
   DB: D1Database;
   /** Set both to offer signing in with Google. */
   GOOGLE_CLIENT_ID?: string;

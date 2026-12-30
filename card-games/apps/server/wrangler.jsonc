@@ -15,8 +15,6 @@
   ],
   // Accounts, kept in the EU. Run new migrations against it before a deploy that needs them.
   "d1_databases": [{ "binding": "DB", "database_name": "card-games", "database_id": "10ff86dd-24ef-40e3-b34f-bc2f006a38b3", "migrations_dir": "migrations" }],
-  // Once a week: old sign-ins, old games, and accounts nobody used for 24 months.
-  "triggers": { "crons": ["23 3 * * 2"] },
-  "durable_objects": { "bindings": [{ "name": "TABLES", "class_name": "Table" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Table"] }]
+  "durable_objects": { "bindings": [{ "name": "TABLES", "class_name": "Table" }, { "name": "KEEPER", "class_name": "Keeper" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Table"] }, { "tag": "v2", "new_sqlite_classes": ["Keeper"] }]
 }

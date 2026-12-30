@@ -110,7 +110,7 @@ Each step comes with tests, among them: one player cannot read or change another
    2. Make a client of type "Web application" with this redirect address: `https://card-games.alexis-stylianides10.workers.dev/api/account/google/callback`.
    3. In Cloudflare, open the Worker `card-games` and add two secrets: `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
 4. **Privacy page.** Someone who knows the law should read it, and check the age of 16 for Cyprus and Greece.
-5. **Weekly clean-up.** It needs one of the five scheduled jobs of a free Cloudflare account.
+5. **Weekly clean-up.** Nothing to do. The app has its own timer (`apps/server/src/keeper.ts`), because all five scheduled jobs of the Cloudflare account are taken.
 
 ## 13. Known limits
 
