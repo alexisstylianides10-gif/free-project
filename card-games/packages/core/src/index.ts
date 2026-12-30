@@ -13,7 +13,7 @@ export type BotLevel = (typeof BOT_LEVELS)[number];
  * State is plain JSON and is secret: it holds every hand. Only `viewFor` output
  * may leave the server.
  */
-export interface GameModule<State extends { version: number }, Action, View, Options> {
+export interface GameModule<State extends { version: number }, Action, View, Options, Hint = unknown, Review = unknown> {
   readonly id: string;
   readonly seats: number;
   /** Fills in defaults. Rejects anything that is not a valid setting. */
@@ -31,6 +31,10 @@ export interface GameModule<State extends { version: number }, Action, View, Opt
   pause(state: State): number;
   /** Chooses a move for `seat` from only what a player there would know. */
   botAction(state: State, seat: number, level: BotLevel, random: RandomInt): Action | null;
+  /** Suggests a move and says why, from only what this player knows. Null if it is not their turn. */
+  hint(state: State, seat: number, random: RandomInt): Hint | null;
+  /** Looks back at how `seat` played a finished hand. Null if there is no such hand. */
+  review(state: State, seat: number, hand: number): Review | null;
 }
 
 /** Fisher-Yates. Returns a new array. */

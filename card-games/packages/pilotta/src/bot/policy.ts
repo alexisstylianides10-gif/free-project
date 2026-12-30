@@ -13,7 +13,7 @@ export interface Position {
 }
 
 /** Whether a card still in someone else's hand would beat `card` if its suit were led. */
-function isMaster(card: Card, p: Position): boolean {
+export function isMaster(card: Card, p: Position): boolean {
   const suit = suitOf(card);
   const own = strength(card, suit, p.trump);
   return !DECK.some(
@@ -21,7 +21,7 @@ function isMaster(card: Card, p: Position): boolean {
   );
 }
 
-const hiddenTrumps = (p: Position) =>
+export const hiddenTrumps = (p: Position) =>
   DECK.filter((c) => suitOf(c) === p.trump && !p.gone.has(c) && !p.hand.includes(c)).length;
 
 const pick = (cards: readonly Card[], score: (c: Card) => number) =>

@@ -27,11 +27,13 @@ async function readBody(request: Request): Promise<string | null> {
  * GET  /api/tables/:code         what I can see    (Authorization: Bearer token)
  * POST /api/tables/:code/actions make a move       {version, action}
  * GET  /api/tables/:code/live    WebSocket: my view after every move
+ * GET  /api/tables/:code/hint    a suggested move and why, only when playing against bots
+ * GET  /api/tables/:code/review/:hand    my mistakes in a finished hand, counting from 0
  */
 export default {
   async fetch(request, env): Promise<Response> {
-    const [api, tables, code, verb, ...rest] = new URL(request.url).pathname.split("/").filter(Boolean);
-    if (api !== "api" || tables !== "tables" || rest.length > 0) return error(404, "notFound");
+    const [api, tables, code, verb, hand, ...rest] = new URL(request.url).pathname.split("/").filter(Boolean);
+    if (api !== "api" || tables !== "tables" || rest.length > 0 || (hand !== undefined && verb !== "review")) return error(404, "notFound");
     const body = request.method === "POST" ? await readBody(request) : "";
     if (body === null) return error(413, "tooLarge");
 
@@ -55,6 +57,8 @@ export default {
     if (verb === "join" && request.method === "POST") return send(await table.join());
     if (verb === "actions" && request.method === "POST") return send(await table.act(token, body));
     if (verb === "live" && request.method === "GET") return table.fetch(request);
+    if (verb === "hint" && request.method === "GET") return send(await table.hint(token));
+    if (verb === "review" && request.method === "GET" && /^\d{1,3}$/.test(hand ?? "")) return send(await table.review(token, Number(hand)));
     if (verb === undefined && request.method === "GET") return send(await table.look(token));
     return error(404, "notFound");
   },

@@ -181,6 +181,10 @@ fieldset input:focus-visible + span { outline: 3px solid var(--lemon); outline-o
 
 /* Short phones: give the bidding panel its space. */
 @media (max-height: 700px) and (max-width: 700px) {
+  .status-row:has(+ .hint) { display: none; }
+  .hint { font-size: 15px; line-height: 1.25; padding: 8px 12px; margin-top: 4px; }
+  .game:has(.hint) .backs { display: none; }
+  .game:has(.hint) .felt { min-height: 96px; }
   .hand { --card-w: clamp(70px, 20vw, 80px); }
   .scores { padding-block: 3px; }
 }
@@ -219,4 +223,74 @@ fieldset input:focus-visible + span { outline: 3px solid var(--lemon); outline-o
   .panel { position: absolute; right: 0; bottom: 4px; width: 345px; z-index: 4; }
   .panel ~ .hand { --room: calc(100vw - 385px - var(--card-w)); margin-right: 365px; }
   .home { padding-top: 0; }
+}
+
+/* ---------- hints ---------- */
+.status-row { position: relative; display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 10px; gap: 10px; }
+.status-row .status { flex: 1; }
+.hint-button { min-height: 40px; padding: 4px 16px; border-radius: 12px; background: var(--deep); color: #fff; font-weight: 700; flex: none; }
+.hint { margin: 0 10px 8px; background: #fff8da; border-radius: 16px; padding: 10px 14px; font-size: 16px; animation: rise 0.18s ease-out; align-self: center; max-width: 640px; }
+.hint strong { display: block; font-size: 18px; font-weight: 800; }
+.game:has(.hint) .felt { min-height: 116px; }
+.hand .card.advised { box-shadow: 0 0 0 4px var(--lemon); }
+
+/* ---------- lessons ---------- */
+.corner { position: absolute; top: calc(10px + env(safe-area-inset-top)); right: 6px; z-index: 1; }
+.learn { min-height: 100dvh; max-width: 640px; margin: auto; padding: calc(10px + env(safe-area-inset-top)) 16px calc(18px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 14px; color: #fff; }
+.learn h1 { font-size: 34px; font-weight: 900; line-height: 1.08; margin-top: 44px; text-wrap: balance; }
+.lesson-top + h1 { margin-top: 0; }
+.learn .plain, .learn .main { color: var(--ink); }
+.lesson-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.lesson-list button { width: 100%; min-height: 58px; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 16px; border-radius: 14px; background: var(--foam); color: var(--ink); font-size: 19px; font-weight: 700; text-align: left; }
+.lesson-list .next { background: var(--lemon); }
+.lesson-list small { color: var(--quiet); font-weight: 500; font-size: 15px; }
+.lesson-top { display: flex; align-items: center; gap: 12px; min-height: 44px; padding-right: 96px; }
+.back { min-height: 44px; font-weight: 700; padding-right: 8px; }
+progress { flex: 1; height: 10px; appearance: none; border: 0; border-radius: 5px; overflow: hidden; background: var(--deep); }
+progress::-webkit-progress-bar { background: var(--deep); }
+progress::-webkit-progress-value { background: var(--lemon); }
+progress::-moz-progress-bar { background: var(--lemon); }
+.lesson-text { font-size: 20px; line-height: 1.4; outline: none; }
+/* Suit marks keep their colours by sitting on white. */
+.lesson-text .suit, .lesson-trump .suit, .answer .suit { background: #fff; border-radius: 5px; padding: 0.12em; width: 1.25em; height: 1.25em; vertical-align: -0.28em; }
+.lesson-trump { font-weight: 700; font-size: 18px; }
+.learn h2 { font-size: 16px; font-weight: 700; margin-bottom: 8px; }
+.lesson-cards { --card-w: min(92px, calc((100vw - 62px) / 4)); --card-h: calc(var(--card-w) * 1.45); display: flex; flex-wrap: wrap; gap: 10px; }
+.lesson-cards.on-table { --card-w: clamp(58px, 18vw, 80px); }
+.lesson-cards .card { flex: none; }
+.lesson-cards .picked { box-shadow: 0 0 0 4px var(--lemon); transform: translateY(-4px); }
+.lesson-cards .good, .options .good { box-shadow: 0 0 0 4px #38c172; }
+.lesson-cards .bad, .options .bad { box-shadow: 0 0 0 4px #ff8c94; }
+.options { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }
+.options button { font-size: 21px; }
+.lesson-foot { margin-top: auto; display: grid; gap: 12px; }
+.answer { min-height: 54px; font-size: 18px; font-weight: 700; }
+.answer:empty { min-height: 0; }
+
+/* ---------- review ---------- */
+.veil.top { z-index: 11; place-items: start center; }
+.review { width: min(100%, 560px); }
+.mistake { background: #fff; border-radius: 16px; padding: 14px; display: grid; gap: 10px; }
+.mistake h3 { margin: 0; font-size: 16px; font-weight: 700; color: var(--quiet); }
+.was-played { --card-w: 58px; --card-h: 84px; display: flex; gap: 10px; }
+.was-played small { display: block; font-size: 13px; margin-bottom: 4px; }
+.had { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.had .label { font-size: 15px; color: var(--quiet); margin-right: 3px; }
+.had b { padding: 2px 5px; border-radius: 6px; box-shadow: 0 0 0 1px #c9dbe9; white-space: nowrap; }
+.had .good { box-shadow: 0 0 0 3px #1f9d55; }
+.had .bad { box-shadow: 0 0 0 3px var(--red); }
+.mistake dl { margin: 0; display: flex; gap: 10px; }
+.mistake dl > div { flex: 1; }
+.mistake dt { font-size: 15px; color: var(--quiet); }
+.mistake dd { margin: 0; font-size: 20px; font-weight: 800; }
+.mistake dl .good dd { color: #14713c; }
+.fine { font-size: 15px; color: var(--quiet); }
+
+@media (max-height: 520px) and (min-width: 560px) {
+  .status-row { min-height: 40px; }
+  .status-row:has(~ .panel) { justify-content: flex-start; margin-right: 360px; }
+  .hint { position: absolute; z-index: 5; right: 4px; bottom: 8px; width: 345px; margin: 0; }
+  .hint ~ .hand { --room: calc(100vw - 385px - var(--card-w)); margin-right: 365px; }
+  .hint:has(~ .panel) { right: auto; left: 10px; bottom: 150px; width: calc(100vw - 370px); }
+  .learn h1 { margin-top: 4px; }
 }

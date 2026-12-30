@@ -11,7 +11,7 @@ Greek and Cypriot card games online. Version 1 is Cypriot Pilotta. The rules are
 
 ```bash
 npm install
-npm test      # type check, build, engine and bot tests, server tests
+npm test      # type check, build, then the engine, bot, coach, server and lesson tests
 npm run dev   # the whole app on http://localhost:8787
 npm run build # apps/web/dist (the site) and apps/web/dist-preview (one page, no server)
 ```
@@ -19,5 +19,7 @@ npm run build # apps/web/dist (the site) and apps/web/dist-preview (one page, no
 **Secrecy:** game state holds every hand and must never leave the server. Send players only what `viewFor(state, seat)` returns.
 
 **Bots:** a bot receives only `BotInput`: its own view, and the tricks already played. Easy plays partly at random. Medium follows simple rules. Hard imagines 60 to 80 deals that fit what it has seen and picks the move that scores best on average. `packages/pilotta/tools` holds the scripts that fitted the bidding and that play the levels against each other; bundle them with esbuild to run them.
+
+**Coach:** `packages/pilotta/src/coach` gives hints and reviews finished hands with the hard bot's reasoning, and works out why from facts about the table. Like the bots, it judges only by what the player could know. The server refuses hints when more than one person is at the table. Lessons are data in `apps/web/src/pilotta/lessons.ts`, and the engine decides their answers.
 
 **Adding a game:** implement `GameModule` in a new package and add it to `apps/server/src/games.ts`, then add its screens to `apps/web`.

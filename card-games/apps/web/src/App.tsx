@@ -1,22 +1,24 @@
 import { BOT_LEVELS, type BotLevel } from "@cards/core";
-import { OPTION_VALUES, type Action, type View } from "@cards/pilotta";
+import { OPTION_VALUES, type Action, type Hint, type Review, type View } from "@cards/pilotta";
 import { useEffect, useState } from "preact/hooks";
 import { CardFace } from "./pilotta/Card.tsx";
 import { Game } from "./pilotta/Game.tsx";
+import { Lessons } from "./pilotta/Lessons.tsx";
 import { type Language, type Strings, firstLanguage, rememberLanguage, strings } from "./strings.ts";
 import type { Link, Screen, Seat, Tables } from "./table.ts";
 
-type PilottaSeat = Seat<View, Action>;
+type PilottaSeat = Seat<View, Action, Hint, Review>;
 interface Setup {
   level: BotLevel;
   target: number;
 }
 
-export function App({ tables }: { tables: Tables<View, Action> }) {
+export function App({ tables }: { tables: Tables<View, Action, Hint, Review> }) {
   const [language, setLanguage] = useState<Language>(firstLanguage);
   const [seat, setSeat] = useState<PilottaSeat | null>(null);
   const [setup, setSetup] = useState<Setup>({ level: "easy", target: 301 });
   const [state, setState] = useState<"idle" | "opening" | "failed">("idle");
+  const [learning, setLearning] = useState(false);
   const t = strings[language];
 
   useEffect(() => {
@@ -47,8 +49,16 @@ export function App({ tables }: { tables: Tables<View, Action> }) {
   if (seat) {
     return <TableScreen key={String(state)} seat={seat} t={t} languageButton={languageButton(true)} onQuit={quit} onAgain={() => { quit(); void start(); }} />;
   }
+  if (learning) {
+    return (
+      <>
+        <nav class="corner">{languageButton(false)}</nav>
+        <Lessons t={t} language={language} onClose={() => setLearning(false)} />
+      </>
+    );
+  }
   return (
-    <Home t={t} setup={setup} onSetup={setSetup} state={state} languageButton={languageButton(false)} onPlay={start} resume={tables.resume()} onResume={setSeat} />
+    <Home t={t} setup={setup} onSetup={setSetup} state={state} languageButton={languageButton(false)} onPlay={start} resume={tables.resume()} onResume={setSeat} onLearn={() => setLearning(true)} />
   );
 }
 
@@ -61,9 +71,10 @@ interface HomeProps {
   onPlay: () => void;
   resume: PilottaSeat | null;
   onResume: (seat: PilottaSeat) => void;
+  onLearn: () => void;
 }
 
-function Home({ t, setup, onSetup, state, languageButton, onPlay, resume, onResume }: HomeProps) {
+function Home({ t, setup, onSetup, state, languageButton, onPlay, resume, onResume, onLearn }: HomeProps) {
   return (
     <main class="home">
       <nav>{languageButton}</nav>
@@ -102,7 +113,10 @@ function Home({ t, setup, onSetup, state, languageButton, onPlay, resume, onResu
           ))}
         </fieldset>
         {state === "failed" && <p class="problem" role="alert">{t.openFailed}</p>}
-        <button class="main wide" disabled={state === "opening"}>{state === "opening" ? t.opening : t.play}</button>
+        <div class="buttons">
+          <button type="button" class="plain" onClick={onLearn}>{t.learn}</button>
+          <button class="main" disabled={state === "opening"}>{state === "opening" ? t.opening : t.play}</button>
+        </div>
       </form>
     </main>
   );
@@ -140,7 +154,7 @@ function TableScreen({ seat, t, languageButton, onQuit, onAgain }: TableProps) {
         {languageButton}
       </div>
       {screen?.view ? (
-        <Game screen={screen as Screen<View> & { view: View }} t={t} send={seat.send} onAgain={onAgain} />
+        <Game screen={screen as Screen<View> & { view: View }} t={t} send={seat.send} hint={seat.hint} review={seat.review} onAgain={onAgain} />
       ) : (
         <main class="message"><p>{t.opening}</p></main>
       )}

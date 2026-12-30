@@ -5,7 +5,7 @@ import type { Screen, Tables } from "./table.ts";
  * A table inside the browser, for previews that have no server. The cards are
  * in the page's memory, so this must never be used between real players.
  */
-export function localTables<S extends { version: number }, V, A, O>(game: GameModule<S, A, V, O>): Tables<V, A> {
+export function localTables<S extends { version: number }, V, A, O, H, R>(game: GameModule<S, A, V, O, H, R>): Tables<V, A, H, R> {
   return {
     resume: () => null,
     async open({ bots, options }) {
@@ -45,6 +45,14 @@ export function localTables<S extends { version: number }, V, A, O>(game: GameMo
           state = move.value;
           next();
           return null;
+        },
+        hint: async () => game.hint(state, 0, cryptoRandom),
+        async review(hand) {
+          // Lets the page draw between hands.
+          await new Promise((resolve) => setTimeout(resolve, 30));
+          const review = game.review(state, 0, hand);
+          if (!review) throw new Error("noHand");
+          return review;
         },
         leave: () => clearTimeout(timer),
       };

@@ -3,7 +3,7 @@ import { type Card, type Suit, SUITS, suitOf } from "../cards.ts";
 import { type Declaration, declarationPoints, declarationWinner, findDeclarations } from "../declarations.ts";
 import { type Action, type Contract, MAX_BID, type View } from "../game.ts";
 import { type Seat, nextSeat, otherTeam, teamOf } from "../play.ts";
-import { type Multiplier, scoreHand } from "../scoring.ts";
+import { type HandScore, type Multiplier, scoreHand } from "../scoring.ts";
 import { expectedPoints } from "./evaluate.ts";
 import { type BotInput, dealtHands, imagine } from "./imagine.ts";
 import { sensibleCard } from "./policy.ts";
@@ -26,7 +26,7 @@ export function decide(input: BotInput, level: BotLevel, random: RandomInt): Act
     if (legal.declarations.length > 0) return { type: "declare", picks: legal.declarations.map((_, i) => i) };
     return { type: "play", card: chooseCard(input, legal.cards, level, random) };
   }
-  if (level === "hard") return bidByImagining(input, random);
+  if (level === "hard") return bestCall(weighCalls(input, random)).action;
   if (legal.phase === "closed") return pass;
   return level === "easy" ? easyBid(input.view, random) : mediumBid(input.view);
 }
@@ -34,13 +34,13 @@ export function decide(input: BotInput, level: BotLevel, random: RandomInt): Act
 // ---------------------------------------------------------------- bidding
 
 /** Points this hand promises in a suit, declarations included. */
-function promise(hand: readonly Card[], trump: Suit) {
+export function promise(hand: readonly Card[], trump: Suit) {
   const extra = findDeclarations(hand).reduce((sum, d) => sum + (d.points === 20 ? 8 : d.points === 50 ? 38 : d.points), 0);
   const pilotta = hand.includes(`K${trump}`) && hand.includes(`Q${trump}`) ? 20 : 0;
   return expectedPoints(hand, trump) + extra + pilotta;
 }
 
-const bestSuit = (hand: readonly Card[]) =>
+export const bestSuit = (hand: readonly Card[]) =>
   SUITS.map((trump) => ({ trump, points: promise(hand, trump) })).reduce((a, b) => (b.points > a.points ? b : a));
 
 const downToTen = (points: number) => Math.min(MAX_BID, Math.floor(points / 10) * 10);
@@ -83,63 +83,87 @@ function mediumBid(view: View): Action {
   return pass;
 }
 
-/** Imagines many deals, plays each out in every suit, and picks the best call on average. */
-function bidByImagining(input: BotInput, random: RandomInt): Action {
+/** One possible move, and what it did in each imagined deal. */
+export interface Weighed<A extends Action = Action> {
+  action: A;
+  /** Our score-sheet points minus theirs, deal by deal. */
+  gains: number[];
+  /** Share of the deals in which the contract was made. Null if there is no contract. */
+  made: number | null;
+}
+
+export const mean = (list: readonly number[]) => list.reduce((a, b) => a + b, 0) / list.length;
+
+/** Imagines many deals and plays each out for every sensible call. Passing comes first. `also` is weighed too. */
+export function weighCalls(input: BotInput, random: RandomInt, count = BID_DEALS, also?: Action): Weighed[] {
   const { view } = input;
   const us = teamOf(view.seat);
   const deal = imagine(input, random);
   const leader = nextSeat(view.dealer);
-  const deals = Array.from({ length: BID_DEALS }, () => {
+  const deals = Array.from({ length: count }, () => {
     const hands = deal();
     const found = hands.map(findDeclarations);
     return { hands, byTeam: [[...found[0]!, ...found[2]!], [...found[1]!, ...found[3]!]] as [Declaration[], Declaration[]] };
   });
 
-  /** Average gain on the score sheet for each price, if this contract is played. */
-  const gains = (seat: Seat, trump: Suit, prices: { points: number; multiplier: Multiplier }[]) => {
-    const totals = prices.map(() => 0);
+  /** Plays the same suit once in every deal, and scores it at each price. */
+  const weigh = (seat: Seat, trump: Suit, prices: { action: Action; points: number; multiplier: Multiplier }[]): Weighed[] => {
+    const out = prices.map(({ action }) => ({ action, gains: [] as number[], made: 0 }));
     for (const { hands, byTeam } of deals) {
       const outcome = playOut(hands, [], [], leader, trump, teamOf(seat));
-      prices.forEach((price, i) => (totals[i]! += gain(view, us, { seat, trump, ...price }, outcome, byTeam, hands)));
+      prices.forEach(({ points, multiplier }, i) => {
+        const score = scoreOutcome(view, { seat, trump, points, multiplier }, outcome, byTeam, hands);
+        out[i]!.gains.push(score.sheet[us].total - score.sheet[otherTeam(us)].total);
+        if (score.made) out[i]!.made += 1 / count;
+      });
     }
-    return totals.map((t) => t / deals.length);
+    return out;
   };
 
   const { contract, legal } = view;
   if (legal?.phase === "closed") {
-    const [closed, reopened] = gains(contract!.seat, contract!.trump, [
-      { points: contract!.points, multiplier: 2 },
-      { points: contract!.points, multiplier: 4 },
+    return weigh(contract!.seat, contract!.trump, [
+      { action: pass, points: contract!.points, multiplier: 2 },
+      { action: { type: "reopen" }, points: contract!.points, multiplier: 4 },
     ]);
-    return reopened! > closed! + 3 ? { type: "reopen" } : pass;
   }
 
-  let best: Action = pass;
-  let bestGain = 1;
-  if (contract) {
-    const [stay, close] = gains(contract.seat, contract.trump, [
-      { points: contract.points, multiplier: 1 },
-      { points: contract.points, multiplier: 2 },
-    ]);
-    bestGain = stay! + 1;
-    // Imagined deals flatter us, so closing needs a clear edge.
-    if (legal?.phase === "bidding" && legal.canClose && close! > stay! + 20) {
-      best = { type: "close" };
-      bestGain = close!;
-    }
-  }
+  const calls: Weighed[] = contract
+    ? weigh(contract.seat, contract.trump, [
+        { action: pass, points: contract.points, multiplier: 1 },
+        { action: { type: "close" }, points: contract.points, multiplier: 2 },
+      ]).filter(({ action }) => action.type === "pass" || (legal?.phase === "bidding" && legal.canClose))
+    : [{ action: pass, gains: deals.map(() => 0), made: null }];
+
   const min = minBid(view);
-  if (min > MAX_BID) return best;
-  const prices = Array.from({ length: Math.min(12, (MAX_BID - min) / 10 + 1) }, (_, i) => ({
-    points: min + i * 10,
-    multiplier: 1 as const,
-  }));
+  const length = (s: Suit) => view.hand.filter((c) => suitOf(c) === s).length;
+  // Nobody names a suit they hardly have, except when all four are that short.
+  const longEnough = SUITS.some((s) => length(s) >= 3) ? 3 : 2;
   for (const trump of SUITS) {
     const partnerSuit = view.calls.some((c) => c.seat === (view.seat + 2) % 4 && c.action.type === "bid" && c.action.trump === trump);
-    if (!partnerSuit && view.hand.filter((c) => suitOf(c) === trump).length < 3) continue;
-    gains(view.seat, trump, prices).forEach((g, i) => {
-      if (g > bestGain) [best, bestGain] = [{ type: "bid", points: prices[i]!.points, trump }, g];
-    });
+    const wanted = also?.type === "bid" && also.trump === trump ? also.points : 0;
+    if (min > MAX_BID || !(partnerSuit || wanted || length(trump) >= longEnough)) continue;
+    const steps = Math.max(Math.min(12, (MAX_BID - min) / 10 + 1), (wanted - min) / 10 + 1);
+    calls.push(
+      ...weigh(view.seat, trump, Array.from({ length: steps }, (_, i) => {
+        const points = min + i * 10;
+        return { action: { type: "bid", points, trump }, points, multiplier: 1 };
+      })),
+    );
+  }
+  return calls;
+}
+
+/** The call to make. Doing more than passing has to be clearly worth it. */
+export function bestCall(calls: Weighed[]): Weighed {
+  let best = calls[0]!;
+  const passing = mean(best.gains);
+  let bar = passing + 1;
+  for (const call of calls.slice(1)) {
+    const gain = mean(call.gains);
+    // Imagined deals flatter us, so closing needs a clear edge.
+    const needed = call.action.type === "close" ? passing + 20 : call.action.type === "reopen" ? passing + 3 : bar;
+    if (gain > needed) [best, bar] = [call, gain];
   }
   return best;
 }
@@ -162,10 +186,18 @@ function chooseCard(input: BotInput, legal: Card[], level: BotLevel, random: Ran
     });
   }
 
+  const weighed = weighCards(input, legal, random);
+  return weighed.reduce((a, b) => (mean(b.gains) > mean(a.gains) ? b : a)).action.card;
+}
+
+/** Plays the rest of the hand out after each card, in many imagined deals. */
+export function weighCards(input: BotInput, legal: Card[], random: RandomInt, count = PLAY_DEALS): Weighed<Extract<Action, { type: "play" }>>[] {
+  const { view, tricks } = input;
+  const contract = view.contract!;
   const us = teamOf(view.seat);
   const deal = imagine(input, random);
-  const totals = legal.map(() => 0);
-  for (let i = 0; i < PLAY_DEALS; i++) {
+  const out = legal.map((card) => ({ action: { type: "play" as const, card }, gains: [] as number[], made: 0 }));
+  for (let i = 0; i < count; i++) {
     const hands = deal();
     const dealt = dealtHands(hands, input);
     // From the second trick on, the declarations that count are on the table.
@@ -173,26 +205,27 @@ function chooseCard(input: BotInput, legal: Card[], level: BotLevel, random: Ran
       ? [0, 1, 2, 3].map((s) => view.shown.filter((d) => d.seat === s).map((d) => d.declaration))
       : dealt.map(findDeclarations);
     const byTeam: [Declaration[], Declaration[]] = [[...found[0]!, ...found[2]!], [...found[1]!, ...found[3]!]];
-    legal.forEach((card, c) => {
-      const outcome = playOut(hands, tricks, view.trick, view.seat, contract.trump, teamOf(contract.seat), card);
-      totals[c]! += gain(view, us, contract, outcome, byTeam, dealt) + outcome.trickPoints[us] / 100;
-    });
+    for (const option of out) {
+      const outcome = playOut(hands, tricks, view.trick, view.seat, contract.trump, teamOf(contract.seat), option.action.card);
+      const score = scoreOutcome(view, contract, outcome, byTeam, dealt);
+      // Card points break ties between moves that score the same.
+      option.gains.push(score.sheet[us].total - score.sheet[otherTeam(us)].total + outcome.trickPoints[us] / 100);
+      if (score.made) option.made += 1 / count;
+    }
   }
-  return legal[totals.indexOf(Math.max(...totals))]!;
+  return out;
 }
 
-/** Our score-sheet points minus theirs for a finished hand. */
-function gain(
+function scoreOutcome(
   view: View,
-  us: 0 | 1,
   contract: Contract,
   outcome: Outcome,
   byTeam: [Declaration[], Declaration[]],
   dealt: readonly (readonly Card[])[],
-): number {
+): HandScore {
   const winner = declarationWinner(byTeam, contract.trump);
   const holder = dealt.findIndex((h) => h.includes(`K${contract.trump}`) && h.includes(`Q${contract.trump}`));
-  const { sheet } = scoreHand(
+  return scoreHand(
     {
       bidders: teamOf(contract.seat),
       bid: contract.points,
@@ -203,6 +236,5 @@ function gain(
     },
     view.options,
   );
-  return sheet[us].total - sheet[otherTeam(us)].total;
 }
 

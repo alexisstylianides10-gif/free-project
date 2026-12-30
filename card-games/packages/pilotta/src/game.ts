@@ -1,6 +1,8 @@
 import { type GameModule, type RandomInt, type Result, shuffle } from "@cards/core";
 import { decide } from "./bot/decide.ts";
 import type { BotInput } from "./bot/imagine.ts";
+import { type Hint, judge } from "./coach/explain.ts";
+import { type Review, reviewHand } from "./coach/review.ts";
 import { type Card, DECK, type Suit, cardPoints, isCard, isSuit, rankOf, suitOf } from "./cards.ts";
 import { type Declaration, declarationPoints, declarationWinner, findDeclarations } from "./declarations.ts";
 import { type Play, type Seat, type Team, legalCards, nextSeat, teamOf, trickWinner } from "./play.ts";
@@ -53,6 +55,10 @@ export interface HandResult extends HandScore {
   contract: Contract;
   tricks: Play[][];
   trickPoints: [number, number];
+  /** What a review needs to go through the hand again. All of it is public by now. */
+  dealer: Seat;
+  calls: Call[];
+  announced: Declaration[][];
 }
 
 /** Secret: holds every hand. Send players `viewFor` instead. */
@@ -188,7 +194,8 @@ function finishHand(state: State) {
     },
     state.options,
   );
-  state.results.push({ ...score, contract, tricks: state.tricks, trickPoints: points });
+  const { tricks, dealer, calls, announced } = state;
+  state.results.push({ ...score, contract, tricks, trickPoints: points, dealer, calls, announced });
   state.scores = [state.scores[0] + score.sheet[0].total, state.scores[1] + score.sheet[1].total];
   state.winner = score.winsGame ?? gameWinner(state.scores, state.options.target);
   state.phase = state.winner === null ? "handOver" : "gameOver";
@@ -331,7 +338,7 @@ function shownDeclarations(state: State): View["shown"] {
 
 const isRecord = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
 
-export const pilotta: GameModule<State, Action, View, Options> = {
+export const pilotta: GameModule<State, Action, View, Options, Hint, Review> = {
   id: "pilotta",
   seats: 4,
 
@@ -420,6 +427,13 @@ export const pilotta: GameModule<State, Action, View, Options> = {
   pause: (state) => (state.phase === "playing" && state.trick.length === 0 && state.tricks.length > 0 ? 1900 : 900),
 
   botAction: (state, seat, level, random) => decide(botInput(state, seat), level, random),
+
+  hint(state, seat, random) {
+    const judged = judge(botInput(state, seat), random);
+    return judged && { action: judged.action, why: judged.why };
+  },
+
+  review: (state, seat, hand) => (state.results[hand] ? reviewHand(state.results[hand], state.options, seat as Seat, hand) : null),
 };
 
 /** The only place where secret state is turned into something a bot can read. */

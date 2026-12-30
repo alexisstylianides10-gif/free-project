@@ -8,10 +8,11 @@ interface Props {
   t: Strings;
   send: (action: Action) => void;
   onAgain: () => void;
+  onReview: () => void;
 }
 
 /** The score sheet after a hand, and the end of the game. */
-export function Summary({ view, busy, t, send, onAgain }: Props) {
+export function Summary({ view, busy, t, send, onAgain, onReview }: Props) {
   const { contract, made, reached, capot, sheet } = view.result!;
   const us = teamOf(view.seat);
   const them = otherTeam(us);
@@ -49,6 +50,7 @@ export function Summary({ view, busy, t, send, onAgain }: Props) {
             <tr><th scope="row">{t.rowTotal}</th><td>{view.scores[us]}</td><td>{view.scores[them]}</td></tr>
           </tfoot>
         </table>
+        <button type="button" class="plain" onClick={onReview}>{over ? t.reviewGame : t.reviewHand}</button>
         {over ? (
           <button type="button" class="main" autofocus onClick={onAgain}>{t.again}</button>
         ) : (

@@ -2,12 +2,12 @@ import {
   type Action,
   type Card,
   type Declaration,
+  type Hint,
   type Play,
-  type Suit,
+  type Review as HandReview,
   type View,
   nextSeat,
   rankOf,
-  strength,
   suitOf,
   teamOf,
   otherTeam,
@@ -18,30 +18,23 @@ import type { Strings } from "../strings.ts";
 import type { Screen } from "../table.ts";
 import { Bidding } from "./Bidding.tsx";
 import { CardFace, SuitMark, cardName } from "./Card.tsx";
+import { sortHand } from "./sort.ts";
+import { Review } from "./Review.tsx";
+import { Rich } from "./Rich.tsx";
 import { Summary } from "./Summary.tsx";
+import { moveText, whyText } from "./advice.ts";
 
 interface Props {
   screen: Screen<View> & { view: View };
   t: Strings;
   send: (version: number, action: Action) => Promise<string | null>;
+  hint: (version: number) => Promise<Hint | null>;
+  review: (hand: number) => Promise<HandReview>;
   onAgain: () => void;
 }
 
 /** How long a finished trick stays on the table. Shorter than the pause before a bot leads. */
 const REST = 1500;
-
-const SUIT_ORDER: Suit[] = ["S", "H", "C", "D"];
-
-/** Suits together with colours alternating, strongest card first, trumps first. */
-function sortHand(hand: Card[], trump: Suit | undefined): Card[] {
-  const place = (s: Suit) => (s === trump ? -1 : SUIT_ORDER.indexOf(s));
-  return [...hand].sort(
-    (a, b) =>
-      place(suitOf(a)) - place(suitOf(b)) ||
-      strength(b, suitOf(b), trump ?? suitOf(b)) * (trump ? 1 : 0) - strength(a, suitOf(a), trump ?? suitOf(a)) * (trump ? 1 : 0) ||
-      "AKQJT987".indexOf(rankOf(a)) - "AKQJT987".indexOf(rankOf(b)),
-  );
-}
 
 const describe = (d: Declaration, t: Strings) =>
   d.kind === "run" ? t.run(d.cards.length) : t.four(t.fours[rankOf(d.cards[0]!)]);
@@ -91,7 +84,7 @@ function Seat({ view, seat, t, children }: { view: View; seat: number; t: String
   );
 }
 
-export function Game({ screen, t, send, onAgain }: Props) {
+export function Game({ screen, t, send, hint: askHint, review, onAgain }: Props) {
   const { view } = screen;
   const us = teamOf(view.seat);
   const trump = view.contract?.trump;
@@ -100,6 +93,23 @@ export function Game({ screen, t, send, onAgain }: Props) {
   const [lifted, setLifted] = useState<Card | null>(null);
   const [busy, setBusy] = useState(false);
   const [declined, setDeclined] = useState("");
+
+  const [hint, setHint] = useState<{ version: number; hint: Hint } | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
+  const declinedNow = declined === `${view.deal}`;
+  const stale = declinedNow && hint?.hint.action.type === "declare";
+  const advice = hint?.version === view.version && !stale ? hint.hint : null;
+  const help = async () => {
+    setAsking(true);
+    try {
+      const found = await askHint(view.version);
+      if (found) setHint({ version: view.version, hint: found });
+    } catch {
+      setNotice(t.noHint);
+    }
+    setAsking(false);
+  };
 
   const perform = async (action: Action) => {
     if (busy) return;
@@ -125,6 +135,7 @@ export function Game({ screen, t, send, onAgain }: Props) {
   const dealKey = `${view.deal}`;
   const offer = legal?.phase === "playing" && legal.declarations.length > 0 && declined !== dealKey ? legal.declarations : null;
 
+  const advised = advice?.action.type === "play" ? advice.action.card : null;
   const hand = sortHand(view.hand, trump);
   const tap = (card: Card) => {
     if (!mayPlay || offer || busy) return;
@@ -219,7 +230,18 @@ export function Game({ screen, t, send, onAgain }: Props) {
         <Seat view={view} seat={me} t={t}>{bubble(me)}</Seat>
       </div>
 
-      <p class={`status ${legal ? "mine" : ""}`} role="status">{notice ?? status}</p>
+      <div class="status-row">
+        <p class={`status ${legal ? "mine" : ""}`} role="status">{notice ?? status}</p>
+        {legal && !advice && !(declinedNow && legal.phase === "playing" && legal.declarations.length > 0) && <button type="button" class="hint-button" disabled={asking} onClick={help}>{t.hint}</button>}
+      </div>
+      {advice && (
+        <div class="hint" role="status">
+          <p>
+            <strong>{t.suggest} <Rich text={moveText(advice.action, t)} suits={t.suits} /></strong>
+            <Rich text={whyText(advice.why, t)} suits={t.suits} />
+          </p>
+        </div>
+      )}
 
       {legal?.phase === "bidding" && <Bidding key={view.version} legal={legal} busy={busy} t={t} send={perform} />}
       {legal?.phase === "closed" && (
@@ -254,7 +276,7 @@ export function Game({ screen, t, send, onAgain }: Props) {
             key={card}
             type="button"
             style={{ "--i": i }}
-            class={`card ${mayPlay && !offer && !mayPlay.includes(card) ? "barred" : ""} ${lifted === card ? "lifted" : ""}`}
+            class={`card ${mayPlay && !offer && !mayPlay.includes(card) ? "barred" : ""} ${lifted === card ? "lifted" : ""} ${advised === card ? "advised" : ""}`}
             aria-label={cardName(card, t)}
             aria-pressed={lifted === card}
             aria-disabled={!mayPlay?.includes(card) || offer !== null}
@@ -265,7 +287,16 @@ export function Game({ screen, t, send, onAgain }: Props) {
         ))}
       </div>
 
-      {finished && !resting && <Summary view={view} busy={busy} t={t} send={perform} onAgain={onAgain} />}
+      {finished && !resting && <Summary view={view} busy={busy} t={t} send={perform} onAgain={onAgain} onReview={() => setReviewing(true)} />}
+      {finished && reviewing && (
+        <Review
+          hands={view.winner === null ? [view.sheet.length - 1] : view.sheet.map((_, i) => i)}
+          seat={view.seat}
+          t={t}
+          load={review}
+          onClose={() => setReviewing(false)}
+        />
+      )}
     </main>
   );
 }

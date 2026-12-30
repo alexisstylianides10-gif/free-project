@@ -75,11 +75,43 @@ describe("playing with bots", () => {
         expect(view.version).toBe(before + 1);
       }
     }
+    const reviewed = () => SELF.fetch(`https://x/api/tables/${table}/review/0`, { headers: { authorization: `Bearer ${token}` } }).then((r) => r.text());
+    const review = await reviewed();
+    expect(JSON.parse(review).review).toMatchObject({ hand: 0, mistakes: expect.any(Array) });
+    expect(await reviewed()).toBe(review);
     await expect.poll(() => pushed.at(-1)?.view.phase).toBe("gameOver");
     const versions = pushed.map((p) => p.view.version);
     expect(versions).toEqual(versions.map((_, i) => versions[0]! + i));
     expect(pushed.every((p) => p.seat === 0)).toBe(true);
   }, 30_000);
+
+  it("gives a hint that can be played, and only to someone alone with bots", async () => {
+    const { table, token } = await soloTable();
+    const get = async (path: string, as = token) => {
+      const r = await SELF.fetch(`https://x/api/tables/${table}${path}`, { headers: { authorization: `Bearer ${as}` } });
+      return { status: r.status, ...((await r.json()) as Screen & { hint: { action: Action; why: object }; version: number; code?: string }) };
+    };
+    let screen = await get("");
+    while (!screen.view.legal) {
+      expect(await get("/hint")).toMatchObject({ status: 409, code: "notYourTurn" });
+      await runDurableObjectAlarm(tables.getByName(table));
+      screen = await get("");
+    }
+    const { status, hint, version } = await get("/hint");
+    expect(status).toBe(200);
+    expect(await post(`/${table}/actions`, { version, action: hint.action }, token)).toMatchObject({ status: 200 });
+    expect(await get("/hint", "wrong")).toMatchObject({ status: 401 });
+    expect(await get("/review/0")).toMatchObject({ status: 404, code: "noHand" });
+    expect(await get("/review/x")).toMatchObject({ status: 404 });
+    expect(await get("/hint/1")).toMatchObject({ status: 404 });
+
+    const { table: friends } = await post("", { game: "pilotta" });
+    const seats = [];
+    for (let i = 0; i < 4; i++) seats.push(await post(`/${friends}/join`));
+    const r = await SELF.fetch(`https://x/api/tables/${friends}/hint`, { headers: { authorization: `Bearer ${seats[0]!.token}` } });
+    expect(r.status).toBe(403);
+    await r.text();
+  });
 
   it("only opens a live connection for a seated player", async () => {
     const { table, token } = await soloTable();

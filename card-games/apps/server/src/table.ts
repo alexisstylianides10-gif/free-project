@@ -122,6 +122,37 @@ export class Table extends DurableObject<Env> {
     return seat === -1 ? reply(401, { code: "notSeated" }) : reply(200, this.#view(table, seat));
   }
 
+  /** Help comes from the server, which works it out from only what this player knows. */
+  async hint(token: string): Promise<Reply> {
+    const hash = await digest(token);
+    const table = await this.#load();
+    if (!table) return reply(404, { code: "noTable" });
+    const seat = table.seats.indexOf(hash);
+    if (seat === -1) return reply(401, { code: "notSeated" });
+    if (!table.state) return reply(409, { code: "notStarted" });
+    // Against other people, a hint would be cheating.
+    if (table.bots.filter((b) => b === null).length > 1) return reply(403, { code: "noHints" });
+    const hint = games.get(table.game)!.hint(table.state, seat, cryptoRandom);
+    return hint ? reply(200, { version: table.state.version, hint }) : reply(409, { code: "notYourTurn" });
+  }
+
+  async review(token: string, hand: number): Promise<Reply> {
+    const hash = await digest(token);
+    const table = await this.#load();
+    if (!table) return reply(404, { code: "noTable" });
+    const seat = table.seats.indexOf(hash);
+    if (seat === -1) return reply(401, { code: "notSeated" });
+    // A finished hand never changes, so its review is worked out once.
+    const key = `review:${seat}:${hand}`;
+    let review = await this.ctx.storage.get(key);
+    if (!review) {
+      review = (table.state && games.get(table.game)!.review(table.state, seat, hand)) ?? undefined;
+      if (!review) return reply(404, { code: "noHand" });
+      await this.ctx.storage.put(key, review);
+    }
+    return reply(200, { review });
+  }
+
   /** The seat always comes from the token, never from what the player sends. */
   async act(token: string, body: string): Promise<Reply> {
     const hash = await digest(token);

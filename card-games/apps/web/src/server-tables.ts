@@ -31,7 +31,7 @@ async function call(method: string, path: string, body?: unknown, token?: string
   return { status: response.status, body: await response.json() };
 }
 
-function seatAt<V extends { version: number }, A>({ table, token }: Saved): Seat<V, A> {
+function seatAt<V extends { version: number }, A, H, R>({ table, token }: Saved): Seat<V, A, H, R> {
   let show: ((screen: Screen<V>) => void) | null = null;
   let newest = -1;
 
@@ -124,12 +124,24 @@ function seatAt<V extends { version: number }, A>({ table, token }: Saved): Seat
       }
     },
 
+    async hint(version) {
+      const { status, body } = await call("GET", `/${table}/hint`, undefined, token);
+      if (status !== 200) throw new Error(body.code);
+      return body.version === version ? body.hint : null;
+    },
+
+    async review(hand) {
+      const { status, body } = await call("GET", `/${table}/review/${hand}`, undefined, token);
+      if (status !== 200) throw new Error(body.code);
+      return body.review;
+    },
+
     leave: () => save(null),
   };
 }
 
 /** Tables kept by the server, which is the only one who knows all the cards. */
-export function serverTables<V extends { version: number }, A>(): Tables<V, A> {
+export function serverTables<V extends { version: number }, A, H, R>(): Tables<V, A, H, R> {
   return {
     async open(table) {
       const opened = await call("POST", "", table);
