@@ -1,0 +1,12 @@
+# Copy to .dev.vars for local development. Never commit .dev.vars.
+# In production set each of these with `npx wrangler secret put NAME`.
+
+# Needed to create an account. Pick something long; it stops strangers signing up.
+SETUP_CODE="change-me"
+# Encrypts stored Google tokens. Generate with: openssl rand -base64 32
+CREDENTIALS_KEY=""
+# https://platform.openai.com/api-keys
+OPENAI_API_KEY=""
+# Google Cloud OAuth client (see docs/SETUP.md)
+GOOGLE_CLIENT_ID=""
+GOOGLE_CLIENT_SECRET=""
