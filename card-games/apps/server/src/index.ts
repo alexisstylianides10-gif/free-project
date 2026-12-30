@@ -22,10 +22,11 @@ async function readBody(request: Request): Promise<string | null> {
 }
 
 /**
- * POST /api/tables               open a table      {game, options?}
+ * POST /api/tables               open a table      {game, options?, bots?: "easy"|"medium"|"hard"}
  * POST /api/tables/:code/join    take a free seat
  * GET  /api/tables/:code         what I can see    (Authorization: Bearer token)
  * POST /api/tables/:code/actions make a move       {version, action}
+ * GET  /api/tables/:code/live    WebSocket: my view after every move
  */
 export default {
   async fetch(request, env): Promise<Response> {
@@ -36,7 +37,7 @@ export default {
 
     if (code === undefined) {
       if (request.method !== "POST") return error(405, "badMethod");
-      let input: { game?: unknown; options?: unknown } | null;
+      let input: { game?: unknown; options?: unknown; bots?: unknown } | null;
       try {
         input = JSON.parse(body);
       } catch {
@@ -44,7 +45,7 @@ export default {
       }
       if (typeof input?.game !== "string") return error(400, "unknownGame");
       const table = newCode();
-      const opened = await env.TABLES.getByName(table).open(input.game, input.options);
+      const opened = await env.TABLES.getByName(table).open(input.game, input.options, input.bots);
       return opened.status === 201 ? send({ status: 201, body: JSON.stringify({ table }) }) : send(opened);
     }
 
@@ -53,6 +54,7 @@ export default {
     const token = request.headers.get("authorization")?.replace(/^Bearer /, "") ?? "";
     if (verb === "join" && request.method === "POST") return send(await table.join());
     if (verb === "actions" && request.method === "POST") return send(await table.act(token, body));
+    if (verb === "live" && request.method === "GET") return table.fetch(request);
     if (verb === undefined && request.method === "GET") return send(await table.look(token));
     return error(404, "notFound");
   },

@@ -1,4 +1,6 @@
 import { type GameModule, type RandomInt, type Result, shuffle } from "@cards/core";
+import { decide } from "./bot/decide.ts";
+import type { BotInput } from "./bot/imagine.ts";
 import { type Card, DECK, type Suit, cardPoints, isCard, isSuit, rankOf, suitOf } from "./cards.ts";
 import { type Declaration, declarationPoints, declarationWinner, findDeclarations } from "./declarations.ts";
 import { type Play, type Seat, type Team, legalCards, nextSeat, teamOf, trickWinner } from "./play.ts";
@@ -411,5 +413,17 @@ export const pilotta: GameModule<State, Action, View, Options> = {
       winner: state.winner,
     });
   },
+
+  toAct: (state) => (state.phase === "handOver" || state.phase === "gameOver" ? null : state.turn),
+
+  // A finished trick stays on the table for a moment.
+  pause: (state) => (state.phase === "playing" && state.trick.length === 0 && state.tricks.length > 0 ? 1900 : 900),
+
+  botAction: (state, seat, level, random) => decide(botInput(state, seat), level, random),
 };
 
+/** The only place where secret state is turned into something a bot can read. */
+export const botInput = (state: State, seat: number): BotInput => ({
+  view: pilotta.viewFor(state, seat),
+  tricks: structuredClone(state.tricks),
+});

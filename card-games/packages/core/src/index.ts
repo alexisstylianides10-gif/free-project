@@ -3,6 +3,9 @@ export type RandomInt = (max: number) => number;
 
 export type Result<T, Code extends string = string> = { ok: true; value: T } | { ok: false; code: Code };
 
+export const BOT_LEVELS = ["easy", "medium", "hard"] as const;
+export type BotLevel = (typeof BOT_LEVELS)[number];
+
 /**
  * What every game must provide. The server only talks to this interface, so a
  * new game (Biriba, later) is a new module and not a change to the server.
@@ -22,6 +25,12 @@ export interface GameModule<State extends { version: number }, Action, View, Opt
   apply(state: State, seat: number, action: Action, random: RandomInt): Result<State>;
   /** Everything the player in `seat` is allowed to know, and nothing else. */
   viewFor(state: State, seat: number): View;
+  /** Whose move the game is waiting for. Null if it waits for anyone, or is over. */
+  toAct(state: State): number | null;
+  /** Milliseconds people need to take in the last move before a bot makes the next. */
+  pause(state: State): number;
+  /** Chooses a move for `seat` from only what a player there would know. */
+  botAction(state: State, seat: number, level: BotLevel, random: RandomInt): Action | null;
 }
 
 /** Fisher-Yates. Returns a new array. */
