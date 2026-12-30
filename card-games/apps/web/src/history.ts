@@ -1,4 +1,5 @@
 import type { BotLevel } from "@cards/core";
+import type { PastGame } from "./accounts.ts";
 import type { Screen } from "./table.ts";
 
 const SAVED = "cards.history";
@@ -31,21 +32,32 @@ export function finishedGames(): Finished[] {
 
 /** What to remember of a game that is over. */
 export function summarise(table: string, screen: Screen<unknown>, at: number): Finished | null {
-  const { outcome, seat, teams, players } = screen;
+  const { outcome, seat, teams, players, game, level } = screen;
   if (!outcome) return null;
+  const who = players.map((p) => (p.kind === "person" ? p.name : null));
+  return finished({ id: `${table}.${screen.round}`, game, at, level, seat, teams, ...outcome }, who);
+}
+
+/** The same, for a game that the server remembers. */
+export function fromServer(past: PastGame, words: { guest: string; deleted: string }): Finished {
+  return finished(past, past.players.map((p) => (p.kind === "bot" ? null : p.kind === "account" ? p.name! : words[p.kind])));
+}
+
+/** `who` has a name for each person, and null for bots. */
+function finished({ id, game, at, level, seat, teams, places, scores }: Omit<PastGame, "players">, who: (string | null)[]): Finished {
   const mine = teams[seat]!;
   const others = new Map(teams.flatMap((team, i) => (team === mine ? [] : [[team, i] as const])));
-  const people = (ours: boolean) => players.flatMap((p, i) => (p.kind === "person" && i !== seat && (teams[i] === mine) === ours ? [p.name] : []));
+  const people = (ours: boolean) => who.flatMap((name, i) => (name !== null && i !== seat && (teams[i] === mine) === ours ? [name] : []));
   return {
-    id: `${table}.${screen.round}`,
-    game: screen.game,
+    id,
+    game,
     at,
-    place: outcome.places[seat]!,
-    scores: [outcome.scores[seat]!, ...[...others.values()].sort((a, b) => outcome.places[a]! - outcome.places[b]!).map((i) => outcome.scores[i]!)],
+    place: places[seat]!,
+    scores: [scores[seat]!, ...[...others.values()].sort((a, b) => places[a]! - places[b]!).map((i) => scores[i]!)],
     partners: people(true),
     rivals: people(false),
-    bots: players.filter((p) => p.kind === "bot").length,
-    level: screen.level,
+    bots: who.filter((name) => name === null).length,
+    level,
   };
 }
 

@@ -18,6 +18,7 @@ import { CardFace, SmallCard, SuitMark, cardName } from "../Card.tsx";
 import { ClockBar, type Countdown, useClock } from "../Clock.tsx";
 import { Company } from "../Company.tsx";
 import { Face, type Mood } from "../Face.tsx";
+import { PersonFace } from "../Portrait.tsx";
 import { FACES, ReactionRow, type Said } from "../Reactions.tsx";
 import { REGULARS } from "../regulars.ts";
 import { Rich } from "../Rich.tsx";
@@ -132,7 +133,7 @@ function Other({ view, seat, name, player, friends, mood, countdown, reaction, t
   return (
     <li class={`other ${turn ? "turn" : ""}`}>
       <span class="held">
-        {player.kind === "person" ? <span class="initial" aria-hidden="true">{[...name][0]}</span> : <Face look={REGULARS[seat]!.look} mood={mood} />}
+        {player.kind === "person" ? <PersonFace name={name} face={player.face} mood={mood} /> : <Face look={REGULARS[seat]!.look} mood={mood} />}
         <b class={count <= 3 ? "few" : ""} role="img" aria-label={b.cardsHeld(count)}>{count}</b>
       </span>
       <span class="who">{name}</span>

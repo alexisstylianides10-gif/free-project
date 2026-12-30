@@ -1,8 +1,6 @@
 # Accounts: the plan for Phase 3
 
-**Status: draft, waiting for approval.** No code and no database yet.
-
-★ marks what I suggest. The choices are in [section 9](#9-please-choose).
+**Status: approved on 30 December 2026 with every ★ choice. Built and tested on a local server, not online yet.** What is left before it can go online is in [section 12](#12-before-accounts-go-online).
 
 ## 1. What stays the same
 
@@ -73,9 +71,9 @@ Everything above is planned for the free plan.
 - The limits are shared with your other projects on the same Cloudflare account. At the limit, signing in and saving results stop until midnight UTC (2 or 3 in the morning in Cyprus). ★ Playing as a guest goes on, and results wait at the table and are saved later.
 - **Your own web address:** passkeys belong to one address. If the site moves from `card-games.alexis-stylianides10.workers.dev` to its own domain later, passkeys made before stop working in some browsers, and those people need Google or their recovery code. A domain costs money each year (the price depends on the name). If you want one, it is best to have it **before** accounts open.
 
-## 9. Please choose
+## 9. What was chosen
 
-| | Choice | ★ | Instead |
+| | Choice | ★ Chosen | Not chosen |
 |---|---|---|---|
 | 1 | Sign-in | Google and passkey | Passkey only (no setup for you), or Google only |
 | 2 | Web address | Stay on the free one for now | Buy a domain first |
@@ -102,3 +100,24 @@ Everything above is planned for the free plan.
 5. Google sign-in and the privacy page.
 
 Each step comes with tests, among them: one player cannot read or change another's data, a result is counted once, and deleting really empties every table. After step 5: full test run, preview, list of what is unfinished, and your OK. The preview page has no server, so it can only show the screens. Real sign-ins are tested on a local server and then on the live site.
+
+## 12. Before accounts go online
+
+1. **Contact address.** Put it in `apps/web/src/site.ts`. Without it the privacy page shows a note in its place.
+2. **Database.** Create a D1 database called `card-games` with jurisdiction `eu`, which cannot be changed later. Put its id in `apps/server/wrangler.jsonc` in place of the zeros, then run `npx wrangler d1 migrations apply card-games --remote` in `apps/server`. With the zeros a deploy fails on purpose.
+3. **Google (optional).** Without it the button is hidden and everyone uses passkeys.
+   1. In Google Cloud, make a project, then an OAuth consent screen: external, published, no extra scopes.
+   2. Make a client of type "Web application" with this redirect address: `https://card-games.alexis-stylianides10.workers.dev/api/account/google/callback`.
+   3. In Cloudflare, open the Worker `card-games` and add two secrets: `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
+4. **Privacy page.** Someone who knows the law should read it, and check the age of 16 for Cyprus and Greece.
+5. **Weekly clean-up.** It needs one of the five scheduled jobs of a free Cloudflare account.
+
+## 13. Known limits
+
+- A username cannot be changed.
+- A passkey belongs to the web address. After a move to another domain people need their recovery code, Google or a new passkey.
+- Someone who loses their passkey, their recovery code and Google cannot get the account back.
+- The list of rude words is short and will miss some.
+- Invitations are only seen while the app is open. There are no notifications on the phone.
+- Someone who leaves before the end gets no result for that game. Leaving gets a penalty with ratings, in Phase 4.
+- Tested with Chromium's pretend fingerprint reader and a pretend Google, not with real phones or the real Google.

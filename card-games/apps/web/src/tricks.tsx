@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { ClockBar, type Countdown } from "./Clock.tsx";
 import { Face, type Look, type Mood } from "./Face.tsx";
+import { PersonFace } from "./Portrait.tsx";
 import type { Strings } from "./strings.ts";
 import { type Player, SIDES } from "./table.ts";
 
@@ -65,7 +66,7 @@ export function Seat({ look, mood, view, seat, name, player, friends, partners, 
   const playing = view.phase !== "handOver" && view.phase !== "gameOver";
   return (
     <div class={`seat ${side} ${playing && view.turn === seat ? "turn" : ""}`}>
-      {side !== "me" && (player.kind === "person" ? <span class="initial" aria-hidden="true">{[...name][0]}</span> : <Face look={look} mood={mood} />)}
+      {side !== "me" && (player.kind === "person" ? <PersonFace name={name} face={player.face} mood={mood} /> : <Face look={look} mood={mood} />)}
       {side !== "me" && (
         <span class="backs" aria-hidden="true">
           {Array.from({ length: view.handSizes[seat]! }, (_, i) => <i key={i} />)}

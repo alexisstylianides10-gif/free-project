@@ -90,3 +90,4 @@ export function seededRandom(seed: number): RandomInt {
     return Math.floor((((t ^ (t >>> 14)) >>> 0) / 2 ** 32) * max);
   };
 }
+export * from "./faces.ts";

@@ -1,7 +1,7 @@
 import { env, runDurableObjectAlarm, runInDurableObject, SELF } from "cloudflare:test";
 import type { Action, View } from "@cards/pilotta";
 import { describe, expect, it } from "vitest";
-import type { Env } from "../src/table.ts";
+import type { Env } from "../src/env.ts";
 
 interface Screen {
   seat: number;

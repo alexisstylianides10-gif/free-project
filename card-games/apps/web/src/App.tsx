@@ -1,5 +1,9 @@
 import { CLOCKS, type Clock } from "@cards/core";
 import { useEffect, useState } from "preact/hooks";
+import { accountWords } from "./account-words.ts";
+import { AccountButton, AccountPages, Calls, type Page, useAccount } from "./Account.tsx";
+import type { Accounts, Social } from "./accounts.ts";
+import type { Arrival } from "./arrival.ts";
 import { InviteButton, JoinScreen, Lobby, NameScreen } from "./Friends.tsx";
 import { gameUIs, uiOf } from "./games.ts";
 import { History } from "./History.tsx";
@@ -24,7 +28,7 @@ const saveGame = (id: string) => {
 };
 
 /** Everything that is the same for every game. What differs comes from games.ts. */
-export function App({ tables }: { tables: Tables }) {
+export function App({ tables, accounts, arrival }: { tables: Tables; accounts: Accounts; arrival: Arrival }) {
   const [language, setLanguage] = useState<Language>(firstLanguage);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -40,6 +44,17 @@ export function App({ tables }: { tables: Tables }) {
   const [gameId, setGameId] = useState(savedGame);
   const game = uiOf(gameId);
   const words = game.words(t, language);
+  const x = accountWords[language];
+  const account = useAccount(accounts, seat === null);
+  const { me, social } = account;
+  /** The screens about accounts, over whatever is open. */
+  const [pages, setPages] = useState<Page[]>(() => {
+    const first: Page[] = arrival.friend ? [{ at: "player", username: arrival.friend }] : [];
+    if (arrival.result === "newcomer") return [...first, { at: "signUp", google: true }];
+    if (arrival.result === "googleFailed") return [...first, { at: "signIn" }];
+    return first.length > 0 || !arrival.result || (arrival.result === "signedIn" && invited) ? first : [{ at: "account" }];
+  });
+  const [notice, setNotice] = useState(arrival.result);
 
   useEffect(() => {
     rememberLanguage(language);
@@ -62,6 +77,8 @@ export function App({ tables }: { tables: Tables }) {
     try {
       const found = await find();
       before?.(found.id);
+      const invitation = social?.invitations.find((i) => i.table === found.id);
+      if (invitation) void account.act(() => accounts.friend("dismiss", invitation.username)).catch(() => {});
       setSeat(found);
       setInvited(null);
       setNaming(null);
@@ -85,6 +102,8 @@ export function App({ tables }: { tables: Tables }) {
         language={language}
         pretend={tables.pretend}
         t={t}
+        social={social}
+        onInvite={(username) => accounts.invite(username, seat.id)}
         languageButton={languageButton(true)}
         onHome={home}
         onLeave={() => {
@@ -101,14 +120,36 @@ export function App({ tables }: { tables: Tables }) {
       />
     );
   }
+  if (pages.length > 0) {
+    return (
+      <>
+        <nav class="corner">{languageButton(false)}</nav>
+        <AccountPages
+          accounts={accounts}
+          account={account}
+          pages={pages}
+          notice={notice && x.results[notice]}
+          t={t}
+          language={language}
+          returnTo={invited ? `/t/${invited}` : pages[0]?.at === "player" ? `/?friend=${pages[0].username}` : "/"}
+          onPages={(next, signedIn) => {
+            setNotice(null);
+            // Someone who only stopped to sign in goes on with what they were doing.
+            setPages(next.length === 0 && signedIn && !invited && !naming ? [{ at: "account" }] : next);
+          }}
+        />
+      </>
+    );
+  }
+  const signIn = () => setPages([{ at: "signIn" }]);
   if (invited || naming) {
     return (
       <>
         <nav class="corner">{languageButton(false)}</nav>
         {invited ? (
-          <JoinScreen t={t} language={language} look={() => tables.look(invited)} problem={problem} busy={busy} onName={(name) => enter(() => tables.join(invited, name))} onBack={home} />
+          <JoinScreen t={t} x={x} me={me} onSignIn={signIn} language={language} look={() => tables.look(invited)} problem={problem} busy={busy} onName={(name) => enter(() => tables.join(invited, name))} onBack={home} />
         ) : (
-          <NameScreen t={t} title={t.playFriends} note={t.friendsNote} action={t.openTable} problem={problem} busy={busy} onName={(name) => enter(() => tables.open({ ...naming!, clock }, name))} onBack={home}>
+          <NameScreen t={t} x={x} me={me} onSignIn={signIn} title={t.playFriends} note={t.friendsNote} action={t.openTable} problem={problem} busy={busy} onName={(name) => enter(() => tables.open({ ...naming!, clock }, name))} onBack={home}>
             <fieldset class="clocks">
               <legend>{t.moveClock}</legend>
               {CLOCKS.map((c) => (
@@ -140,21 +181,29 @@ export function App({ tables }: { tables: Tables }) {
   );
   const resume = tables.resume();
   return (
-    <game.Start
-      key={`${game.id} ${left}`}
-      t={t}
-      language={language}
-      languageButton={languageButton(true)}
-      gamePicker={gamePicker}
-      busy={busy}
-      problem={problem}
-      onCalm={() => setProblem(null)}
-      onPlay={(table, before) => void enter(() => tables.open(table), before)}
-      onFriends={(table) => { setProblem(null); setNaming(table); }}
-      onResume={resume && (() => setSeat(resume))}
-      onHistory={finishedGames().length > 0 ? () => setLooking(true) : null}
-      left={left}
-    />
+    <>
+      {social && <Calls social={social} x={x} t={t} language={language} onJoin={(table) => setInvited(table)} onDismiss={(username) => account.act(() => accounts.friend("dismiss", username))} />}
+      <game.Start
+        key={`${game.id} ${left}`}
+        t={t}
+        language={language}
+        languageButton={
+          <span class="tools">
+            <AccountButton me={me} requests={social?.asking.length ?? 0} x={x} onClick={() => setPages([{ at: me ? "account" : "signIn" }])} />
+            {languageButton(true)}
+          </span>
+        }
+        gamePicker={gamePicker}
+        busy={busy}
+        problem={problem}
+        onCalm={() => setProblem(null)}
+        onPlay={(table, before) => void enter(() => tables.open(table), before)}
+        onFriends={(table) => { setProblem(null); setNaming(table); }}
+        onResume={resume && (() => setSeat(resume))}
+        onHistory={me ? () => setPages([{ at: "games", username: me.username, name: me.name }]) : finishedGames().length > 0 ? () => setLooking(true) : null}
+        left={left}
+      />
+    </>
   );
 }
 
@@ -179,6 +228,8 @@ function MuteButton({ t }: { t: Strings }) {
 }
 
 interface TableProps {
+  social: Social | null;
+  onInvite: (username: string) => Promise<unknown>;
   language: Language;
   seat: AnySeat;
   t: Strings;
@@ -190,7 +241,7 @@ interface TableProps {
   onGone: () => void;
 }
 
-function TableScreen({ seat, language, pretend, t, languageButton, onHome, onLeave, onGone }: TableProps) {
+function TableScreen({ social, onInvite, seat, language, pretend, t, languageButton, onHome, onLeave, onGone }: TableProps) {
   const [screen, setScreen] = useState<Screen<unknown> | null>(null);
   const [link, setLink] = useState<Link>("live");
   const [round, setRound] = useState(0);
@@ -232,7 +283,7 @@ function TableScreen({ seat, language, pretend, t, languageButton, onHome, onLea
       {screen?.view ? (
         <Board screen={screen as Screen<unknown> & { view: {} }} seat={seat} t={t} language={language} said={said} onLeave={onLeave} />
       ) : screen && seat.invite ? (
-        <Lobby screen={screen} link={seat.invite} words={words(t, language)} pretend={pretend} t={t} onSit={seat.sit} onRemove={seat.remove} onStart={seat.start} />
+        <Lobby screen={screen} link={seat.invite} words={words(t, language)} pretend={pretend} t={t} x={accountWords[language]} social={social} onInvite={onInvite} onSit={seat.sit} onRemove={seat.remove} onStart={seat.start} />
       ) : (
         <main class="message"><p>{t.opening}</p></main>
       )}

@@ -2,7 +2,7 @@ import { env, runDurableObjectAlarm, runInDurableObject, SELF } from "cloudflare
 import type { GameModule } from "@cards/core";
 import { afterAll, describe, expect, it } from "vitest";
 import { games } from "../src/games.ts";
-import type { Env } from "../src/table.ts";
+import type { Env } from "../src/env.ts";
 
 interface Secret {
   version: number;

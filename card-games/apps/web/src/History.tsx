@@ -12,12 +12,10 @@ const company = (f: Finished, t: Strings) => {
   ].filter(Boolean).join(" · ");
 };
 
-/** The games finished on this device. */
-export function History({ games, t, language, onBack }: { games: Finished[]; t: Strings; language: Language; onBack: () => void }) {
+export function GameList({ games, t, language }: { games: Finished[]; t: Strings; language: Language }) {
   const day = new Intl.DateTimeFormat(language === "el" ? "el-CY" : "en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   return (
-    <main class="learn past">
-      <h1>{t.history}</h1>
+    <>
       <p>{t.wonOf(games.filter((f) => f.place === 1).length, games.length)}</p>
       <ul>
         {games.map((f) => (
@@ -29,6 +27,16 @@ export function History({ games, t, language, onBack }: { games: Finished[]; t: 
           </li>
         ))}
       </ul>
+    </>
+  );
+}
+
+/** The games finished on this device. */
+export function History({ games, t, language, onBack }: { games: Finished[]; t: Strings; language: Language; onBack: () => void }) {
+  return (
+    <main class="learn past">
+      <h1>{t.history}</h1>
+      <GameList games={games} t={t} language={language} />
       <p class="note">{t.historyNote}</p>
       <button type="button" class="plain wide" onClick={onBack}>{t.home}</button>
     </main>

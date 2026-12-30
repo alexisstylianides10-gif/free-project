@@ -1,6 +1,6 @@
-import type { BotLevel, Clock, Outcome, Reaction } from "@cards/core";
+import type { BotLevel, Clock, Outcome, Portrait, Reaction } from "@cards/core";
 
-export type Player = { kind: "free" } | { kind: "bot" } | { kind: "person"; name: string; host: boolean; here: boolean; asleep: boolean };
+export type Player = { kind: "free" } | { kind: "bot" } | { kind: "person"; name: string; host: boolean; here: boolean; asleep: boolean; username?: string; face?: Portrait };
 
 /** What a table shows one player. `V` is the game's own view. */
 export interface Screen<V> {

@@ -1,6 +1,6 @@
 # Card games
 
-Greek and Cypriot card games online. The games so far are Cypriot Pilotta ([rules](RULES.md)), Biriba ([rules](RULES-BIRIBA.md)), King ([rules](RULES-KING.md)), Xeri ([rules](RULES-XERI.md)) and Agonia ([rules](RULES-AGONIA.md)). Accounts are [planned](ACCOUNTS.md), not built.
+Greek and Cypriot card games online. The games so far are Cypriot Pilotta ([rules](RULES.md)), Biriba ([rules](RULES-BIRIBA.md)), King ([rules](RULES-KING.md)), Xeri ([rules](RULES-XERI.md)) and Agonia ([rules](RULES-AGONIA.md)). [Accounts](ACCOUNTS.md) are built and not online yet.
 
 | Folder | What it is |
 |---|---|
@@ -24,13 +24,15 @@ npm run build # apps/web/dist (the site) and apps/web/dist-preview (one page, no
 
 **Bots:** a bot receives only `BotInput`: its own view, and the tricks already played. Easy plays partly at random. Medium follows simple rules. Hard imagines 60 to 80 deals that fit what it has seen and picks the move that scores best on average. `packages/pilotta/tools` holds the scripts that fitted the bidding and that play the levels against each other; bundle them with esbuild to run them.
 
-**Friends:** opening a table for friends returns a code, and the link `/t/CODE` is all a friend needs. People gather in a lobby, choose seats, and the host starts. Bots take empty seats, and a friend who arrives late takes over a bot's seat. Each person has a secret token in their browser, which brings them back to their seat after a refresh or a lost connection. After 45 seconds away (90 if the line dies without closing), a bot moves for them, but only while somebody else is there waiting. Someone who comes back without the token gets the seat by typing the same name, once a bot would be moving for them. So keep the link among friends: it is the only lock. If the host is gone for 45 seconds, someone else becomes the host. The host can take people out of the lobby.
+**Friends:** opening a table for friends returns a code, and the link `/t/CODE` is all a friend needs. People gather in a lobby, choose seats, and the host starts. Bots take empty seats, and a friend who arrives late takes over a bot's seat. Each person has a secret token in their browser, which brings them back to their seat after a refresh or a lost connection. After 45 seconds away (90 if the line dies without closing), a bot moves for them, but only while somebody else is there waiting. Someone who comes back without the token gets the seat by typing the same name, once a bot would be moving for them. So keep the link among friends: it is the only lock for guests. A seat taken with an account can only be taken back by that account. If the host is gone for 45 seconds, someone else becomes the host. The host can take people out of the lobby.
+
+**Accounts:** optional, in one D1 database (`apps/server/migrations`). `accounts.ts` holds signing in and the person's own data, `players.ts` profiles, friends and deleting, `passkey.ts` the WebAuthn checks, `google.ts` the trip to Google, `results.ts` finished games. A table keeps each result until the database has it, and a result counts once however often it is sent. Internal account ids never leave the server. If the database is down, people play on as guests. When you add a table with personal data, add it to `removeUser` and `download`; a test checks that deleting empties every table. For a local try, `npm run dev` makes the database by itself. To see the Google button, put `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `apps/server/.dev.vars`.
 
 **Clock:** the host picks no limit, 30 seconds, 60 seconds (the default) or 2 minutes for each turn. It runs only while someone else is waiting. When it runs out a bot makes that one move. After two missed turns in a row nobody waits for that player any more, until they come back or press "I'm back". Games against bots have no clock.
 
 **One at a time:** every request to a table waits in a queue (`#alone` in `table.ts`), so two that arrive together can never both act on the same state. Put any new table method through it.
 
-**History:** a table keeps its last 20 finished games, for reviews and for the count of wins, and is deleted after 7 days without use or when everybody leaves. The list "My games" is kept in the browser (`apps/web/src/history.ts`), at most 100 games.
+**History:** a table keeps its last 20 finished games, for reviews and for the count of wins, and is deleted after 7 days without use or when everybody leaves. Without an account the list "My games" is kept in the browser (`apps/web/src/history.ts`), at most 100 games. With one, the server keeps the results.
 
 **Biriba bots:** they look for the best way to play the rest of the turn, by what groups on the table are worth and may still become (`packages/biriba/src/bot/value.ts`). Hard compares more plans, remembers cards everyone saw being taken, and avoids throwing what the others need. Easy and medium use the same search with blunter judgement and random errors. `packages/biriba/tools/tournament.ts` plays the levels against each other and `tune.ts` tries out other values; run them with `node`. There is no review of finished Biriba hands yet.
 

@@ -1,7 +1,7 @@
 import { env, runDurableObjectAlarm, runInDurableObject, SELF } from "cloudflare:test";
 import type { State, View } from "@cards/king";
 import { expect, it } from "vitest";
-import type { Env } from "../src/table.ts";
+import type { Env } from "../src/env.ts";
 
 const tables = (env as unknown as Env).TABLES;
 

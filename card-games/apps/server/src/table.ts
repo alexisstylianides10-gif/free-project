@@ -1,19 +1,16 @@
 import { DurableObject } from "cloudflare:workers";
 import { BOT_LEVELS, type BotLevel, CLOCKS, type Outcome, REACTIONS, cryptoRandom } from "@cards/core";
+import { digest } from "./crypto.ts";
+import { type Env, type Reply, reply } from "./env.ts";
 import { games } from "./games.ts";
+import { cleanName } from "./names.ts";
+import type { Card } from "./players.ts";
+import { type Result, saveResult } from "./results.ts";
 
-export interface Env {
-  /** Tables opened and seats taken from one address. */
-  VISITORS: RateLimit;
-  /** Hints and reviews for one player, which take the server real work. */
-  COACH: RateLimit;
-  TABLES: DurableObjectNamespace<Table>;
-}
-
-/** `body` is JSON text that is safe to send to the player who asked. */
-export interface Reply {
-  status: number;
-  body: string;
+/** Someone with an account. The id is secret, the card is not. */
+export interface Member {
+  id: string;
+  card: Card;
 }
 
 interface Person {
@@ -27,6 +24,8 @@ interface Person {
   left: number | null;
   /** Turns in a row that a bot had to take for them. */
   missed: number;
+  /** Only they can take this seat back. */
+  member?: Member;
 }
 type Chair = { kind: "free" } | { kind: "bot" } | Person;
 
@@ -60,6 +59,11 @@ interface Stored {
   /** Grows with every change, so a late message never replaces a newer one. */
   revision: number;
   touched: number;
+  /** Results the database does not have yet. */
+  unsaved?: Result[];
+  /** When to try storing them, and how often that failed. */
+  saveAt?: number;
+  saveFailed?: number;
 }
 
 /** A table nobody has touched for this long is deleted. */
@@ -72,30 +76,17 @@ const SILENCE = 90 * 1000;
 const ASLEEP = 2;
 /** Finished games kept at a table. */
 const GAMES_KEPT = 20;
-const MAX_NAME = 16;
+/** How long to wait before storing a result again: a minute, then longer each time, up to six hours. */
+const retryIn = (failed: number) => Math.min(6 * 60, 2 ** failed) * 60 * 1000;
 /** One reaction from each person in this time. */
 const REACTION_GAP = 1000;
 
 /** The WebSocket sub-protocol. The token travels beside it, so it never appears in a URL or log. */
 export const LIVE = "cards.live";
 
-const reply = (status: number, body: unknown): Reply => ({ status, body: JSON.stringify(body) });
-
-async function digest(text: string) {
-  const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
-  return [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-
 const stateKey = (round: number) => `game:${round}`;
 
 const seatOf = (table: Stored, hash: string) => table.chairs.findIndex((c) => c.kind === "person" && c.hash === hash);
-
-/** A name that is safe to show: one line, no invisible characters, not too long. */
-function cleanName(input: unknown): string | null {
-  if (typeof input !== "string") return null;
-  const text = input.normalize("NFC").replace(/\s/gu, " ").replace(/\p{C}/gu, "").replace(/ +/g, " ").trim();
-  return [...text].slice(0, MAX_NAME).join("").trim() || null;
-}
 
 /**
  * One table, for any game. It is the only place that holds the cards, and it
@@ -211,7 +202,7 @@ export class Table extends DurableObject<Env> {
   }
 
   #nextAlarm = (table: Stored) =>
-    Math.max(Date.now(), Math.min(table.touched + KEEP_FOR, this.#botMoveAt(table) ?? Infinity, this.#newHostAt(table) ?? Infinity));
+    Math.max(Date.now(), Math.min(table.touched + KEEP_FOR, this.#botMoveAt(table) ?? Infinity, this.#newHostAt(table) ?? Infinity, table.unsaved?.length ? table.saveAt! : Infinity));
 
   /** Puts a new state on the table, and keeps a record when it ends the game. */
   async #moved(table: Stored, state: { version: number }) {
@@ -223,8 +214,41 @@ export class Table extends DurableObject<Env> {
     if (!outcome) return;
     table.played.push({ round: table.round, ...outcome, players: table.chairs.map((c) => (c.kind === "person" ? c.name : null)) });
     table.played = table.played.slice(-GAMES_KEPT);
+    this.#keepResult(table, outcome);
     await this.ctx.storage.put(stateKey(table.round), state);
     await this.ctx.storage.delete(stateKey(table.round - GAMES_KEPT));
+  }
+
+  /** The alarm stores it, so that nobody waits for the database and nothing is lost if it is down. */
+  #keepResult(table: Stored, outcome: Outcome) {
+    if (!table.chairs.some((c) => c.kind === "person" && c.member)) return;
+    const { game, level, round, chairs } = table;
+    const now = Date.now();
+    const rules = games.get(game)!;
+    (table.unsaved ??= []).push({
+      id: `${this.ctx.id.name ?? this.ctx.id}.${round}`,
+      game, level, at: now, places: outcome.places, scores: outcome.scores,
+      teams: chairs.map((_, i) => rules.teamOf(i, chairs.length)),
+      seats: chairs.map((c) => (c.kind !== "person" ? "bot" : c.member ? { user: c.member.id } : "guest")),
+    });
+    table.saveAt = now;
+  }
+
+  /** Moves results to the database. True once none are left. */
+  async #storeResults(table: Stored): Promise<boolean> {
+    while (table.unsaved?.length) {
+      try {
+        await saveResult(this.env, table.unsaved[0]!);
+        table.unsaved.shift();
+        table.saveFailed = 0;
+      } catch (e) {
+        console.error("result not stored", e);
+        table.saveAt = Date.now() + retryIn(table.saveFailed ?? 0);
+        table.saveFailed = (table.saveFailed ?? 0) + 1;
+        return false;
+      }
+    }
+    return true;
   }
 
   /** How many games each person here has won at this table, best first. */
@@ -254,7 +278,7 @@ export class Table extends DurableObject<Env> {
       round: table.round,
       level: table.level,
       options: table.options,
-      players: table.chairs.map((c) => (c.kind === "person" ? { kind: c.kind, name: c.name, host: c.host, here: this.#isHere(table, c), asleep: c.missed >= ASLEEP } : { kind: c.kind })),
+      players: table.chairs.map((c) => (c.kind === "person" ? { kind: c.kind, name: c.name, host: c.host, here: this.#isHere(table, c), asleep: c.missed >= ASLEEP, ...(c.member && { username: c.member.card.username, face: c.member.card.face }) } : { kind: c.kind })),
       teams: table.chairs.map((_, i) => rules.teamOf(i, table.chairs.length)),
       moveClock: table.clock,
       clock: this.#clock(table),
@@ -327,27 +351,40 @@ export class Table extends DurableObject<Env> {
     });
   }
 
-  join(wanted: unknown): Promise<Reply> {
+  /** The game played here, if this account sits at the table and friends can come. */
+  gameFor(member: string): Promise<string | null> {
+    return this.#alone(async () => {
+      const table = await this.#load();
+      return table?.friends && table.chairs.some((c) => c.kind === "person" && c.member?.id === member) ? table.game : null;
+    });
+  }
+
+  /** An account plays under its own name. A guest gives one. */
+  join(wanted: unknown, member: Member | null = null): Promise<Reply> {
     return this.#alone(async () => {
       const token = crypto.randomUUID() + crypto.randomUUID();
       const hash = await digest(token);
       const table = await this.#load();
       if (!table) return reply(404, { code: "noTable" });
-      const name = table.friends ? cleanName(wanted) : "";
+      const name = !table.friends ? "" : member ? member.card.name : cleanName(wanted);
       if (name === null) return reply(400, { code: "badName" });
 
       const { chairs } = table;
-      const same = (c: Chair) => c.kind === "person" && c.name.toLocaleLowerCase() === name.toLocaleLowerCase();
+      const same = (c: Chair) => c.kind === "person" && !c.member && c.name.toLocaleLowerCase() === name.toLocaleLowerCase();
       // Someone who came back in another browser has no token. Their name and the
       // secret link give them their seat back, once a bot would be moving for them.
-      let seat = table.friends ? chairs.findIndex((c) => same(c) && c.kind === "person" && this.#dueAt(table, c) <= Date.now()) : -1;
+      // An account gets its own seat back at once, and nobody else can.
+      let seat = member && table.friends ? chairs.findIndex((c) => c.kind === "person" && c.member?.id === member.id) : -1;
+      const mine = chairs[seat];
+      if (mine?.kind === "person") for (const socket of this.ctx.getWebSockets(mine.hash)) socket.close(4000, "openedElsewhere");
+      if (seat === -1 && table.friends && !member) seat = chairs.findIndex((c) => same(c) && c.kind === "person" && this.#dueAt(table, c) <= Date.now());
       if (seat === -1) seat = chairs.findIndex((c) => c.kind === "free");
       if (seat === -1 && table.friends) seat = chairs.findIndex((c) => c.kind === "bot");
       if (seat === -1) return reply(409, { code: "tableFull" });
 
       const before = chairs[seat]!;
       const host = before.kind === "person" ? before.host : !chairs.some((c) => c.kind === "person");
-      chairs[seat] = { kind: "person", hash, name, host, left: Date.now(), missed: 0 };
+      chairs[seat] = { kind: "person", hash, name, host, left: Date.now(), missed: 0, ...(member && { member }) };
       if (!table.friends) this.#deal(table);
       await this.#save(table);
       return reply(200, { token, ...this.#view(table, seat) });
@@ -405,9 +442,9 @@ export class Table extends DurableObject<Env> {
       table.chairs[seat] = { kind: table.state ? "bot" : "free" };
       for (const socket of this.ctx.getWebSockets(hash)) socket.close(4001, "left");
       const people = table.chairs.filter((c) => c.kind === "person");
-      if (people.length === 0) await this.#delete();
+      if (people.length === 0 && !table.unsaved?.length) await this.#delete();
       else {
-        if (host) (people.find((p) => this.#isHere(table, p)) ?? people[0]!).host = true;
+        if (host && people.length > 0) (people.find((p) => this.#isHere(table, p)) ?? people[0]!).host = true;
         await this.#save(table);
       }
       return reply(200, {});
@@ -582,6 +619,12 @@ export class Table extends DurableObject<Env> {
       if (!table) return;
       const now = Date.now();
       if (now >= table.touched + KEEP_FOR) return this.#delete();
+      if (table.unsaved?.length && table.saveAt! <= now) {
+        const stored = await this.#storeResults(table);
+        if (stored && !table.chairs.some((c) => c.kind === "person")) return this.#delete();
+        // Nothing changed for the players, so nobody is shown anything new.
+        await this.ctx.storage.put("table", table);
+      }
 
       const hostGone = (this.#newHostAt(table) ?? Infinity) <= now;
       if (hostGone) {
