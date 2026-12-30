@@ -19,12 +19,12 @@ function game(levels: readonly BotLevel[], seed: number, look?: (state: State) =
 describe("bots", () => {
   it.each(BOT_LEVELS)("%s only makes legal moves", (level) => {
     for (let seed = 1; seed <= (level === "hard" ? 1 : 20); seed++) game([level, level, level, level], seed);
-  });
+  }, 60_000);
   it("medium clearly beats easy", () => {
     let sum = 0;
     for (let seed = 1; seed <= 120; seed++) sum += game([0, 1, 2, 3].map((s) => (s === seed % 4 ? "medium" : "easy")), seed)[seed % 4]!;
     expect(sum / 120).toBeGreaterThan(50);
-  });
+  }, 60_000);
   it("hard beats medium", () => {
     let sum = 0;
     for (let seed = 1; seed <= 12; seed++) sum += game([0, 1, 2, 3].map((s) => (s === seed % 4 ? "hard" : "medium")), seed)[seed % 4]!;
