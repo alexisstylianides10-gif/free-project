@@ -1,0 +1,6 @@
+{
+  "name": "@cards/kit", "version": "0.0.0", "private": true, "type": "module",
+  "exports": { ".": "./src/index.ts", "./testing": "./src/testing.ts" },
+  "scripts": { "test": "vitest run" },
+  "dependencies": { "@cards/core": "*" }
+}
