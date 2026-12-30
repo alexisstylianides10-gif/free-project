@@ -24,4 +24,6 @@ npm run build # apps/web/dist (the site) and apps/web/dist-preview (one page, no
 
 **Coach:** `packages/pilotta/src/coach` gives hints and reviews finished hands with the hard bot's reasoning, and works out why from facts about the table. Like the bots, it judges only by what the player could know. The server refuses hints when more than one person is at the table. Lessons are data in `apps/web/src/pilotta/lessons.ts`, and the engine decides their answers.
 
+**Online:** https://card-games.alexis-stylianides10.workers.dev is the Cloudflare Worker `card-games`. Cloudflare builds it from this repository, but only when someone starts the build by hand: Workers & Pages, `card-games`, Deployments. A push does not change the live site. Publishing briefly drops open connections, and players reconnect to their tables by themselves.
+
 **Adding a game:** implement `GameModule` in a new package and add it to `apps/server/src/games.ts`, then add its screens to `apps/web`.
