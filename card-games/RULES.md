@@ -120,6 +120,8 @@ Add the bidders' trick points, their valid declarations and their pilotta. If th
 
 This is checked on the **exact points, before rounding**. 79 does not make 80.
 
+Bidders who win no trick at all have failed, even if their declarations alone reach the bid.
+
 ### What each team writes down
 
 The score sheet is in tens, so a bid of 100 is written as 10.

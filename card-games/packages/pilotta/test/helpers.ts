@@ -10,7 +10,7 @@ export const defaults = (extra: Partial<Options> = {}): Options => {
 };
 
 export const newGame = (seed = 1, options: Partial<Options> = {}) =>
-  pilotta.create(defaults(options), seededRandom(seed));
+  pilotta.create(defaults(options), seededRandom(seed), 4);
 
 /** Applies an action that must be legal. */
 export function act(state: State, seat: number, action: Action, seed = 99): State {
@@ -66,7 +66,7 @@ export function randomAction(state: State, random: (max: number) => number): { s
 export function playRandomGames(count: number, visit: (state: State) => void, options: Partial<Options> = {}) {
   for (let seed = 1; seed <= count; seed++) {
     const random = seededRandom(seed);
-    let state = pilotta.create(defaults({ target: 151, ...options }), random);
+    let state = pilotta.create(defaults({ target: 151, ...options }), random, 4);
     visit(state);
     for (let steps = 0; state.phase !== "gameOver"; steps++) {
       if (steps > 20_000) throw new Error("game does not end");

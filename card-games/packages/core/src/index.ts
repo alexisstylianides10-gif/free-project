@@ -10,30 +10,45 @@ export type BotLevel = (typeof BOT_LEVELS)[number];
 export const REACTIONS = ["bravo", "hurry", "ouch", "lucky", "haha", "goodGame"] as const;
 export type Reaction = (typeof REACTIONS)[number];
 
+/** Seconds to make a move while others are waiting. 0 means no limit. */
+export const CLOCKS = [0, 30, 60, 120] as const;
+export type Clock = (typeof CLOCKS)[number];
+
+/** How a finished game ended, by seat. */
+export interface Outcome {
+  /** 1 is the winner. Partners share a place, and so do players who tie. */
+  places: number[];
+  /** The final score. Partners have the same one. */
+  scores: number[];
+}
+
 /**
  * What every game must provide. The server only talks to this interface, so a
- * new game (Biriba, later) is a new module and not a change to the server.
+ * new game is a new module and not a change to the server.
  *
  * State is plain JSON and is secret: it holds every hand. Only `viewFor` output
  * may leave the server.
  */
 export interface GameModule<State extends { version: number }, Action, View, Options, Hint = unknown, Review = unknown> {
   readonly id: string;
-  readonly seats: number;
+  /** How many can play. The first is the usual number. */
+  readonly seats: readonly number[];
+  /** Which side a seat is on. Players on the same side are partners. */
+  teamOf(seat: number, seats: number): number;
   /** Fills in defaults. Rejects anything that is not a valid setting. */
   parseOptions(input: unknown): Result<Options>;
   /** Turns untrusted input into an action, or rejects it. Does not check legality. */
   parseAction(input: unknown): Result<Action>;
-  create(options: Options, random: RandomInt): State;
+  create(options: Options, random: RandomInt, seats: number): State;
   /** Never changes the state it is given. An illegal action returns a code. */
   apply(state: State, seat: number, action: Action, random: RandomInt): Result<State>;
   /** Everything the player in `seat` is allowed to know, and nothing else. */
   viewFor(state: State, seat: number): View;
   /** Whose move the game is waiting for. Null if it waits for anyone, or is over. */
   toAct(state: State): number | null;
-  /** The whole game has a winner. */
-  isOver(state: State): boolean;
-  /** Milliseconds people need to take in the last move before a bot makes the next. */
+  /** Null until the whole game is over. */
+  outcome(state: State): Outcome | null;
+  /** Milliseconds people need to take in the last move before the next one. */
   pause(state: State): number;
   /** Chooses a move for `seat` from only what a player there would know. */
   botAction(state: State, seat: number, level: BotLevel, random: RandomInt): Action | null;

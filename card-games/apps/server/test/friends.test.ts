@@ -46,7 +46,7 @@ async function connect(table: string, token: string) {
 }
 
 type Stub = ReturnType<typeof tables.getByName>;
-type Stored = { chairs: { kind: string; left?: number | null }[]; touched: number; state: { phase: string; scores: number[] } };
+type Stored = { chairs: { kind: string; left?: number | null }[]; touched: number; movedAt: number; state: { phase: string; scores: number[] } };
 const change = (stub: Stub, edit: (table: Stored) => void) =>
   runInDurableObject(stub, async (_, state) => {
     const table = (await state.storage.get<Stored>("table"))!;
@@ -54,15 +54,19 @@ const change = (stub: Stub, edit: (table: Stored) => void) =>
     await state.storage.put("table", table);
   });
 /** As if this seat's connection was lost a minute ago. */
-const longGone = (stub: Stub, seat: number) => change(stub, (t) => void (t.chairs[seat]!.left = Date.now() - 60_000));
+const longGone = (stub: Stub, seat: number) =>
+  change(stub, (t) => {
+    t.chairs[seat]!.left = Date.now() - 60_000;
+    t.movedAt -= 60_000;
+  });
 const kinds = (s: Screen) => s.players.map((p) => p.kind);
 
 describe("gathering", () => {
   it("shows the invited who is there, and nothing secret", async () => {
     const { table, post } = await gather("Maria", "Giorgos");
-    expect(await call("GET", `/${table}/invite`)).toEqual({ status: 200, names: ["Maria", "Giorgos"], started: false, full: false });
+    expect(await call("GET", `/${table}/invite`)).toEqual({ status: 200, game: "pilotta", names: ["Maria", "Giorgos"], started: false, full: false });
     await post(0, "/start");
-    expect(await call("GET", `/${table}/invite`)).toEqual({ status: 200, names: ["Maria", "Giorgos"], started: true, full: false });
+    expect(await call("GET", `/${table}/invite`)).toEqual({ status: 200, game: "pilotta", names: ["Maria", "Giorgos"], started: true, full: false });
     expect(await call("GET", "/AAAAAAAAAAAA/invite")).toMatchObject({ status: 404 });
     const solo = await call("POST", "", "", { game: "pilotta" });
     expect(await call("GET", `/${solo.table}/invite`)).toMatchObject({ status: 404 });

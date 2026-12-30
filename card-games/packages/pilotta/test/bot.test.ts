@@ -9,7 +9,7 @@ function botGames(levels: BotLevel[], games: number, visit: (state: State, seat:
   const wins = [0, 0];
   for (let seed = firstSeed; seed < firstSeed + games; seed++) {
     const random = seededRandom(seed);
-    let state = pilotta.create(defaults({ target: 151 }), random);
+    let state = pilotta.create(defaults({ target: 151 }), random, 4);
     while (state.phase !== "gameOver") {
       const seat = pilotta.toAct(state);
       if (seat !== null) visit(state, seat);
@@ -33,7 +33,7 @@ describe("bots", () => {
   });
 
   it("do nothing when it is not their turn", () => {
-    const state = pilotta.create(defaults(), seededRandom(1));
+    const state = pilotta.create(defaults(), seededRandom(1), 4);
     for (const level of BOT_LEVELS) {
       expect(pilotta.botAction(state, (state.turn + 1) % 4, level, seededRandom(1))).toBe(null);
     }

@@ -340,7 +340,8 @@ const isRecord = (x: unknown): x is Record<string, unknown> => typeof x === "obj
 
 export const pilotta: GameModule<State, Action, View, Options, Hint, Review> = {
   id: "pilotta",
-  seats: 4,
+  seats: [4],
+  teamOf: (seat) => teamOf(seat as Seat),
 
   parseOptions(input) {
     const given = input === undefined ? {} : input;
@@ -421,7 +422,11 @@ export const pilotta: GameModule<State, Action, View, Options, Hint, Review> = {
     });
   },
 
-  isOver: (state) => state.phase === "gameOver",
+  outcome({ winner, scores }) {
+    if (winner === null) return null;
+    const teams = ([0, 1, 2, 3] as const).map(teamOf);
+    return { places: teams.map((team) => (team === winner ? 1 : 2)), scores: teams.map((team) => scores[team]) };
+  },
 
   toAct: (state) => (state.phase === "handOver" || state.phase === "gameOver" ? null : state.turn),
 

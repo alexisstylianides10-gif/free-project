@@ -66,7 +66,8 @@ export function scoreHand(facts: HandFacts, options: Options): HandScore {
   const exact = (team: Team) => cards(team) + declarations[team] + pilotta(team);
 
   const reached = exact(bidders);
-  const made = reached >= bid && (options.contract === "reach" || reached > exact(defenders));
+  // Without a trick the contract has failed, however much they declared.
+  const made = tricksWon[bidders] > 0 && reached >= bid && (options.contract === "reach" || reached > exact(defenders));
 
   const roundsSixUp = options.sixes === "bidders" ? bidders : facts.trumpJack;
   const tricks = (team: Team) => Math.floor((cards(team) + (roundsSixUp === team ? 4 : 3)) / 10);

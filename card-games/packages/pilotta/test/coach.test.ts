@@ -11,7 +11,7 @@ const cards = (text: string) => text.split(" ") as Card[];
 /** Plays a game with one bot level everywhere, calling `visit` before each move. */
 function play(level: "easy" | "medium" | "hard", seed: number, visit: (state: State, seat: number) => void = () => {}) {
   const random = seededRandom(seed);
-  let state = pilotta.create(defaults({ target: 151 }), random);
+  let state = pilotta.create(defaults({ target: 151 }), random, 4);
   while (state.phase !== "gameOver") {
     const seat = pilotta.toAct(state);
     if (seat !== null) visit(state, seat);
@@ -71,7 +71,7 @@ describe("hints", () => {
   });
 
   it("are only for the player whose turn it is", () => {
-    const state = pilotta.create(defaults(), seededRandom(1));
+    const state = pilotta.create(defaults(), seededRandom(1), 4);
     expect(pilotta.hint(state, (state.turn + 1) % 4, seededRandom(1))).toBe(null);
   });
 });
@@ -115,7 +115,7 @@ describe("the review", () => {
     // Everybody keeps quiet about everything.
     for (let seed = 1; ; seed++) {
       const random = seededRandom(seed);
-      let state = pilotta.create(defaults(), random);
+      let state = pilotta.create(defaults(), random, 4);
       let offered = [false, false, false, false];
       let deal = 1;
       while (state.phase !== "handOver" && state.phase !== "gameOver") {
@@ -142,7 +142,7 @@ describe("the review", () => {
     // Bots always declare. Look for hands with four of a kind, whose card order can differ.
     const bid = (seed: number) => {
       const random = seededRandom(seed);
-      let state = pilotta.create(defaults(), random);
+      let state = pilotta.create(defaults(), random, 4);
       while (state.phase !== "handOver" && state.phase !== "gameOver") {
         const next = pilotta.apply(state, state.turn, pilotta.botAction(state, state.turn, "medium", random)!, random);
         if (!next.ok) throw new Error(next.code);

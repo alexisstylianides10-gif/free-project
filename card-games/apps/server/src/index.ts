@@ -17,8 +17,8 @@ function newCode() {
 
 async function readBody(request: Request): Promise<string | null> {
   if (Number(request.headers.get("content-length")) > MAX_BODY) return null;
-  const text = await request.text();
-  return text.length > MAX_BODY ? null : text;
+  const bytes = await request.arrayBuffer();
+  return bytes.byteLength > MAX_BODY ? null : new TextDecoder().decode(bytes);
 }
 
 /** The JSON object in a request body. Anything else counts as an empty one. */
@@ -32,7 +32,7 @@ function parse(body: string): Record<string, unknown> {
 }
 
 /**
- * POST /api/tables               open a table      {game, options?, bots?: "easy"|"medium"|"hard", friends?: boolean}
+ * POST /api/tables               open a table      {game, options?, bots?: "easy"|"medium"|"hard", friends?: boolean, seats?: number, clock?: seconds for a move}
  * GET  /api/tables/:code/invite  who is there, for someone with the link
  * POST /api/tables/:code/join    take a seat       {name} at a table for friends
  *
@@ -40,6 +40,8 @@ function parse(body: string): Record<string, unknown> {
  * GET  /api/tables/:code         what I can see
  * POST /api/tables/:code/sit     change seats before the game    {seat}
  * POST /api/tables/:code/start   start the first game (host), or another one when it is over (anyone)
+ * POST /api/tables/:code/remove  take someone out (host)         {seat}
+ * POST /api/tables/:code/back    move for myself again, after bots did it for me
  * POST /api/tables/:code/react   show everyone a reaction       {reaction}
  * POST /api/tables/:code/leave   give up my seat
  * POST /api/tables/:code/actions make a move       {version, action}
@@ -64,10 +66,10 @@ export default {
 
     if (code === undefined) {
       if (method !== "POST") return error(405, "badMethod");
-      const { game, options, bots, friends } = parse(body);
+      const { game, options, bots, friends, seats, clock } = parse(body);
       if (typeof game !== "string") return error(400, "unknownGame");
       const table = newCode();
-      const opened = await env.TABLES.getByName(table).open({ game, options, bots, friends });
+      const opened = await env.TABLES.getByName(table).open({ game, options, bots, friends, seats, clock });
       return opened.status === 201 ? send({ status: 201, body: JSON.stringify({ table }) }) : send(opened);
     }
 
@@ -85,6 +87,10 @@ export default {
         return send(await table.sit(token, parse(body).seat));
       case "POST start":
         return send(await table.start(token));
+      case "POST remove":
+        return send(await table.remove(token, parse(body).seat));
+      case "POST back":
+        return send(await table.back(token));
       case "POST react":
         return send(await table.react(token, parse(body).reaction));
       case "POST leave":

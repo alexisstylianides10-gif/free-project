@@ -11,7 +11,7 @@ for (const level of BOT_LEVELS) {
   let choices = 0, mistakes = 0, bids = 0, slowest = 0, hands = 0;
   for (let g = 0; g < Number(games); g++) {
     const random = seededRandom(g + Number(first));
-    let state = pilotta.create(parsed.value, random);
+    let state = pilotta.create(parsed.value, random, 4);
     while (state.phase !== "gameOver") {
       const seat = pilotta.toAct(state);
       const action = seat === null ? ({ type: "nextHand" } as const) : pilotta.botAction(state, seat, seat === 0 ? level : "medium", random)!;

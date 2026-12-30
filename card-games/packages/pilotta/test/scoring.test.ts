@@ -102,6 +102,11 @@ describe("capot (section 9)", () => {
   it("leaves the defenders their declarations and pilotta", () => {
     expect(totals(80, 162, { ...all, declarations: [0, 50], pilotta: 1 })).toEqual([8 + 25, 7]);
   });
+  it("fails bidders without a trick, even if their declarations reach the bid", () => {
+    const hand = score(80, 0, { tricksWon: [0, 8], declarations: [100, 0] });
+    expect(hand).toMatchObject({ made: false, capot: 1 });
+    expect(hand.sheet.map((r) => r.total)).toEqual([0, 8 + 25 + 10]);
+  });
   it("gives 25 to the defenders if a capot still misses the bid", () => {
     expect(totals(260, 162, all)).toEqual([0, 26 + 25]);
   });

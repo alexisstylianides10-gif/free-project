@@ -12,7 +12,7 @@ let slowest = 0, passed = 0, hands = 0;
 for (let g = 0; g < Number(games); g++) {
   const random = seededRandom(g + Number(first));
   const side = g % 2; // the team that plays as `a`
-  let state = pilotta.create(parsed.value, random);
+  let state = pilotta.create(parsed.value, random, 4);
   let deals = 0;
   while (state.phase !== "gameOver") {
     const seat = pilotta.toAct(state);
