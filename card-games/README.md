@@ -5,17 +5,19 @@ Greek and Cypriot card games online. Version 1 is Cypriot Pilotta. The rules are
 | Folder | What it is |
 |---|---|
 | `packages/core` | The `GameModule` interface that every game implements, and shuffling. |
-| `packages/pilotta` | The Pilotta rules. Pure TypeScript with no UI or network code. |
-| `apps/server` | Cloudflare Worker. One Durable Object per table holds the cards and checks every move. |
-| `apps/bench` | A page for trying the rules by hand. Not part of the product. |
+| `packages/pilotta` | The Pilotta rules, and the bots in `src/bot`. Pure TypeScript with no UI or network code. |
+| `apps/server` | Cloudflare Worker. One Durable Object per table holds the cards, checks every move and moves the bots. It also serves the web app. |
+| `apps/web` | The web app (Preact), in Greek and English. Pilotta's screens are in `src/pilotta`. |
 
 ```bash
 npm install
-npm test                      # type check, engine tests, server tests
-npm run dev:server            # the server on http://localhost:8787
-npm run build -w @cards/bench # writes apps/bench/dist/index.html
+npm test      # type check, build, engine and bot tests, server tests
+npm run dev   # the whole app on http://localhost:8787
+npm run build # apps/web/dist (the site) and apps/web/dist-preview (one page, no server)
 ```
 
 **Secrecy:** game state holds every hand and must never leave the server. Send players only what `viewFor(state, seat)` returns.
 
-**Adding a game:** implement `GameModule` in a new package and add it to `apps/server/src/games.ts`.
+**Bots:** a bot receives only `BotInput`: its own view, and the tricks already played. Easy plays partly at random. Medium follows simple rules. Hard imagines 60 to 80 deals that fit what it has seen and picks the move that scores best on average. `packages/pilotta/tools` holds the scripts that fitted the bidding and that play the levels against each other; bundle them with esbuild to run them.
+
+**Adding a game:** implement `GameModule` in a new package and add it to `apps/server/src/games.ts`, then add its screens to `apps/web`.
