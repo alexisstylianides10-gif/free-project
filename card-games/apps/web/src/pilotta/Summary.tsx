@@ -14,6 +14,8 @@ interface Props {
   onNext: () => void;
   onLeave: () => void;
   onReview: () => void;
+  /** A game of the journey, which leads back to the map. */
+  journey: boolean;
   children?: preact.ComponentChildren;
 }
 
@@ -29,7 +31,7 @@ function Counted({ from, to }: { from: number; to: number }) {
 }
 
 /** The score sheet after a hand, and the end of the game. */
-export function Summary({ view, busy, problem, movedOn, t, onNext, onLeave, onReview, children }: Props) {
+export function Summary({ view, busy, problem, movedOn, t, onNext, onLeave, onReview, journey, children }: Props) {
   const { contract, made, reached, capot, sheet } = view.result!;
   const us = teamOf(view.seat);
   const them = otherTeam(us);
@@ -73,8 +75,17 @@ export function Summary({ view, busy, problem, movedOn, t, onNext, onLeave, onRe
         <button type="button" class="plain" onClick={onReview}>{over ? t.reviewGame : t.reviewHand}</button>
         {(movedOn || problem) && <p class="moved-on" role="status">{problem ? t.moveFailed : movedOn}</p>}
         <div class="buttons">
-          {over && <button type="button" class="plain" onClick={onLeave}>{t.leave}</button>}
-          <button type="button" class="main" autofocus disabled={busy} onClick={onNext}>{over ? t.again : t.nextHand}</button>
+          {over && journey && view.winner === us ? (
+            <>
+              <button type="button" class="plain" disabled={busy} onClick={onNext}>{t.tryAgain}</button>
+              <button type="button" class="main" autofocus onClick={onLeave}>{t.toMap}</button>
+            </>
+          ) : (
+            <>
+              {over && <button type="button" class="plain" onClick={onLeave}>{journey ? t.toMap : t.leave}</button>}
+              <button type="button" class="main" autofocus disabled={busy} onClick={onNext}>{over ? (journey ? t.tryAgain : t.again) : t.nextHand}</button>
+            </>
+          )}
         </div>
       </section>
     </div>

@@ -16,6 +16,10 @@ import {
 } from "@cards/pilotta";
 import type { Reaction } from "@cards/core";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { Face, type Look, type Mood } from "../Face.tsx";
+import { PARTNER, REGULARS, STOPS, type Stop, earn, starsFor } from "../journey.ts";
+import { StarRow } from "../Journey.tsx";
+import type { Language } from "../strings.ts";
 import { FACES, ReactionRow, type Said } from "../Reactions.tsx";
 import { play } from "../sound.ts";
 import type { Strings } from "../strings.ts";
@@ -37,6 +41,9 @@ interface Props {
   /** Starts another game at this table. */
   start: () => Promise<string | null>;
   onLeave: () => void;
+  /** Set when this is a game of the journey. */
+  stop: Stop | undefined;
+  language: Language;
   said: Said;
   onReact: (reaction: Reaction) => void;
 }
@@ -140,9 +147,21 @@ function useNotice() {
   return [notice, setNotice] as const;
 }
 
+/** Which character plays a bot's seat. Among friends it goes by seat, so that everyone calls a bot the same. */
+const characterAt = (screen: Screen<unknown>, stop: Stop | undefined, seat: number) =>
+  stop ? [PARTNER, stop.rivals[0], PARTNER, stop.rivals[1]][(seat - screen.seat + 4) % 4]! : REGULARS[seat]!;
+
 /** What to call each seat. Your own name is "You". */
-const namesAt = (screen: Screen<unknown>, t: Strings) =>
-  screen.players.map((p, seat) => (seat === screen.seat ? t.you : (p.kind === "person" && p.name) || t.botNames[seat]!));
+const namesAt = (screen: Screen<unknown>, stop: Stop | undefined, language: Language, t: Strings) =>
+  screen.players.map((p, seat) => (seat === screen.seat ? t.you : (p.kind === "person" && p.name) || characterAt(screen, stop, seat).name[language]));
+
+/** What a bot says about a trick worth many points. */
+function chatter(trick: Play[], worth: number, winner: Play["seat"], me: Play["seat"]): [seat: number, reaction: Reaction] | null {
+  if (worth < 25) return null;
+  const partner = nextSeat(nextSeat(me));
+  if (teamOf(winner) !== teamOf(me)) return [winner, "haha"];
+  return winner === me ? [partner, "bravo"] : [trick.findLast((p) => teamOf(p.seat) !== teamOf(me))!.seat, "ouch"];
+}
 
 /** There is someone else to talk to. */
 const company = ({ players }: Screen<unknown>) => players.filter((p) => p.kind === "person").length > 1;
@@ -170,15 +189,17 @@ export function Game(props: Props) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState(false);
   const [reviewing, setReviewing] = useState(false);
-  const names = namesAt(screen, t);
+  const names = namesAt(screen, props.stop, props.language, t);
   useEffect(() => {
     if (!hand) return;
     const us = teamOf(hand.view.seat);
     const { sheet } = hand.view.result!;
+    if (stop && hand.view.winner !== null) earn(stop.id, starsFor(hand.view.scores[us], hand.view.scores[otherTeam(us)], hand.view.winner === us));
     if (hand.view.winner !== null) play(hand.view.winner === us ? "gameWon" : "handLost");
     else play(sheet[us].total > sheet[otherTeam(us)].total ? "handWon" : "handLost");
   }, [hand?.key]);
 
+  const { stop, language } = props;
   const next = async () => {
     if (!hand || busy) return;
     if (!movedOn) {
@@ -198,7 +219,8 @@ export function Game(props: Props) {
     <>
       <Play key={screen.round} {...props} names={names} />
       {hand && (
-        <Summary key={hand.key} view={hand.view} busy={busy} problem={problem} movedOn={movedOn ? (hand.round === screen.round ? t.movedOn : t.gameMovedOn) : null} t={t} onNext={next} onLeave={props.onLeave} onReview={() => setReviewing(true)}>
+        <Summary key={hand.key} view={hand.view} busy={busy} problem={problem} movedOn={movedOn ? (hand.round === screen.round ? t.movedOn : t.gameMovedOn) : null} t={t} onNext={next} onLeave={props.onLeave} onReview={() => setReviewing(true)} journey={stop !== undefined}>
+          {stop && hand.view.winner === teamOf(hand.view.seat) && <Earned view={hand.view} stop={stop} language={language} t={t} />}
           {company(screen) && (
             <>
               <ReactionRow t={t} onReact={props.onReact} />
@@ -221,7 +243,22 @@ export function Game(props: Props) {
   );
 }
 
+/** Stars for a win on the journey, and what comes next. */
+function Earned({ view, stop, language, t }: { view: View; stop: Stop; language: Language; t: Strings }) {
+  const us = teamOf(view.seat);
+  const stars = starsFor(view.scores[us], view.scores[otherTeam(us)], true);
+  const next = STOPS[STOPS.indexOf(stop) + 1];
+  return (
+    <div class="earned">
+      <StarRow count={stars} label={t.starCount(stars)} />
+      <p>{t.beaten(stop.place[language])} {next ? t.nextOpen(next.place[language]) : t.islandDone}</p>
+    </div>
+  );
+}
+
 interface SeatProps {
+  look: Look;
+  mood: Mood;
   view: View;
   seat: number;
   name: string;
@@ -231,11 +268,17 @@ interface SeatProps {
   children?: preact.ComponentChildren;
 }
 
-function Seat({ view, seat, name, player, friends, t, children }: SeatProps) {
+function Seat({ look, mood, view, seat, name, player, friends, t, children }: SeatProps) {
   const side = ["me", "right", "top", "left"][(seat - view.seat + 4) % 4]!;
   const playing = view.phase !== "handOver" && view.phase !== "gameOver";
   return (
     <div class={`seat ${side} ${playing && view.turn === seat ? "turn" : ""}`}>
+      {side !== "me" && (player.kind === "person" ? <span class="initial" aria-hidden="true">{[...name][0]}</span> : <Face look={look} mood={mood} />)}
+      {side !== "me" && (
+        <span class="backs" aria-hidden="true">
+          {Array.from({ length: view.handSizes[seat]! }, (_, i) => <i key={i} />)}
+        </span>
+      )}
       <span class="name">
         <span class="who">{name}</span>
         {side !== "me" && player.kind === "person" && !player.here && <small class="away">{t.away}</small>}
@@ -243,17 +286,12 @@ function Seat({ view, seat, name, player, friends, t, children }: SeatProps) {
         {side === "top" && <small>{t.partner}</small>}
         {view.dealer === seat && <small>{t.toDeal}</small>}
       </span>
-      {side !== "me" && (
-        <span class="backs" aria-hidden="true">
-          {Array.from({ length: view.handSizes[seat]! }, (_, i) => <i key={i} />)}
-        </span>
-      )}
       {children}
     </div>
   );
 }
 
-function Play({ screen, t, send, hint: askHint, names, said: reactions, onReact }: Props & { names: string[] }) {
+function Play({ screen, stop, t, send, hint: askHint, names, said: reactions, onReact }: Props & { names: string[] }) {
   const { view, players, friends } = screen;
   const alone = !company(screen);
   const [reacting, setReacting] = useState(false);
@@ -323,6 +361,14 @@ function Play({ screen, t, send, hint: askHint, names, said: reactions, onReact 
     else setLifted(card);
   };
 
+  const worth = resting && trump ? resting.reduce((sum, p) => sum + cardPoints(p.card, trump), 0) + (view.tricksWon[0] + view.tricksWon[1] === 8 ? 10 : 0) : 0;
+  // Among friends the bots keep quiet.
+  const quip = alone && resting && winner !== null ? chatter(resting, worth, winner, view.seat) : null;
+  const moodOf = (seat: Play["seat"]): Mood => {
+    if (winner !== null) return teamOf(winner) === teamOf(seat) ? "happy" : worth >= 10 ? "sad" : "calm";
+    return view.turn === seat && !finished ? "thinking" : "calm";
+  };
+
   /** What this seat said last, as a speech bubble. */
   const said = (seat: number): preact.ComponentChildren => {
     if (view.phase === "bidding" || view.phase === "closed") {
@@ -338,7 +384,7 @@ function Play({ screen, t, send, hint: askHint, names, said: reactions, onReact 
     return null;
   };
   const bubble = (seat: number) => {
-    const reaction = reactions[seat];
+    const reaction = reactions[seat] ?? (quip?.[0] === seat ? quip[1] : undefined);
     if (reaction) return <span key={reaction} class="bubble reaction"><i aria-hidden="true">{FACES[reaction]}</i> {t.reactions[reaction]}</span>;
     const words = said(seat);
     return words ? <span class="bubble">{words}</span> : null;
@@ -348,8 +394,8 @@ function Play({ screen, t, send, hint: askHint, names, said: reactions, onReact 
     const player = players[seat]!;
     return player.kind === "person" && !player.here;
   };
-  const place = (seat: number) => (
-    <Seat view={view} seat={seat} name={names[seat]!} player={players[seat]!} friends={friends} t={t}>{bubble(seat)}</Seat>
+  const place = (seat: Play["seat"]) => (
+    <Seat look={characterAt(screen, stop, seat).look} mood={moodOf(seat)} view={view} seat={seat} name={names[seat]!} player={players[seat]!} friends={friends} t={t}>{bubble(seat)}</Seat>
   );
   const status = finished
     ? ""
@@ -363,7 +409,7 @@ function Play({ screen, t, send, hint: askHint, names, said: reactions, onReact 
   const shown = view.tricksWon[0] + view.tricksWon[1] === 1 && !resting ? view.shown : [];
   const seats = [view.seat];
   while (seats.length < 4) seats.push(nextSeat(seats.at(-1)!));
-  const [me, right, top, left] = seats as [number, number, number, number];
+  const [me, right, top, left] = seats as [Play["seat"], Play["seat"], Play["seat"], Play["seat"]];
 
   return (
     <main class="game">
@@ -400,7 +446,7 @@ function Play({ screen, t, send, hint: askHint, names, said: reactions, onReact 
               <CardFace card={p.card} />
             </span>
           ))}
-          {resting && trump && <b class={`gain ${teamOf(winner!) === us ? "ours" : ""}`} aria-hidden="true">+{resting.reduce((sum, p) => sum + cardPoints(p.card, trump), 0) + (view.tricksWon[0] + view.tricksWon[1] === 8 ? 10 : 0)}</b>}
+          {resting && trump && <b class={`gain ${teamOf(winner!) === us ? "ours" : ""}`} aria-hidden="true">+{worth}</b>}
         </div>
         {shown.length > 0 && plays.length === 0 && (
           <ul class="shown">

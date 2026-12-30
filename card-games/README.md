@@ -24,6 +24,8 @@ npm run build # apps/web/dist (the site) and apps/web/dist-preview (one page, no
 
 **Coach:** `packages/pilotta/src/coach` gives hints and reviews finished hands with the hard bot's reasoning, and works out why from facts about the table. Like the bots, it judges only by what the player could know. The server refuses hints when more than one person is at the table. Lessons are data in `apps/web/src/pilotta/lessons.ts`, and the engine decides their answers.
 
+**Journey:** the stops, opponents and star rules are in `apps/web/src/journey.ts`, and faces are drawn in `apps/web/src/Face.tsx`. Progress is kept on the device only, so clearing the browser clears the stars. The server knows nothing about it.
+
 **Game feel:** sounds are made in the browser (`apps/web/src/sound.ts`), so there are no audio files. Reactions are a fixed list in `packages/core`, are never stored, and are limited to one a second per player. All motion stops when the device asks for reduced motion.
 
 **Online:** https://card-games.alexis-stylianides10.workers.dev is the Cloudflare Worker `card-games`. Cloudflare builds it from this repository, but only when someone starts the build by hand: Workers & Pages, `card-games`, Deployments. A push does not change the live site. Publishing briefly drops open connections, and players reconnect to their tables by themselves.

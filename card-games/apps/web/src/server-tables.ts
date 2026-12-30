@@ -60,6 +60,7 @@ function seatAt<V, A, H, R>({ table, token, friends }: Saved): Seat<V, A, H, R> 
   };
 
   return {
+    id: table,
     invite: friends ? `${location.origin}/t/${table}` : null,
 
     watch(onScreen, onLink, onReaction) {

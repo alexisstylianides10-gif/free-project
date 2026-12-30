@@ -60,6 +60,7 @@ export function localTables<S extends { version: number }, V, A, O, H, R>(game: 
       }
 
       return {
+        id: `preview${cryptoRandom(1e9)}`,
         invite: friends ? "https://example.com/t/PREVIEW" : null,
         watch(onScreen, onLink, onReaction) {
           show = onScreen;

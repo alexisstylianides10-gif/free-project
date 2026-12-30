@@ -34,6 +34,8 @@ export interface Invite {
 
 /** A seat at a table, wherever the table is kept. */
 export interface Seat<V, A, Hint = unknown, Review = unknown> {
+  /** Tells tables apart on this device. */
+  readonly id: string;
   /** The link that brings friends to this table. Null when playing alone. */
   readonly invite: string | null;
   watch(onScreen: (screen: Screen<V>) => void, onLink: (link: Link) => void, onReaction: (seat: number, reaction: Reaction) => void): () => void;

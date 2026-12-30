@@ -1,7 +1,10 @@
 import { BOT_LEVELS, type BotLevel } from "@cards/core";
 import { OPTION_VALUES, type Action, type Hint, type Review, type View } from "@cards/pilotta";
 import { useEffect, useState } from "preact/hooks";
+import { Face } from "./Face.tsx";
 import { InviteButton, JoinScreen, Lobby, NameScreen } from "./Friends.tsx";
+import { Journey } from "./Journey.tsx";
+import { ALL_STARS, STOPS, type Stop, countStars, savedStars, setOut, stopOf } from "./journey.ts";
 import { CardFace } from "./pilotta/Card.tsx";
 import { Game } from "./pilotta/Game.tsx";
 import { Lessons } from "./pilotta/Lessons.tsx";
@@ -22,6 +25,7 @@ export function App({ tables }: { tables: Tables<View, Action, Hint, Review> }) 
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [learning, setLearning] = useState(false);
+  const [travelling, setTravelling] = useState(false);
   /** Choosing a name before opening a table for friends. */
   const [naming, setNaming] = useState(false);
   /** The table whose link was opened. */
@@ -58,6 +62,13 @@ export function App({ tables }: { tables: Tables<View, Action, Hint, Review> }) 
   };
   const open = (name?: string) => enter(() => tables.open({ game: "pilotta", bots: setup.level, options: { target: setup.target } }, name));
 
+  const visit = (stop: Stop) =>
+    enter(async () => {
+      const opened = await tables.open({ game: "pilotta", bots: stop.level, options: { target: stop.target } });
+      setOut(opened.id, stop.id);
+      return opened;
+    });
+
   const languageButton = (short: boolean) => (
     <button type="button" class="language" lang={language === "en" ? "el" : "en"} aria-label={t.otherLanguage} onClick={() => setLanguage(language === "en" ? "el" : "en")}>
       {short ? t.otherLanguageShort : t.otherLanguage}
@@ -65,9 +76,12 @@ export function App({ tables }: { tables: Tables<View, Action, Hint, Review> }) 
   );
 
   if (seat) {
+    const stop = stopOf(seat.id);
     return (
       <TableScreen
         seat={seat}
+        stop={stop}
+        language={language}
         pretend={tables.pretend}
         t={t}
         languageButton={languageButton(true)}
@@ -75,6 +89,7 @@ export function App({ tables }: { tables: Tables<View, Action, Hint, Review> }) 
         onLeave={() => {
           seat.leave();
           home();
+          setTravelling(stop !== undefined);
         }}
         onGone={() => {
           seat.leave();
@@ -105,8 +120,16 @@ export function App({ tables }: { tables: Tables<View, Action, Hint, Review> }) 
       </>
     );
   }
+  if (travelling) {
+    return (
+      <>
+        <nav class="corner">{languageButton(false)}</nav>
+        <Journey t={t} language={language} busy={busy} problem={problem} onPlay={(stop) => void visit(stop)} onBack={() => { setProblem(null); setTravelling(false); }} />
+      </>
+    );
+  }
   return (
-    <Home t={t} setup={setup} onSetup={setSetup} busy={busy} problem={problem} languageButton={languageButton(false)} onPlay={() => void open()} onFriends={() => { setProblem(null); setNaming(true); }} resume={tables.resume()} onResume={setSeat} onLearn={() => setLearning(true)} />
+    <Home t={t} setup={setup} onSetup={setSetup} busy={busy} problem={problem} languageButton={languageButton(false)} onPlay={() => void open()} onFriends={() => { setProblem(null); setNaming(true); }} resume={tables.resume()} onResume={setSeat} onLearn={() => setLearning(true)} onJourney={() => { setProblem(null); setTravelling(true); }} />
   );
 }
 
@@ -122,9 +145,10 @@ interface HomeProps {
   resume: PilottaSeat | null;
   onResume: (seat: PilottaSeat) => void;
   onLearn: () => void;
+  onJourney: () => void;
 }
 
-function Home({ t, setup, onSetup, busy, problem, languageButton, onPlay, onFriends, resume, onResume, onLearn }: HomeProps) {
+function Home({ t, setup, onSetup, busy, problem, languageButton, onPlay, onFriends, resume, onResume, onLearn, onJourney }: HomeProps) {
   return (
     <main class="home">
       <nav>{languageButton}</nav>
@@ -144,6 +168,12 @@ function Home({ t, setup, onSetup, busy, problem, languageButton, onPlay, onFrie
         }}
       >
         {resume && <button type="button" class="plain wide" onClick={() => onResume(resume)}>{t.resume}</button>}
+        <button type="button" class="quest" onClick={onJourney}>
+          <span class="quest-faces" aria-hidden="true">{[STOPS[0]!, STOPS[3]!, STOPS[6]!].map((s) => <Face key={s.id} look={s.rivals[0].look} mood="happy" />)}</span>
+          <span><b>{t.journey}</b><small>{t.journeyNote}</small></span>
+          <span class="quest-stars">★ {countStars(savedStars())}/{ALL_STARS}</span>
+        </button>
+        <h2>{t.quick}</h2>
         <fieldset class="levels">
           <legend>{t.whoToPlay}</legend>
           {BOT_LEVELS.map((level) => (
@@ -194,6 +224,8 @@ function MuteButton({ t }: { t: Strings }) {
 }
 
 interface TableProps {
+  stop: Stop | undefined;
+  language: Language;
   seat: PilottaSeat;
   t: Strings;
   languageButton: preact.ComponentChildren;
@@ -204,7 +236,7 @@ interface TableProps {
   onGone: () => void;
 }
 
-function TableScreen({ seat, pretend, t, languageButton, onHome, onLeave, onGone }: TableProps) {
+function TableScreen({ seat, stop, language, pretend, t, languageButton, onHome, onLeave, onGone }: TableProps) {
   const [screen, setScreen] = useState<Screen<View> | null>(null);
   const [link, setLink] = useState<Link>("live");
   const [round, setRound] = useState(0);
@@ -237,7 +269,7 @@ function TableScreen({ seat, pretend, t, languageButton, onHome, onLeave, onGone
         </span>
       </div>
       {screen?.view ? (
-        <Game screen={screen as Screen<View> & { view: View }} t={t} send={seat.send} hint={seat.hint} review={seat.review} start={seat.start} said={said} onReact={seat.react} onLeave={onLeave} />
+        <Game stop={stop} language={language} screen={screen as Screen<View> & { view: View }} t={t} send={seat.send} hint={seat.hint} review={seat.review} start={seat.start} said={said} onReact={seat.react} onLeave={onLeave} />
       ) : screen && seat.invite ? (
         <Lobby screen={screen} link={seat.invite} pretend={pretend} t={t} onSit={seat.sit} onStart={seat.start} />
       ) : (
