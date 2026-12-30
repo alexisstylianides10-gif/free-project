@@ -503,12 +503,16 @@ svg.person { display: block; width: 100%; border-radius: 50%; }
 
 /* ---------- choosing a game ---------- */
 .home nav { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.games { display: flex; gap: 4px; padding: 3px; border-radius: 15px; background: var(--deep); }
+.games { display: flex; flex-wrap: wrap; justify-content: center; min-width: 0; gap: 4px; padding: 3px; border-radius: 15px; background: var(--deep); }
 .games button { min-height: 44px; padding: 6px 14px; border-radius: 12px; color: #fff; font-weight: 700; }
 .games button[aria-pressed="true"] { background: var(--lemon); color: var(--ink); }
 .home h1.long { font-size: clamp(46px, 14.5vw, 80px); }
 .targets.halves { grid-template-columns: 1fr 1fr; }
 .targets.thirds { grid-template-columns: repeat(3, 1fr); }
+
+@media (max-width: 420px) {
+  .games button { padding-inline: 9px; font-size: 16px; }
+}
 
 /* ---------- jokers and small cards ---------- */
 .joker-mark .sea { fill: var(--sea); } .joker-mark .lemon { fill: var(--lemon); stroke: #d3a512; } .joker-mark .tint { fill: var(--red); } .joker-mark .ink { fill: var(--deep); }
@@ -664,7 +668,7 @@ svg.person { display: block; width: 100%; border-radius: 50%; }
 .king .fan .card.barred .face { opacity: 0.5; }
 .king .fan .card.advised { box-shadow: 0 0 0 4px var(--lemon); }
 .ten-hands { color: var(--ink); }
-.ten-hands summary { min-height: 44px; display: flex; align-items: center; justify-content: center; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.ten-hands summary { min-height: 44px; display: flex; align-items: center; justify-content: center; text-align: center; font-weight: 700; text-decoration: underline; cursor: pointer; }
 .ten-hands ul { display: grid; gap: 6px; padding: 12px 14px; border-radius: 14px; background: #fff; text-align: left; font-size: 16px; }
 .ten-hands li { display: grid; line-height: 1.2; }
 .sheet .king-sheet { table-layout: fixed; font-size: 15px; }
@@ -710,4 +714,41 @@ svg.person { display: block; width: 100%; border-radius: 50%; }
   .bar { pointer-events: none; }
   .bar > * { pointer-events: auto; }
   .king .splash strong { font-size: 24px; }
+}
+
+/* ---------- xeri ---------- */
+.heap { position: absolute; left: 50%; top: 58%; width: 0; height: 0; }
+.heap > .card { position: absolute; left: calc(var(--card-w) / -2); top: calc(var(--card-h) / -2); }
+.heap > .first { transform: translateX(calc((var(--i) - 1.5) * var(--card-w) * 0.8)); animation: dealt-in 0.3s calc(var(--i) * 90ms) ease-out backwards; }
+.heap > .under { --at: translate(var(--a), var(--b)) rotate(var(--turn)); transform: var(--at); background: #dbe7f0; }
+.heap > .below { transform: translate(-13%, -7%) rotate(-6deg); }
+.heap > .played { --x: 0px; --y: 0px; }
+.heap > .still { animation: gather 0.38s 1.08s ease-in forwards; }
+.heap > .played.still { animation: arrive 0.22s ease-out, gather 0.38s 1.08s ease-in forwards; }
+.heap .many { position: absolute; z-index: 3; top: calc(var(--card-h) / 2 + 10px); transform: translateX(-50%); padding: 2px 12px; border-radius: 12px; background: var(--deep); color: #fff; font-size: 16px; white-space: nowrap; }
+.heap .many.lone { background: var(--lemon); color: var(--ink); }
+.heap .gain { top: calc(var(--card-h) / 2 + 8px); white-space: nowrap; font-size: 22px; }
+.nothing { position: absolute; display: grid; place-items: center; width: var(--card-w); height: var(--card-h); left: calc(var(--card-w) / -2); top: calc(var(--card-h) / -2); padding: 6px; border: 2px dashed rgb(255 255 255 / 0.6); border-radius: 10px; color: #fff; text-align: center; font-size: 14px; font-weight: 700; line-height: 1.15; }
+.xeri .felt { --card-w: clamp(66px, 13dvh, 112px); }
+.xeri .splash strong { font-size: 46px; }
+.xeri .splash.ours { background: var(--lemon); }
+.sheet .xeri-sheet thead th, .sheet .xeri-sheet td { padding-left: 14px; }
+.xeri .splash.ours span { color: var(--ink); }
+.xeri .score .tricks { white-space: nowrap; font-size: clamp(13px, 3.7vw, 15px); }
+.xeri .fan .card.advised { box-shadow: 0 0 0 4px var(--lemon); }
+
+@media (max-height: 700px) and (max-width: 700px) {
+  .xeri .status-row { display: flex; }
+  .xeri .felt { --card-w: clamp(58px, 11dvh, 72px); min-height: 190px; }
+  .heap { top: 63%; }
+  .heap > .first { transform: translateX(calc((var(--i) - 1.5) * var(--card-w) * 0.55)); }
+}
+@media (max-height: 520px) and (min-width: 560px) {
+  .xeri .felt { --card-w: 74px; }
+  .heap { top: 62%; }
+  .heap .many, .heap .gain { top: 0; left: calc(var(--card-w) * 0.75); transform: none; animation: none; }
+  .heap .first ~ .many { left: calc(var(--card-w) * 1.85); }
+  .xeri .fan { --card-w: 70px; padding-top: 6px; height: 86px; margin-bottom: 0; }
+  .xeri .hint { top: 60px; bottom: auto; left: 8px; right: auto; width: min(300px, 38vw); }
+  .xeri .splash strong { font-size: 30px; }
 }

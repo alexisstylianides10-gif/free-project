@@ -1,10 +1,10 @@
 # Xeri (Ξερή): rules for the app
 
-**Status: draft, waiting for approval.** No code yet.
+**Status: approved on 30 December 2026, with every ★ default.** The engine in `packages/xeri` follows this document.
 
 Xeri is a quick game of matching. Everyone plays cards onto one pile. Match the top card and the whole pile is yours. Match a card that lies there **alone** and you make a *xeri*, which is worth the most.
 
-- Rules marked **[Qn]** differ between sources. The text shows my suggested default. The choices are in [section 7](#7-house-rules-please-choose).
+- Rules marked **[Qn]** differ between sources. The text shows the approved default. The choices are in [section 7](#7-house-rules).
 - The rules follow Pagat's page on Xeri, written with two Greek players. Cyprus also has a related game, Bastra. See **[Q1]**.
 
 ---
@@ -68,9 +68,9 @@ Ana takes 30 cards. Among them are 11 aces, kings, queens, jacks and tens, one o
 
 The first side to have **101 points** at the end of a round wins. **[Q7]** If both have 101 or more, the higher score wins. If they are equal, another round is played.
 
-## 7. House rules: please choose
+## 7. House rules
 
-★ is what I suggest.
+★ is the approved default.
 
 | | Question | Options |
 |---|---|---|

@@ -1,5 +1,5 @@
 {
   "name": "@cards/server", "version": "0.0.0", "private": true, "type": "module",
   "scripts": { "dev": "wrangler dev", "test": "vitest run" },
-  "dependencies": { "@cards/core": "*", "@cards/biriba": "*", "@cards/king": "*", "@cards/pilotta": "*" }
+  "dependencies": { "@cards/core": "*", "@cards/biriba": "*", "@cards/king": "*", "@cards/xeri": "*", "@cards/pilotta": "*" }
 }

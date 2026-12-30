@@ -41,6 +41,10 @@ export function useFlight(card: string | undefined) {
   return { from, target };
 }
 
+/** Where a player sits, seen from `me`. With two players the other one sits opposite. */
+export const sideOf = (seat: number, me: number, seats: number) =>
+  seats === 2 ? (seat === me ? "me" : "top") : (["me", "right", "top", "left"] as const)[(seat - me + 4) % 4]!;
+
 interface SeatProps {
   look: Look;
   mood: Mood;
@@ -58,7 +62,7 @@ interface SeatProps {
 
 /** Someone at the table, with their cards face down. */
 export function Seat({ look, mood, view, seat, name, player, friends, partners, countdown, t, children }: SeatProps) {
-  const side = ["me", "right", "top", "left"][(seat - view.seat + 4) % 4]!;
+  const side = sideOf(seat, view.seat, view.handSizes.length);
   const playing = view.phase !== "handOver" && view.phase !== "gameOver";
   return (
     <div class={`seat ${side} ${playing && view.turn === seat ? "turn" : ""}`}>
