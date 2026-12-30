@@ -27,12 +27,17 @@ const save = (list: Saved[]) => {
 const remember = (saved: Saved) => save([saved, ...load().filter((s) => s.table !== saved.table)]);
 const forget = (table: string) => save(load().filter((s) => s.table !== table));
 
+/** Going through a whole hand takes the server longer than a move does. */
+const verbTime = (path: string) => (path.includes("/review/") ? 60_000 : 12_000);
+
 async function call(method: string, path: string, body?: unknown, token?: string) {
   const response = await fetch(`/api/tables${path}`, {
     method,
     headers: token ? { authorization: `Bearer ${token}` } : {},
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     // Leaving still reaches the server if the page is closed right after.
+    // On a bad connection a reply can get lost. Better to say so than to wait for ever.
+    signal: AbortSignal.timeout(verbTime(path)),
     keepalive: path.endsWith("/leave"),
   });
   return { status: response.status, body: await response.json() };

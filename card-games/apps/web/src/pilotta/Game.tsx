@@ -17,7 +17,7 @@ import {
 import type { Reaction } from "@cards/core";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { Face, type Look, type Mood } from "../Face.tsx";
-import { PARTNER, REGULARS, STOPS, type Stop, earn, starsFor } from "./journey.ts";
+import { PARTNER, STOPS, type Stop, earn, starsFor } from "./journey.ts";
 import { StarRow } from "./Journey.tsx";
 import type { Language } from "../strings.ts";
 import { FACES, ReactionRow, type Said } from "../Reactions.tsx";
@@ -25,11 +25,15 @@ import { play } from "../sound.ts";
 import type { Strings } from "../strings.ts";
 import type { Player, Screen, Seat as TableSeat } from "../table.ts";
 import { ClockBar, type Countdown, useClock } from "../Clock.tsx";
+import { Company } from "../Company.tsx";
+import { Score } from "../Score.tsx";
+import { company, useDealing, useFinishedHand, useNext, useNotice, useSending } from "../table-hooks.ts";
+import { REGULARS } from "../regulars.ts";
 import { Bidding } from "./Bidding.tsx";
-import { CardFace, SuitMark, cardName } from "./Card.tsx";
+import { CardFace, SuitMark, cardName } from "../Card.tsx";
 import { sortHand } from "./sort.ts";
 import { Review } from "./Review.tsx";
-import { Rich } from "./Rich.tsx";
+import { Rich } from "../Rich.tsx";
 import { Summary } from "./Summary.tsx";
 import { moveText, whyText } from "./advice.ts";
 
@@ -62,17 +66,6 @@ function useRestingTrick(view: View): Play[] | null {
     return () => clearTimeout(timer);
   }, [key, resting]);
   return resting ? view.lastTrick : null;
-}
-
-/** True for a moment after a new deal, while the cards fly in. */
-function useDealing(deal: number) {
-  const [dealt, setDealt] = useState(0);
-  useEffect(() => {
-    play("deal");
-    const timer = setTimeout(() => setDealt(deal), 900);
-    return () => clearTimeout(timer);
-  }, [deal]);
-  return dealt !== deal;
 }
 
 /** Sounds for whatever changed since the last view. */
@@ -132,17 +125,6 @@ function ContractSplash({ view, name, t }: { view: View; name: string; t: String
   );
 }
 
-/** Shows a short message and then takes it away. */
-function useNotice() {
-  const [notice, setNotice] = useState<string | null>(null);
-  useEffect(() => {
-    if (!notice) return;
-    const timer = setTimeout(() => setNotice(null), 2600);
-    return () => clearTimeout(timer);
-  }, [notice]);
-  return [notice, setNotice] as const;
-}
-
 /** Which character plays a bot's seat. Among friends it goes by seat, so that everyone calls a bot the same. */
 const characterAt = (screen: Screen<unknown>, stop: Stop | undefined, seat: number) =>
   stop ? [PARTNER, stop.rivals[0], PARTNER, stop.rivals[1]][(seat - screen.seat + 4) % 4]! : REGULARS[seat]!;
@@ -159,32 +141,10 @@ function chatter(trick: Play[], worth: number, winner: Play["seat"], me: Play["s
   return winner === me ? [partner, "bravo"] : [trick.findLast((p) => teamOf(p.seat) !== teamOf(me))!.seat, "ouch"];
 }
 
-/** There is someone else to talk to. */
-const company = ({ players }: Screen<unknown>) => players.filter((p) => p.kind === "person").length > 1;
-
-/** Everyone reads the score at their own speed, so a finished hand stays until this player closes it. */
-function useFinishedHand({ view, round }: Screen<View> & { view: View }) {
-  const [kept, setKept] = useState<{ key: string; view: View; round: number } | null>(null);
-  const [closed, setClosed] = useState("");
-  const [rested, setRested] = useState("");
-  const key = `${round}.${view.sheet.length}`;
-  const done = view.result !== null;
-  useEffect(() => {
-    if (!done) return;
-    setKept({ key, view, round });
-    const timer = setTimeout(() => setRested(key), REST);
-    return () => clearTimeout(timer);
-  }, [key, done]);
-  const hand = kept && kept.key !== closed && (rested === kept.key || kept.key !== key || !done) ? kept : null;
-  return { hand, movedOn: hand !== null && (hand.key !== key || !done), close: () => setClosed(kept?.key ?? "") };
-}
-
 export function Game(props: Props) {
   const { screen, t } = props;
-  const { send, start, review, react } = props.seat;
-  const { hand, movedOn, close } = useFinishedHand(screen);
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState(false);
+  const { review, react } = props.seat;
+  const { hand, movedOn, close } = useFinishedHand(screen, REST);
   const [reviewing, setReviewing] = useState(false);
   const names = namesAt(screen, props.stop, props.language, t);
   useEffect(() => {
@@ -197,20 +157,7 @@ export function Game(props: Props) {
   }, [hand?.key]);
 
   const { stop, language } = props;
-  const next = async () => {
-    if (!hand || busy) return;
-    if (!movedOn) {
-      setBusy(true);
-      const error = await (hand.view.winner === null ? send(hand.view.version, { type: "nextHand" }) : start());
-      setBusy(false);
-      // Someone else may have been quicker, which is just as good.
-      const failed = error !== null && error !== "outOfDate" && error !== "alreadyStarted";
-      setProblem(failed);
-      if (failed) return;
-    }
-    setProblem(false);
-    close();
-  };
+  const { next, busy, problem } = useNext(props.seat, hand, movedOn, close);
 
   return (
     <>
@@ -218,13 +165,7 @@ export function Game(props: Props) {
       {hand && (
         <Summary key={hand.key} view={hand.view} busy={busy} problem={problem} movedOn={movedOn ? (hand.round === screen.round ? t.movedOn : t.gameMovedOn) : null} t={t} onNext={next} onLeave={props.onLeave} onReview={() => setReviewing(true)} journey={stop !== undefined}>
           {stop && hand.view.winner === teamOf(hand.view.seat) && <Earned view={hand.view} stop={stop} language={language} t={t} />}
-          {company(screen) && (
-            <>
-              {screen.wins && screen.wins.some((w) => w.wins > 0) && <p class="wins">{t.winsHere} {screen.wins.map((w) => `${w.name} ${w.wins}`).join(" · ")}</p>}
-              <ReactionRow t={t} onReact={react} />
-              <p class="heard" role="status">{Object.entries(props.said).map(([seat, r]) => `${names[Number(seat)]}: ${FACES[r]} ${t.reactions[r]}`).join("  ")}</p>
-            </>
-          )}
+          <Company screen={screen} names={names} said={props.said} onReact={react} t={t} />
         </Summary>
       )}
       {hand && reviewing && (
@@ -304,7 +245,7 @@ function Play({ screen, stop, t, seat: { send, hint: askHint, react: onReact }, 
   useTableSounds(view, resting);
   const [notice, setNotice] = useNotice();
   const [lifted, setLifted] = useState<Card | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useSending(view.version);
   const [declined, setDeclined] = useState("");
 
   const [hint, setHint] = useState<{ version: number; hint: Hint } | null>(null);
@@ -416,7 +357,7 @@ function Play({ screen, stop, t, seat: { send, hint: askHint, react: onReact }, 
   return (
     <main class="game">
       <header class="scores">
-        <Score name={t.we} score={view.scores[us]} target={view.options.target} tricks={view.tricksWon[us]} t={t} show={view.phase === "playing"} />
+        <Score name={t.we} score={view.scores[us]} target={view.options.target} note={view.phase === "playing" ? t.tricksWon(view.tricksWon[us]) : ""} />
         <div class="contract">
           {view.contract && (
             <>
@@ -428,7 +369,7 @@ function Play({ screen, stop, t, seat: { send, hint: askHint, react: onReact }, 
             </>
           )}
         </div>
-        <Score name={t.they} score={view.scores[otherTeam(us)]} target={view.options.target} tricks={view.tricksWon[otherTeam(us)]} t={t} show={view.phase === "playing"} />
+        <Score name={t.they} score={view.scores[otherTeam(us)]} target={view.options.target} note={view.phase === "playing" ? t.tricksWon(view.tricksWon[otherTeam(us)]) : ""} />
       </header>
 
       <div class="felt">
@@ -481,8 +422,8 @@ function Play({ screen, stop, t, seat: { send, hint: askHint, react: onReact }, 
       {advice && (
         <div class="hint" role="status">
           <p>
-            <strong>{t.suggest} <Rich text={moveText(advice.action, t)} suits={t.suits} /></strong>
-            <Rich text={whyText(advice.why, t)} suits={t.suits} />
+            <strong>{t.suggest} <Rich text={moveText(advice.action, t)} t={t} /></strong>
+            <Rich text={whyText(advice.why, t)} t={t} />
           </p>
         </div>
       )}
@@ -531,16 +472,5 @@ function Play({ screen, stop, t, seat: { send, hint: askHint, react: onReact }, 
         ))}
       </div>
     </main>
-  );
-}
-
-function Score({ name, score, target, tricks, t, show }: { name: string; score: number; target: number; tricks: number; t: Strings; show: boolean }) {
-  return (
-    <div class="score">
-      <span>{name}</span>
-      <strong>{score}<small>/{target}</small></strong>
-      <i class="race" style={{ "--share": Math.min(1, score / target) }} aria-hidden="true" />
-      <span class="tricks">{show ? t.tricksWon(tricks) : ""}</span>
-    </div>
   );
 }

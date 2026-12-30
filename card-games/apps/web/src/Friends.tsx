@@ -1,5 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
-import type { Strings } from "./strings.ts";
+import type { Language, Strings } from "./strings.ts";
 import { uiOf } from "./games.ts";
 import { type Invite, SIDES, type Screen } from "./table.ts";
 
@@ -59,6 +59,7 @@ export function NameScreen({ t, title, note, action, problem, busy, onName, onBa
 }
 
 interface JoinProps {
+  language: Language;
   t: Strings;
   look: () => Promise<Invite>;
   problem: string | null;
@@ -68,7 +69,7 @@ interface JoinProps {
 }
 
 /** What a friend sees after opening the link. */
-export function JoinScreen({ t, look, ...rest }: JoinProps) {
+export function JoinScreen({ t, language, look, ...rest }: JoinProps) {
   const [invite, setInvite] = useState<Invite | "gone" | "failed" | null>(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -87,7 +88,7 @@ export function JoinScreen({ t, look, ...rest }: JoinProps) {
     );
   }
   const note = invite.full ? t.fullNote : invite.started ? t.startedNote : undefined;
-  return <NameScreen t={t} title={invite.names.length > 0 ? uiOf(invite.game).words(t).invitedBy(t.list(invite.names)) : t.invited} note={note} action={t.join} {...rest} />;
+  return <NameScreen t={t} title={invite.names.length > 0 ? uiOf(invite.game).words(t, language).invitedBy(t.list(invite.names)) : t.invited} note={note} action={t.join} {...rest} />;
 }
 
 /** Hands the link to the phone's share sheet, or copies it where there is none. */
@@ -148,7 +149,7 @@ export function Lobby({ screen, link, words, pretend, t, onSit, onRemove, onStar
 
   return (
     <main class="lobby">
-      <h1>{t.lobbyTitle}</h1>
+      <h1>{screen.players.length === 2 ? t.lobbyForTwo : t.lobbyTitle}</h1>
       {partners && <p>{t.partnersNote}</p>}
       <div class="places">
         {SIDES[players.length]!.map((side, i) => {

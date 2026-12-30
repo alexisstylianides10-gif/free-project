@@ -1,15 +1,12 @@
-import type { Card } from "@cards/pilotta";
 import { useEffect, useRef, useState } from "preact/hooks";
-import type { Language, Strings } from "../strings.ts";
+import type { Language, Strings } from "./strings.ts";
 import { CardFace, cardName } from "./Card.tsx";
-import { LESSONS, type Lesson, type Step } from "./lessons.ts";
+import type { Lesson, Step } from "./lesson.ts";
 import { Rich } from "./Rich.tsx";
 
-const DONE = "cards.lessons";
-
-function readDone(): string[] {
+function readDone(key: string): string[] {
   try {
-    const list: unknown = JSON.parse(localStorage.getItem(DONE) ?? "[]");
+    const list: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
     return Array.isArray(list) ? list.filter((x) => typeof x === "string") : [];
   } catch {
     return [];
@@ -17,31 +14,34 @@ function readDone(): string[] {
 }
 
 interface Props {
+  lessons: readonly Lesson[];
+  /** Where this device keeps the names of finished lessons. */
+  saved: string;
   t: Strings;
   language: Language;
   onClose: () => void;
 }
 
-export function Lessons({ t, language, onClose }: Props) {
-  const [done, setDone] = useState(readDone);
+export function Lessons({ lessons, saved, t, language, onClose }: Props) {
+  const [done, setDone] = useState(() => readDone(saved));
   const [open, setOpen] = useState<Lesson | null>(null);
 
   const finish = (lesson: Lesson) => {
     const list = [...new Set([...done, lesson.id])];
     setDone(list);
     try {
-      localStorage.setItem(DONE, JSON.stringify(list));
+      localStorage.setItem(saved, JSON.stringify(list));
     } catch {}
-    setOpen(LESSONS[LESSONS.indexOf(lesson) + 1] ?? null);
+    setOpen(lessons[lessons.indexOf(lesson) + 1] ?? null);
   };
 
   if (open) return <LessonScreen key={open.id} lesson={open} t={t} language={language} onDone={() => finish(open)} onBack={() => setOpen(null)} />;
-  const next = LESSONS.find((l) => !done.includes(l.id));
+  const next = lessons.find((l) => !done.includes(l.id));
   return (
     <main class="learn">
       <h1>{t.learn}</h1>
       <ol class="lesson-list">
-        {LESSONS.map((lesson) => (
+        {lessons.map((lesson) => (
           <li key={lesson.id}>
             <button type="button" class={lesson === next ? "next" : ""} onClick={() => setOpen(lesson)}>
               <span>{lesson.title[language]}</span>
@@ -71,14 +71,14 @@ function LessonScreen({ lesson, t, language, onDone, onBack }: { lesson: Lesson;
 }
 
 function StepView({ step, t, language, last, onNext }: { step: Step; t: Strings; language: Language; last: boolean; onNext: () => void }) {
-  const [picked, setPicked] = useState<Card[]>([]);
+  const [picked, setPicked] = useState<string[]>([]);
   const [chosen, setChosen] = useState<number | null>(null);
   const [answer, setAnswer] = useState<"good" | "bad" | null>(null);
   const text = useRef<HTMLParagraphElement>(null);
   useEffect(() => text.current?.focus(), []);
   const solved = step.kind === "tell" || answer === "good";
 
-  const tap = (card: Card) => {
+  const tap = (card: string) => {
     if (solved) return;
     if (step.kind === "pick") {
       setPicked([card]);
@@ -93,16 +93,16 @@ function StepView({ step, t, language, last, onNext }: { step: Step; t: Strings;
     setAnswer(step.hand.every((c) => step.right(c) === picked.includes(c)) ? "good" : "bad");
   };
 
-  const row = (cards: Card[], live: boolean, name: string) => (
+  const row = (cards: string[], live: boolean, name: string) => (
     <div class={`lesson-cards ${name}`} style={{ "--n": cards.length }}>
-      {cards.map((card) => {
+      {cards.map((card, i) => {
         const mark = picked.includes(card) ? (answer ? answer : "picked") : "";
         return live ? (
-          <button key={card} type="button" class={`card ${mark}`} aria-label={cardName(card, t)} aria-pressed={picked.includes(card)} onClick={() => tap(card)}>
+          <button key={i} type="button" class={`card ${mark}`} aria-label={cardName(card, t)} aria-pressed={picked.includes(card)} onClick={() => tap(card)}>
             <CardFace card={card} />
           </button>
         ) : (
-          <span key={card} class="card" role="img" aria-label={cardName(card, t)}><CardFace card={card} /></span>
+          <span key={i} class="card" role="img" aria-label={cardName(card, t)}><CardFace card={card} /></span>
         );
       })}
     </div>
@@ -112,8 +112,8 @@ function StepView({ step, t, language, last, onNext }: { step: Step; t: Strings;
   const shown = step.kind === "tell" || step.kind === "choose" ? step.cards : undefined;
   return (
     <>
-      <p class="lesson-text" tabIndex={-1} ref={text}><Rich text={step.text[language]} suits={t.suits} /></p>
-      {step.trump && (step.trick || hand) && <p class="lesson-trump">{t.trump}: <Rich text={`{${step.trump}}`} suits={t.suits} /></p>}
+      <p class="lesson-text" tabIndex={-1} ref={text}><Rich text={step.text[language]} t={t} /></p>
+      {step.trump && (step.trick || hand) && <p class="lesson-trump">{t.trump}: <Rich text={`{${step.trump}}`} t={t} /></p>}
       {step.trick && (
         <section>
           {hand && <h2>{t.onTable}</h2>}
@@ -136,14 +136,14 @@ function StepView({ step, t, language, last, onNext }: { step: Step; t: Strings;
                 setAnswer(i === step.right ? "good" : "bad");
               }}
             >
-              <Rich text={option[language]} suits={t.suits} />
+              <Rich text={option[language]} t={t} />
             </button>
           ))}
         </div>
       )}
       <div class="lesson-foot">
         <p class={`answer ${answer ?? ""}`} role="status">
-          {answer && step.kind !== "tell" && <Rich text={step[answer][language]} suits={t.suits} />}
+          {answer && step.kind !== "tell" && <Rich text={step[answer][language]} t={t} />}
         </p>
         {solved ? (
           <button type="button" class="main wide" onClick={onNext}>{last ? t.finishLesson : t.next}</button>

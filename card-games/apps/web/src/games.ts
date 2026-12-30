@@ -1,4 +1,5 @@
 import type { ComponentType } from "preact";
+import { biribaUI } from "./biriba/index.tsx";
 import { pilottaUI } from "./pilotta/index.tsx";
 import type { Said } from "./Reactions.tsx";
 import type { Language, Strings } from "./strings.ts";
@@ -9,6 +10,8 @@ export interface StartProps {
   t: Strings;
   language: Language;
   languageButton: preact.ComponentChildren;
+  /** Changes to another game. */
+  gamePicker: preact.ComponentChildren;
   busy: boolean;
   /** Why the last try to open a table failed. */
   problem: string | null;
@@ -38,11 +41,11 @@ export interface BoardProps {
 /** A game's half of the web app. Lobbies, links, names, clocks and history are shared by all games. */
 export interface GameUI {
   id: string;
-  words(t: Strings): { title: string; share: string; invitedBy: (names: string) => string };
+  words(t: Strings, language: Language): { title: string; share: string; invitedBy: (names: string) => string };
   Start: ComponentType<StartProps>;
   Board: ComponentType<BoardProps>;
 }
 
 /** Every game with screens. Adding one means adding it here and in the server's games.ts. */
-export const gameUIs: readonly GameUI[] = [pilottaUI];
+export const gameUIs: readonly GameUI[] = [pilottaUI, biribaUI];
 export const uiOf = (id: string) => gameUIs.find((g) => g.id === id) ?? gameUIs[0]!;

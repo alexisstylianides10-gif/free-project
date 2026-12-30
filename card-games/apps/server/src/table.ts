@@ -51,7 +51,7 @@ interface Stored {
   clock: number;
   /** When the last move was made. */
   movedAt: number;
-  /** When the clock of the player to move began to run. Null while it does not. */
+  /** From when the clock of the player to move runs. Null while it does not. */
   clockFrom: number | null;
   /** The latest finished games, oldest first. Their final states are stored beside the table. */
   played: Played[];
@@ -139,7 +139,7 @@ export class Table extends DurableObject<Env> {
     table.revision++;
     table.touched = Date.now();
     if (!this.#isAwaited(table)) table.clockFrom = null;
-    else table.clockFrom ??= table.touched;
+    else table.clockFrom ??= Math.max(table.touched, table.movedAt + games.get(table.game)!.pause(table.state!));
     await this.ctx.storage.put("table", table);
     await this.ctx.storage.setAlarm(this.#nextAlarm(table));
     for (const socket of this.ctx.getWebSockets()) this.#show(table, socket);
@@ -186,7 +186,7 @@ export class Table extends DurableObject<Env> {
   /** When the time of the player to move is up. Null if no clock is running. */
   #timeUp(table: Stored): number | null {
     if (!table.clock || table.clockFrom === null) return null;
-    return Math.max(table.clockFrom, table.movedAt + games.get(table.game)!.pause(table.state!)) + table.clock * 1000;
+    return table.clockFrom + table.clock * 1000;
   }
 
   /** The earliest moment a bot may make the next move, or null if only a person can. */
@@ -215,10 +215,11 @@ export class Table extends DurableObject<Env> {
 
   /** Puts a new state on the table, and keeps a record when it ends the game. */
   async #moved(table: Stored, state: { version: number }) {
+    const rules = games.get(table.game)!;
+    if (rules.turnId(state) !== rules.turnId(table.state!)) table.clockFrom = null;
     table.state = state;
     table.movedAt = Date.now();
-    table.clockFrom = null;
-    const outcome = games.get(table.game)!.outcome(state);
+    const outcome = rules.outcome(state);
     if (!outcome) return;
     table.played.push({ round: table.round, ...outcome, players: table.chairs.map((c) => (c.kind === "person" ? c.name : null)) });
     table.played = table.played.slice(-GAMES_KEPT);
@@ -597,7 +598,7 @@ export class Table extends DurableObject<Env> {
         const action = rules.botAction(table.state!, seat, table.level, cryptoRandom);
         const next = rules.apply(table.state!, seat, action, cryptoRandom);
         if (!next.ok) throw new Error(`${table.level} bot made an illegal move: ${next.code}`);
-        if (standIn) chair.missed++;
+        if (standIn && rules.turnId(next.value) !== rules.turnId(table.state!)) chair.missed++;
         await this.#moved(table, next.value);
       } else if (!hostGone) {
         await this.ctx.storage.setAlarm(this.#nextAlarm(table));

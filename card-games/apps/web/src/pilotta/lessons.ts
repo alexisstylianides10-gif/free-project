@@ -7,31 +7,9 @@ import {
   legalCards,
   trickWinner,
 } from "@cards/pilotta";
-import type { Language } from "../strings.ts";
+import type { Lesson as AnyLesson, Text } from "../lesson.ts";
 
-/** {S} {H} {D} {C} in a text become suit marks. */
-export type Text = Record<Language, string>;
-
-interface Scene {
-  text: Text;
-  /** Cards on the table, in playing order, and who plays next is you. */
-  trick?: Card[];
-  trump?: Suit;
-}
-
-export type Step =
-  | (Scene & { kind: "tell"; cards?: Card[] })
-  /** Tap the one right card, in the trick or in your hand. */
-  | (Scene & { kind: "pick"; from: "trick" | "hand"; hand?: Card[]; right: (card: Card) => boolean; good: Text; bad: Text })
-  /** Tap every card that fits, then check. */
-  | (Scene & { kind: "pickAll"; hand: Card[]; right: (card: Card) => boolean; good: Text; bad: Text })
-  | (Scene & { kind: "choose"; cards?: Card[]; options: Text[]; right: number; good: Text; bad: Text });
-
-export interface Lesson {
-  id: string;
-  title: Text;
-  steps: Step[];
-}
+type Lesson = AnyLesson<Card>;
 
 const cards = (text: string) => text.split(" ") as Card[];
 const both = (text: string): Text => ({ en: text, el: text });

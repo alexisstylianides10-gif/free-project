@@ -27,6 +27,7 @@ const highest: GameModule<Secret, "show", object, object> = {
       ? { ok: true, value: { ...state, version: state.version + 1, turn: seat + 1, shown: state.shown.with(seat, state.hands[seat]!) } }
       : { ok: false, code: "notYourTurn" },
   viewFor: ({ version, hands, shown, turn }, seat) => ({ version, turn, shown, hand: hands[seat] }),
+  turnId: ({ turn }) => turn,
   toAct: ({ turn, hands }) => (turn < hands.length ? turn : null),
   outcome: ({ turn, hands }) => (turn < hands.length ? null : { places: hands.map((h) => 1 + hands.filter((o) => o > h).length), scores: hands }),
   pause: () => 0,

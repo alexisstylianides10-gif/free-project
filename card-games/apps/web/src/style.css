@@ -500,3 +500,140 @@ svg.person { display: block; width: 100%; border-radius: 50%; }
 .past small { font-size: 15px; color: var(--quiet); overflow-wrap: anywhere; }
 .past time { font-size: 15px; color: var(--quiet); text-align: right; white-space: nowrap; }
 .past .note { font-size: 15px; }
+
+/* ---------- choosing a game ---------- */
+.home nav { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.games { display: flex; gap: 4px; padding: 3px; border-radius: 15px; background: var(--deep); }
+.games button { min-height: 44px; padding: 6px 14px; border-radius: 12px; color: #fff; font-weight: 700; }
+.games button[aria-pressed="true"] { background: var(--lemon); color: var(--ink); }
+.home h1.long { font-size: clamp(46px, 14.5vw, 80px); }
+.targets.halves { grid-template-columns: 1fr 1fr; }
+.targets.thirds { grid-template-columns: repeat(3, 1fr); }
+
+/* ---------- jokers and small cards ---------- */
+.joker-mark .sea { fill: var(--sea); } .joker-mark .lemon { fill: var(--lemon); stroke: #d3a512; } .joker-mark .tint { fill: var(--red); } .joker-mark .ink { fill: var(--deep); }
+.face.joker { color: var(--sea); }
+.face .joker-mark { position: absolute; right: 0.08em; bottom: 0.12em; width: 0.8em; }
+.small-card { display: inline-flex; align-items: center; justify-content: center; gap: 1px; min-width: 1.9em; padding: 2px 4px; border-radius: 5px; background: #fff; box-shadow: 0 0 0 1px #b7cde0; font-weight: 800; line-height: 1.2; white-space: nowrap; }
+.small-card.red { color: var(--red); } .small-card.black { color: var(--ink); }
+.small-card .suit { width: 0.8em; height: 0.8em; }
+.small-card .joker-mark { width: 1.2em; height: 1.2em; }
+.in-text { display: inline-flex; flex-wrap: wrap; gap: 3px; vertical-align: -0.25em; }
+.lesson-text .small-card .suit { background: none; padding: 0; width: 0.8em; height: 0.8em; vertical-align: 0; }
+
+/* ---------- biriba ---------- */
+.others { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; margin: 6px 10px 0; color: #fff; }
+.other { position: relative; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto auto; column-gap: 9px; align-content: start; align-items: center; min-width: 0; padding: 5px 4px 5px 6px; border-radius: 14px; line-height: 1.15; }
+.other.turn { background: var(--lemon); color: var(--ink); }
+.other .held { position: relative; grid-row: 1 / 3; }
+.other .person, .other .initial { width: 34px; height: 34px; box-shadow: 0 0 0 2px #fff; }
+.other .initial { font-size: 21px; }
+.held b { position: absolute; right: -6px; bottom: -4px; min-width: 23px; padding: 1px 4px; border-radius: 6px; background: #fff; color: var(--ink); font-size: 14px; font-weight: 800; text-align: center; box-shadow: 0 0 0 1.5px var(--deep); }
+.held .few { background: var(--red); color: #fff; }
+.other .who { font-weight: 700; font-size: 16px; align-self: end; }
+.other:not(:only-child) .who { font-size: clamp(13px, 3.7vw, 16px); letter-spacing: -0.02em; }
+.others:has(> :only-child) { justify-content: center; grid-auto-columns: minmax(0, 260px); }
+.other small { font-size: 13px; align-self: start; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.deed { grid-column: 1 / -1; min-height: 24px; margin-top: 5px; font-size: 14px; line-height: 1.2; display: flex; flex-wrap: wrap; align-items: center; gap: 0 5px; }
+.deed .small-card { padding-block: 1px; }
+.other .bubble { position: absolute; z-index: 6; top: 46px; left: 0; }
+.other:last-child:not(:first-child) .bubble { left: auto; right: 0; }
+
+.lawn { flex: 1; min-height: 84px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; margin: 6px 10px 0; }
+.groups { display: flex; flex-wrap: wrap; align-content: flex-start; align-items: center; gap: 6px 8px; padding: 6px 8px 8px; border-radius: 14px; background: rgb(8 32 56 / 0.28); color: #fff; }
+.groups.ours { background: rgb(255 210 63 / 0.2); flex: 1 0 auto; }
+.groups h2 { width: 100%; font-size: 14px; font-weight: 700; margin-bottom: -2px; }
+.groups p { font-size: 15px; }
+.strip { position: relative; display: inline-flex; align-items: stretch; gap: 1px; padding: 2px; border-radius: 8px; background: #8fb0c9; max-width: 100%; }
+.groups button.strip { min-height: 44px; }
+.strip .small-card { flex-direction: column; min-width: 21px; padding: 2px 1px; border-radius: 3px; box-shadow: none; font-size: 16px; line-height: 1; letter-spacing: -0.04em; }
+.strip .small-card .suit { width: 13px; height: 13px; }
+.strip .joker-mark { width: 17px; height: 26px; }
+.strip .wild { background: #ffe9a3; }
+.strip .fresh { background: #d9f2ff; animation: pop 0.25s ease-out; }
+.strip.clean { background: var(--lemon); box-shadow: 0 0 0 2px var(--lemon); }
+.strip.dirty { background: #ffe9a3; }
+.strip em { align-self: center; padding: 0 4px; color: var(--ink); font-style: normal; font-weight: 900; font-size: 15px; font-variant-numeric: tabular-nums; }
+.strip.fits, .strip.advised { box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--lemon); }
+.strip.fits { animation: glow 1.4s ease-in-out infinite; }
+.biriba .splash { top: 42%; padding: 14px 32px; background: var(--foam); color: var(--ink); z-index: 7; }
+.biriba .splash.ours { background: var(--lemon); }
+.biriba .splash strong { font-size: 42px; }
+.biriba .splash span { font-size: 24px; font-weight: 800; color: inherit; }
+
+.controls { display: flex; align-items: center; gap: 12px; min-height: 84px; margin: 6px 10px 0; }
+.controls > .pile, .ways .strip { flex: none; }
+.pile, .deck { --card-w: 52px; --card-h: 75px; }
+.deck i { display: grid; place-items: center; width: var(--card-w); height: var(--card-h); border-radius: 7px; color: #fff; font-style: normal; font-weight: 800; font-size: 20px; text-shadow: 0 0 4px var(--deep), 0 0 4px var(--deep); background: repeating-linear-gradient(45deg, #fff5 0 1px, transparent 1px 6px), repeating-linear-gradient(-45deg, #fff5 0 1px, transparent 1px 6px), var(--deep); box-shadow: 0 0 0 2px #fff; }
+.deck .none { background: none; box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.5); }
+.pile { position: relative; display: flex; min-width: var(--card-w); min-height: var(--card-h); border-radius: 7px; box-shadow: 0 0 0 2px rgb(255 255 255 / 0.5); }
+.pile:disabled { opacity: 1; }
+.pile .card + .card { margin-left: -29px; }
+.pile .card:last-of-type { animation: pop 0.2s ease-out; }
+.pile > b { position: absolute; right: -8px; top: -8px; min-width: 25px; padding: 1px 5px; border-radius: 8px; background: var(--red); color: #fff; font-weight: 800; font-size: 15px; }
+.moves { flex: 1; min-width: 0; display: grid; gap: 6px; color: #fff; text-align: center; }
+.moves button { min-height: 46px; padding: 6px 8px; font-size: 17px; line-height: 1.1; color: var(--ink); }
+.moves button[aria-disabled="true"] { background: #a9c0d1; color: #2b4256; box-shadow: none; }
+.ways { flex: 1; display: flex; flex-wrap: wrap; gap: 8px; }
+.ways .plain { flex: 1 1 auto; padding: 4px 8px; min-height: 48px; display: grid; place-items: center; }
+.sort { flex: none; min-width: 44px; height: 40px; padding: 0 6px; border-radius: 12px; background: #fff; font-size: 17px; white-space: nowrap; }
+.sort b { font-size: 14px; font-weight: 800; }
+
+/* The hand, in as many rows as it takes for every card to be easy to hit. */
+.fan { --card-w: clamp(66px, 19vw, 92px); --card-h: calc(var(--card-w) * 1.45); margin: 2px 10px 8px; padding-top: 12px; }
+.fan-row { --step: min(calc(var(--card-w) * 0.72), calc((100% - var(--card-w)) / max(1, var(--n) - 1))); position: relative; height: var(--card-h); }
+.fan-row:not(:last-child) { height: calc(var(--card-w) * 0.72); }
+.fan .card { position: absolute; bottom: auto; top: 0; left: calc(50% - (var(--step) * (var(--c) - 1) + var(--card-w)) / 2 + var(--step) * var(--i)); transition: transform 0.12s ease-out; }
+.fan.dealing .card { animation: dealt-in 0.3s calc(var(--i) * 50ms) ease-out backwards; }
+.fan .card.new { background: #d9f2ff; animation: dealt-in 0.24s ease-out; }
+.fan .card.lifted { transform: translateY(-12px); box-shadow: 0 0 0 3px var(--lemon), 0 6px 14px rgb(8 32 56 / 0.4); background: #fff3b8; }
+.fan .card:focus-visible { outline-offset: -4px; outline-color: var(--sea); }
+@keyframes dealt-in { from { transform: translateY(-40px); opacity: 0; } }
+.all-pile { display: flex; flex-wrap: wrap; gap: 6px; font-size: 20px; }
+.left-over summary { min-height: 44px; display: flex; align-items: center; font-weight: 700; cursor: pointer; text-decoration: underline; }
+.left-over dl { margin: 0; display: grid; gap: 8px; }
+.left-over dt { font-weight: 700; font-size: 15px; }
+.left-over dd { margin: 2px 0 0; display: flex; flex-wrap: wrap; gap: 4px; }
+.biriba .contract { min-width: 40px; }
+.biriba .score .tricks { white-space: nowrap; font-size: clamp(13px, 3.7vw, 15px); }
+.biriba .status-row .status { font-size: 16px; line-height: 1.2; }
+
+@media (max-height: 700px) and (max-width: 700px) {
+  .fan { --card-w: clamp(58px, 17vw, 68px); }
+  .biriba .deed { margin-top: 3px; }
+  /* The hint lies over the table here, so this row can stay. */
+  .biriba .status-row { display: flex; }
+  .biriba .status-row .status { font-size: 15px; padding-inline: 4px; }
+  .pile, .deck { --card-w: 46px; --card-h: 67px; }
+  .controls { min-height: 76px; }
+  .moves button { min-height: 44px; }
+  .moves { gap: 4px; }
+  .biriba .hint { position: absolute; z-index: 5; left: 0; right: 0; top: 96px; max-width: none; box-shadow: 0 6px 20px rgb(8 32 56 / 0.4); }
+}
+@media (min-width: 800px) {
+  .biriba .others, .biriba .lawn, .biriba .controls, .fan { width: min(100% - 20px, 860px); align-self: center; }
+  .lawn { flex-direction: row; }
+  .groups { flex: 1 1 0 !important; }
+  .moves { grid-auto-flow: column; grid-auto-columns: 1fr; }
+}
+/* A phone on its side: the table on the left, everything to press on the right. */
+@media (max-height: 520px) and (min-width: 560px) {
+  .biriba { display: grid; grid-template: "scores scores" auto "others controls" auto "lawn status" auto "lawn fan" 1fr / minmax(0, 1fr) minmax(0, 1.1fr); column-gap: 8px; }
+  .biriba .scores { grid-area: scores; }
+  .biriba .others { grid-area: others; width: auto; margin: 4px 0 0 8px; align-self: start; }
+  .biriba .other { grid-template-columns: auto 1fr; padding: 3px 5px; }
+  .biriba .other small { display: none; }
+  .biriba .other .held { grid-row: 1; }
+  .biriba .other .who { align-self: center; font-size: 14px; }
+  .biriba .deed { margin-top: 2px; min-height: 20px; font-size: 13px; }
+  .biriba .other .person, .biriba .other .initial { width: 30px; height: 30px; }
+  .biriba .lawn { grid-area: lawn; width: auto; min-height: 0; margin: 4px 0 6px 8px; flex-direction: column; }
+  .biriba .groups { flex: 0 0 auto !important; }
+  .biriba .controls { grid-area: controls; width: auto; margin: 4px 8px 0 0; min-height: 66px; }
+  .biriba .status-row { grid-area: status; margin: 0; }
+  .biriba .fan { grid-area: fan; width: auto; margin: 0 8px 4px 0; --card-w: 58px; }
+  .biriba .pile, .biriba .deck { --card-w: 42px; --card-h: 61px; }
+  .biriba .hint { top: 50px; bottom: auto; right: auto; left: 8px; width: calc(47% - 8px); }
+  .moves { grid-auto-flow: column; grid-auto-columns: 1fr; }
+  .biriba .fan-row:not(:last-child) { height: calc(var(--card-w) * 0.7); }
+}

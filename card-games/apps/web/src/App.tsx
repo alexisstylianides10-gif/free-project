@@ -1,13 +1,27 @@
 import { CLOCKS, type Clock } from "@cards/core";
 import { useEffect, useState } from "preact/hooks";
 import { InviteButton, JoinScreen, Lobby, NameScreen } from "./Friends.tsx";
-import { uiOf } from "./games.ts";
+import { gameUIs, uiOf } from "./games.ts";
 import { History } from "./History.tsx";
 import { finishedGames, remember, summarise } from "./history.ts";
 import { useReactions } from "./Reactions.tsx";
 import { isMuted, setMuted } from "./sound.ts";
 import { type Language, type Strings, firstLanguage, rememberLanguage, strings } from "./strings.ts";
 import { type AnySeat, type Link, type NewTable, Refused, type Screen, type Tables } from "./table.ts";
+
+const GAME = "cards.game";
+const savedGame = () => {
+  try {
+    return localStorage.getItem(GAME) ?? "";
+  } catch {
+    return "";
+  }
+};
+const saveGame = (id: string) => {
+  try {
+    localStorage.setItem(GAME, id);
+  } catch {}
+};
 
 /** Everything that is the same for every game. What differs comes from games.ts. */
 export function App({ tables }: { tables: Tables }) {
@@ -23,13 +37,14 @@ export function App({ tables }: { tables: Tables }) {
   const [seat, setSeat] = useState<AnySeat | null>(() => (invited ? tables.resume(invited) : null));
   const [left, setLeft] = useState<string | null>(null);
   const t = strings[language];
-  const game = uiOf("pilotta");
-  const words = game.words(t);
+  const [gameId, setGameId] = useState(savedGame);
+  const game = uiOf(gameId);
+  const words = game.words(t, language);
 
   useEffect(() => {
     rememberLanguage(language);
     document.title = words.title;
-  }, [language]);
+  }, [language, gameId]);
   useEffect(() => {
     if (seat || !invited) tables.address(seat);
   }, [seat, invited]);
@@ -91,7 +106,7 @@ export function App({ tables }: { tables: Tables }) {
       <>
         <nav class="corner">{languageButton(false)}</nav>
         {invited ? (
-          <JoinScreen t={t} look={() => tables.look(invited)} problem={problem} busy={busy} onName={(name) => enter(() => tables.join(invited, name))} onBack={home} />
+          <JoinScreen t={t} language={language} look={() => tables.look(invited)} problem={problem} busy={busy} onName={(name) => enter(() => tables.join(invited, name))} onBack={home} />
         ) : (
           <NameScreen t={t} title={t.playFriends} note={t.friendsNote} action={t.openTable} problem={problem} busy={busy} onName={(name) => enter(() => tables.open({ ...naming!, clock }, name))} onBack={home}>
             <fieldset class="clocks">
@@ -116,13 +131,21 @@ export function App({ tables }: { tables: Tables }) {
       </>
     );
   }
+  const gamePicker = (
+    <span class="games" role="group" aria-label={t.whichGame}>
+      {gameUIs.map((g) => (
+        <button key={g.id} type="button" aria-pressed={g === game} onClick={() => { setProblem(null); setLeft(null); setGameId(g.id); saveGame(g.id); }}>{g.words(t, language).title}</button>
+      ))}
+    </span>
+  );
   const resume = tables.resume();
   return (
     <game.Start
-      key={left}
+      key={`${game.id} ${left}`}
       t={t}
       language={language}
-      languageButton={languageButton(false)}
+      languageButton={languageButton(true)}
+      gamePicker={gamePicker}
       busy={busy}
       problem={problem}
       onCalm={() => setProblem(null)}
@@ -200,7 +223,7 @@ function TableScreen({ seat, language, pretend, t, languageButton, onHome, onLea
     <div class="table">
       <div class="bar">
         <button type="button" onClick={() => setLeaving(true)}>{t.leave}</button>
-        {link === "lost" ? <span role="status">{t.lost}</span> : canInvite && <InviteButton link={seat.invite!} words={words(t)} t={t} class="late" />}
+        {link === "lost" ? <span role="status">{t.lost}</span> : canInvite && <InviteButton link={seat.invite!} words={words(t, language)} t={t} class="late" />}
         <span class="tools">
           <MuteButton t={t} />
           {languageButton}
@@ -209,7 +232,7 @@ function TableScreen({ seat, language, pretend, t, languageButton, onHome, onLea
       {screen?.view ? (
         <Board screen={screen as Screen<unknown> & { view: {} }} seat={seat} t={t} language={language} said={said} onLeave={onLeave} />
       ) : screen && seat.invite ? (
-        <Lobby screen={screen} link={seat.invite} words={words(t)} pretend={pretend} t={t} onSit={seat.sit} onRemove={seat.remove} onStart={seat.start} />
+        <Lobby screen={screen} link={seat.invite} words={words(t, language)} pretend={pretend} t={t} onSit={seat.sit} onRemove={seat.remove} onStart={seat.start} />
       ) : (
         <main class="message"><p>{t.opening}</p></main>
       )}

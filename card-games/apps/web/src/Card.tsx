@@ -1,5 +1,12 @@
-import { type Card as CardId, type Suit, rankOf, suitOf } from "@cards/pilotta";
-import type { Strings } from "../strings.ts";
+import type { Strings } from "./strings.ts";
+
+export type Suit = "S" | "H" | "D" | "C";
+export type Rank = "A" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "T" | "J" | "Q" | "K";
+export const JOKER = "XX";
+
+// Every game writes a card as rank then suit, and a joker as XX.
+const rankOf = (card: string) => card[0] as Rank;
+const suitOf = (card: string) => card[1] as Suit;
 
 const SUIT_PATHS: Record<Suit, string> = {
   H: "M12 21.5C5 15.4 1.8 11.7 1.8 7.8 1.8 4.9 4 3 6.6 3 9 3 11 4.4 12 6.7 13 4.4 15 3 17.4 3 20 3 22.2 4.9 22.2 7.8 22.2 11.7 19 15.4 12 21.5Z",
@@ -59,9 +66,39 @@ function Portrait({ rank }: { rank: "K" | "Q" | "J" }) {
   );
 }
 
-export const cardName = (card: CardId, t: Strings) => t.card(t.ranks[rankOf(card)], t.suits[suitOf(card)]);
+export const cardName = (card: string, t: Strings) => (card === JOKER ? t.joker : t.card(t.ranks[rankOf(card)], t.suits[suitOf(card)]));
 
-export function CardFace({ card }: { card: CardId }) {
+/** A jester's cap with three bells. */
+function JokerMark() {
+  return (
+    <svg class="joker-mark" viewBox="0 0 60 54" aria-hidden="true">
+      <path class="sea" d="M10 44C8 28 4 20 2 14c8 0 14 4 18 10L30 4l10 20c4-6 10-10 18-10-2 6-6 14-8 30Z" />
+      <path class="lemon" d="M20 24 30 4l10 20-10 20Z" />
+      <path class="ink" d="M9 44h42v7H9Z" />
+      <circle class="lemon" cx="3" cy="13" r="4" /><circle class="tint" cx="30" cy="5" r="4.500" /><circle class="lemon" cx="57" cy="13" r="4" />
+    </svg>
+  );
+}
+
+/** Just the corner of a card, for groups on the table and cards named in a text. */
+export function SmallCard({ card, t, class: style = "" }: { card: string; t: Strings; class?: string }) {
+  const joker = card === JOKER;
+  return (
+    <b class={`small-card ${joker ? "joker" : isRed(suitOf(card)) ? "red" : "black"} ${style}`} role="img" aria-label={cardName(card, t)}>
+      {joker ? <JokerMark /> : <>{rankOf(card) === "T" ? "10" : rankOf(card)}<SuitMark suit={suitOf(card)} /></>}
+    </b>
+  );
+}
+
+export function CardFace({ card }: { card: string }) {
+  if (card === JOKER) {
+    return (
+      <span class="face joker" aria-hidden="true">
+        <span class="index"><b>★</b></span>
+        <JokerMark />
+      </span>
+    );
+  }
   const rank = rankOf(card);
   const suit = suitOf(card);
   return (

@@ -73,6 +73,8 @@ export interface State {
   picked: Card[];
   /** Cards each player holds that everyone saw them take from the pile. */
   known: Card[][];
+  /** Turns begun in this hand. */
+  turns: number;
   /** Turns begun with nothing left to draw. */
   late: number;
   /** Passes in a row. */
@@ -146,6 +148,7 @@ function dealHand(dealer: number, seats: number, random: RandomInt) {
     barred: null,
     picked: [],
     known: hands.map(() => []),
+    turns: 0,
     late: 0,
     passes: 0,
     events: [],
@@ -208,6 +211,7 @@ function endTurn(state: State) {
   Object.assign(state, { phase: "draw", mustUse: [], barred: null, picked: [] });
   if (state.deck.length === 0 && (state.passes === seats || state.late === LATE_TURNS * seats)) return finishHand(state, null);
   state.turn = (state.turn + 1) % seats;
+  state.turns++;
   if (state.deck.length === 0) state.late++;
   const biribaki = state.biribaki[teamOf(state.turn)];
   if (biribaki?.seat === state.turn) biribaki.fresh = false;
@@ -413,11 +417,13 @@ export const biriba: GameModule<State, Action, View, Options, Hint, never> = {
 
   toAct: (state) => (state.phase === "handOver" || state.phase === "gameOver" ? null : state.turn),
 
+  turnId: ({ deal, turns }) => deal * 1000 + turns,
+
   // Long enough to see what was put down, taken or thrown.
   pause(state) {
     const last = state.events.at(-1);
-    if (last?.type === "lay" || last?.type === "biribaki") return 1300;
-    return last?.type === "take" ? 1100 : 800;
+    if (last?.type === "lay" || last?.type === "biribaki") return 1100;
+    return last?.type === "take" ? 1000 : last?.type === "draw" ? 600 : 750;
   },
 
   botAction: (state, seat, level, random) => decide(botInput(state, seat), level, random),

@@ -430,6 +430,9 @@ export const pilotta: GameModule<State, Action, View, Options, Hint, Review> = {
 
   toAct: (state) => (state.phase === "handOver" || state.phase === "gameOver" ? null : state.turn),
 
+  // A declaration and the card after it are one turn.
+  turnId: ({ deal, calls, tricks, trick }) => deal * 1000 + calls.length * 40 + tricks.length * 4 + trick.length,
+
   // A finished trick stays on the table for a moment.
   pause: (state) => (state.phase === "playing" && state.trick.length === 0 && state.tricks.length > 0 ? 1900 : 900),
 

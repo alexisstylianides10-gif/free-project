@@ -1,8 +1,8 @@
 import { type View, otherTeam, teamOf } from "@cards/pilotta";
-import { useEffect, useState } from "preact/hooks";
 import { Celebration } from "../Celebration.tsx";
+import { Counted } from "../Counted.tsx";
 import type { Strings } from "../strings.ts";
-import { SuitMark } from "./Card.tsx";
+import { SuitMark } from "../Card.tsx";
 
 interface Props {
   view: View;
@@ -17,17 +17,6 @@ interface Props {
   /** A game of the journey, which leads back to the map. */
   journey: boolean;
   children?: preact.ComponentChildren;
-}
-
-/** Counts up from the score before this hand. */
-function Counted({ from, to }: { from: number; to: number }) {
-  const [shown, setShown] = useState(() => (matchMedia("(prefers-reduced-motion: reduce)").matches ? to : from));
-  useEffect(() => {
-    if (shown === to) return;
-    const timer = setTimeout(() => setShown(shown + Math.sign(to - shown)), shown === from ? 500 : Math.max(16, 700 / Math.abs(to - from)));
-    return () => clearTimeout(timer);
-  }, [shown, to]);
-  return <>{shown}</>;
 }
 
 /** The score sheet after a hand, and the end of the game. */

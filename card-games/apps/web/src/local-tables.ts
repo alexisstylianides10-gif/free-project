@@ -27,6 +27,8 @@ export function localTables(games: ReadonlyMap<string, AnyGame>): Tables {
       const friends = name !== undefined;
       let state: { version: number } | null = null;
       let missed = 0;
+      /** The turn the clock runs for, and when it is up. */
+      let timed = { turn: "", until: 0 };
       let round = 0;
       let revision = 0;
       let me = 0;
@@ -40,7 +42,9 @@ export function localTables(games: ReadonlyMap<string, AnyGame>): Tables {
         const seat = state && game.toAct(state);
         // As on the server: after two missed turns nobody waits any more.
         const asleep = missed >= 2;
-        const left = friends && clock && seat === me && !asleep ? clock * 1000 + game.pause(state!) : null;
+        const turn = state ? `${round}.${game.turnId(state)}` : "";
+        if (turn !== timed.turn && state) timed = { turn, until: Date.now() + game.pause(state) + clock * 1000 };
+        const left = friends && clock && seat === me && !asleep ? Math.max(0, timed.until - Date.now()) : null;
         players[me] = { ...(players[me] as Extract<Player, { kind: "person" }>), asleep };
         show?.({
           game: id, seat: me, revision: ++revision, friends, round, level: bots, options, players: [...players],
@@ -54,12 +58,13 @@ export function localTables(games: ReadonlyMap<string, AnyGame>): Tables {
         clearTimeout(timer);
         if (!show || !state || seat === null || (seat === me && left === null && !asleep)) return;
         timer = setTimeout(() => {
-          if (seat === me) missed++;
+          const before = game.turnId(state!);
           const move = game.apply(state!, seat, game.botAction(state!, seat, bots, cryptoRandom)!, cryptoRandom);
           if (!move.ok) throw new Error(move.code);
           state = move.value;
+          if (seat === me && game.turnId(state) !== before) missed++;
           next();
-        }, left ?? game.pause(state));
+        }, Math.max(left ?? 0, game.pause(state)));
       };
       const deal = () => {
         arrivals.forEach(clearTimeout);

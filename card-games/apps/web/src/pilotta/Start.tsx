@@ -4,17 +4,19 @@ import { useState } from "preact/hooks";
 import { Face } from "../Face.tsx";
 import type { StartProps } from "../games.ts";
 import type { NewTable } from "../table.ts";
-import { CardFace } from "./Card.tsx";
+import { CardFace } from "../Card.tsx";
 import { Journey } from "./Journey.tsx";
 import { ALL_STARS, STOPS, countStars, savedStars, setOut, stopOf } from "./journey.ts";
-import { Lessons } from "./Lessons.tsx";
+import type { Lesson } from "../lesson.ts";
+import { Lessons } from "../Lessons.tsx";
+import { LESSONS } from "./lessons.ts";
 
 /** Lasts until the page is closed, so that a second game keeps the choices of the first. */
 let chosen: { level: BotLevel; target: number } = { level: "easy", target: 301 };
 
 const table = (level: BotLevel, target: number): NewTable => ({ game: "pilotta", bots: level, options: { target } });
 
-export function Start({ t, language, languageButton, busy, problem, onCalm, onPlay, onFriends, onResume, onHistory, left }: StartProps) {
+export function Start({ t, language, languageButton, gamePicker, busy, problem, onCalm, onPlay, onFriends, onResume, onHistory, left }: StartProps) {
   const [setup, choose] = useState(chosen);
   const setSetup = (next: typeof chosen) => choose((chosen = next));
   const [learning, setLearning] = useState(false);
@@ -26,7 +28,7 @@ export function Start({ t, language, languageButton, busy, problem, onCalm, onPl
     return (
       <>
         <nav class="corner">{languageButton}</nav>
-        <Lessons t={t} language={language} onClose={() => setLearning(false)} />
+        <Lessons lessons={LESSONS as unknown as Lesson[]} saved="cards.lessons" t={t} language={language} onClose={() => setLearning(false)} />
       </>
     );
   }
@@ -40,7 +42,7 @@ export function Start({ t, language, languageButton, busy, problem, onCalm, onPl
   }
   return (
     <main class="home">
-      <nav>{languageButton}</nav>
+      <nav>{gamePicker}{languageButton}</nav>
       <div class="title">
         <div class="hero" aria-hidden="true">
           {(["JH", "KS", "QD", "AC"] as const).map((card, i) => (

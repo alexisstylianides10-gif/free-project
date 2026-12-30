@@ -2,8 +2,8 @@ import { type Mistake, type Review as HandReview, teamOf } from "@cards/pilotta"
 import { useEffect, useState } from "preact/hooks";
 import type { Strings } from "../strings.ts";
 import { moveText, whyText } from "./advice.ts";
-import { CardFace, cardName } from "./Card.tsx";
-import { Rich } from "./Rich.tsx";
+import { CardFace, cardName } from "../Card.tsx";
+import { Rich } from "../Rich.tsx";
 import { sortHand } from "./sort.ts";
 
 interface Props {
@@ -76,7 +76,7 @@ function MistakeCard({ mistake, hand, seat, names, t }: { mistake: Mistake; hand
     <article class="mistake">
       <h3>
         {where}
-        {contract && <span> · {t.trump} <Rich text={`{${contract.trump}}`} suits={t.suits} /> ({teamOf(contract.seat) === teamOf(seat as 0) ? t.we : t.they} {contract.points})</span>}
+        {contract && <span> · {t.trump} <Rich text={`{${contract.trump}}`} t={t} /> ({teamOf(contract.seat) === teamOf(seat as 0) ? t.we : t.they} {contract.points})</span>}
       </h3>
       {mistake.trick.length > 0 && (
         <div class="was-played">
@@ -88,14 +88,14 @@ function MistakeCard({ mistake, hand, seat, names, t }: { mistake: Mistake; hand
       <p class="had">
         <span class="label">{t.youHad}</span>
         {sortHand(mistake.hand, contract?.trump).map((c) => (
-          <b key={c} class={c === card(better) ? "good" : c === card(did) ? "bad" : ""}><Rich text={`${c[0] === "T" ? "10" : c[0]}{${c[1]}}`} suits={t.suits} /></b>
+          <b key={c} class={c === card(better) ? "good" : c === card(did) ? "bad" : ""}><Rich text={`${c[0] === "T" ? "10" : c[0]}{${c[1]}}`} t={t} /></b>
         ))}
       </p>
       <dl>
-        <div><dt>{t.youDid}</dt><dd><Rich text={moveText(did, t)} suits={t.suits} /></dd></div>
-        <div class="good"><dt>{t.betterMove}</dt><dd><Rich text={moveText(better, t)} suits={t.suits} /></dd></div>
+        <div><dt>{t.youDid}</dt><dd><Rich text={moveText(did, t)} t={t} /></dd></div>
+        <div class="good"><dt>{t.betterMove}</dt><dd><Rich text={moveText(better, t)} t={t} /></dd></div>
       </dl>
-      <p><Rich text={whyText(mistake.why, t)} suits={t.suits} /></p>
+      <p><Rich text={whyText(mistake.why, t)} t={t} /></p>
       {mistake.cost !== null && <p class="fine">{t.cost(Math.max(1, Math.round(mistake.cost)))}</p>}
     </article>
   );

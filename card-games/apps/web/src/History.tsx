@@ -24,7 +24,7 @@ export function History({ games, t, language, onBack }: { games: Finished[]; t: 
           <li key={f.id} class={f.place === 1 ? "won" : ""}>
             <b>{f.place === 1 ? t.wonShort : t.lostShort}</b>
             <span class="result">{f.scores.join(" – ")}</span>
-            <small>{uiOf(f.game).words(t).title} · {company(f, t)}</small>
+            <small>{uiOf(f.game).words(t, language).title} · {company(f, t)}</small>
             <time dateTime={new Date(f.at).toISOString()}>{day.format(f.at)}</time>
           </li>
         ))}

@@ -121,16 +121,15 @@ describe("the end of the hand", () => {
         hands: ["3C", "JD 2D 3D", "", ""],
         deck: "8D",
         turned: "9H",
-        groups: [[BIRIBA_H, "KS KS KH KH KD KD XX"], ["QS KS AS".replace("KS", "XX")]],
+        groups: [[BIRIBA_H, "KS KH KH KD KD KC XX"], ["QS KS AS"]],
         extra: { biribaki: [{ seat: 0, fresh: false }, null] },
       }),
       { type: "draw" },
     );
-    // A real K of spades is not left: both are in the set, so a wild card stands in for it here.
     const end = run({ ...state, hands: [cards("3C"), cards("JD 2D 3D"), [], []] }, throws("3C"));
     const [a, b] = end.results[0]!.sheet;
     expect(a).toEqual({ biribas: 550, table: 130, hand: 0, closing: 100, biribaki: 0, total: 780 });
-    expect(b).toEqual({ biribas: 0, table: 10 + 15 + 20, hand: -25, closing: 0, biribaki: -100, total: -80 });
+    expect(b).toEqual({ biribas: 0, table: 35, hand: -25, closing: 0, biribaki: -100, total: -90 });
   });
   it("does not count a biribaki nobody has played from, but takes 100 for it", () => {
     const state = position({

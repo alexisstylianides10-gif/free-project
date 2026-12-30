@@ -46,6 +46,8 @@ export interface GameModule<State extends { version: number }, Action, View, Opt
   viewFor(state: State, seat: number): View;
   /** Whose move the game is waiting for. Null if it waits for anyone, or is over. */
   toAct(state: State): number | null;
+  /** Different for every turn. The clock runs for a whole turn, however many moves it takes. */
+  turnId(state: State): number;
   /** Null until the whole game is over. */
   outcome(state: State): Outcome | null;
   /** Milliseconds people need to take in the last move before the next one. */

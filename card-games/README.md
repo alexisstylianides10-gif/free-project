@@ -1,13 +1,14 @@
 # Card games
 
-Greek and Cypriot card games online. Version 1 is Cypriot Pilotta. The rules are in [RULES.md](RULES.md).
+Greek and Cypriot card games online. The games so far are Cypriot Pilotta ([rules](RULES.md)) and Biriba ([rules](RULES-BIRIBA.md)).
 
 | Folder | What it is |
 |---|---|
 | `packages/core` | What every game must provide (`GameModule`), and shuffling. The server knows games only through it. |
 | `packages/pilotta` | The Pilotta rules, and the bots in `src/bot`. Pure TypeScript with no UI or network code. |
 | `apps/server` | Cloudflare Worker. One Durable Object per table holds the cards, checks every move and moves the bots. It also serves the web app. |
-| `apps/web` | The web app (Preact), in Greek and English. `src` holds what all games share: lobby, links, clock, history. Pilotta's own screens are in `src/pilotta`. |
+| `packages/biriba` | The same for Biriba. `src/groups.ts` knows what cards go together, and `src/turn.ts` what a player may do in a turn. |
+| `apps/web` | The web app (Preact), in Greek and English. `src` holds what all games share: lobby, links, clock, history. Each game's own screens and words are in a folder with its name. |
 
 ```bash
 npm install
@@ -22,11 +23,13 @@ npm run build # apps/web/dist (the site) and apps/web/dist-preview (one page, no
 
 **Friends:** opening a table for friends returns a code, and the link `/t/CODE` is all a friend needs. People gather in a lobby, choose seats, and the host starts. Bots take empty seats, and a friend who arrives late takes over a bot's seat. Each person has a secret token in their browser, which brings them back to their seat after a refresh or a lost connection. After 45 seconds away (90 if the line dies without closing), a bot moves for them, but only while somebody else is there waiting. Someone who comes back without the token gets the seat by typing the same name, once a bot would be moving for them. So keep the link among friends: it is the only lock. If the host is gone for 45 seconds, someone else becomes the host. The host can take people out of the lobby.
 
-**Clock:** the host picks no limit, 30 seconds, 60 seconds (the default) or 2 minutes for each move. It runs only while someone else is waiting. When it runs out a bot makes that one move. After two missed turns in a row nobody waits for that player any more, until they come back or press "I'm back". Games against bots have no clock.
+**Clock:** the host picks no limit, 30 seconds, 60 seconds (the default) or 2 minutes for each turn. It runs only while someone else is waiting. When it runs out a bot makes that one move. After two missed turns in a row nobody waits for that player any more, until they come back or press "I'm back". Games against bots have no clock.
 
 **One at a time:** every request to a table waits in a queue (`#alone` in `table.ts`), so two that arrive together can never both act on the same state. Put any new table method through it.
 
 **History:** a table keeps its last 20 finished games, for reviews and for the count of wins, and is deleted after 7 days without use or when everybody leaves. The list "My games" is kept in the browser (`apps/web/src/history.ts`), at most 100 games.
+
+**Biriba bots:** they look for the best way to play the rest of the turn, by what groups on the table are worth and may still become (`packages/biriba/src/bot/value.ts`). Hard compares more plans, remembers cards everyone saw being taken, and avoids throwing what the others need. Easy and medium use the same search with blunter judgement and random errors. `packages/biriba/tools/tournament.ts` plays the levels against each other and `tune.ts` tries out other values; run them with `node`. There is no review of finished Biriba hands yet.
 
 **Coach:** `packages/pilotta/src/coach` gives hints and reviews finished hands with the hard bot's reasoning, and works out why from facts about the table. Like the bots, it judges only by what the player could know. The server refuses hints when more than one person is at the table. Lessons are data in `apps/web/src/pilotta/lessons.ts`, and the engine decides their answers.
 

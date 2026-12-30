@@ -1,7 +1,7 @@
 import { MAX_BID, SUITS, type Action, type Legal, type Suit } from "@cards/pilotta";
 import { useState } from "preact/hooks";
 import type { Strings } from "../strings.ts";
-import { SuitMark } from "./Card.tsx";
+import { SuitMark } from "../Card.tsx";
 
 interface Props {
   legal: Extract<Legal, { phase: "bidding" }>;
