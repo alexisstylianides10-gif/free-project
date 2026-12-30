@@ -637,3 +637,77 @@ svg.person { display: block; width: 100%; border-radius: 50%; }
   .moves { grid-auto-flow: column; grid-auto-columns: 1fr; }
   .biriba .fan-row:not(:last-child) { height: calc(var(--card-w) * 0.7); }
 }
+
+/* ---------- king ---------- */
+.king-top { display: grid; gap: 6px; margin: 0 10px; padding: 7px 10px 6px; border-radius: 16px; background: var(--foam); color: var(--ink); }
+.king-top .about { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 0 10px; text-align: left; line-height: 1.2; }
+.king-top strong { grid-row: 2; font-size: 21px; font-weight: 800; }
+.king-top small { font-size: 14px; color: var(--quiet); }
+.king-top .about small:last-child { grid-column: 1 / -1; grid-row: 3; font-size: 15px; }
+.king-top .four { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+.king-top .four > span { display: grid; grid-template-columns: 1fr; justify-items: center; min-width: 0; padding: 3px 2px; border-radius: 10px; background: #fff; line-height: 1.15; }
+.king-top .four > .turn { background: var(--lemon); }
+.king-top .four .turn small { color: var(--ink); }
+.king-top .four b { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.king-top .now { min-height: 1.15em; font-weight: 700; font-variant-numeric: tabular-nums; }
+.king-top .now.bad, .king-top .turn .now.bad { color: #b01824; }
+.king .backs i { margin-left: -12px; }
+.king .backs { padding-left: 12px; }
+.king .trick { top: 58%; }
+.king .splash { padding: 14px 24px; white-space: normal; text-align: center; width: max-content; max-width: min(92vw, 420px); }
+.king .splash strong { font-size: 34px; text-wrap: balance; }
+.king .splash strong .suit { width: 64px; height: 64px; }
+.gain.loss { background: var(--red); }
+.played.costly { box-shadow: 0 0 0 3px var(--red), 0 4px 14px rgb(8 32 56 / 0.4); }
+.played.winner.costly { box-shadow: 0 0 0 4px var(--lemon), 0 0 0 7px var(--red); }
+.king .fan .card.barred { background: #b9cbd9; }
+.king .fan .card.barred .face { opacity: 0.5; }
+.king .fan .card.advised { box-shadow: 0 0 0 4px var(--lemon); }
+.ten-hands { color: var(--ink); }
+.ten-hands summary { min-height: 44px; display: flex; align-items: center; justify-content: center; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.ten-hands ul { display: grid; gap: 6px; padding: 12px 14px; border-radius: 14px; background: #fff; text-align: left; font-size: 16px; }
+.ten-hands li { display: grid; line-height: 1.2; }
+.sheet .king-sheet { table-layout: fixed; font-size: 15px; }
+.king-sheet thead td { width: 34%; }
+.sheet .king-sheet th, .sheet .king-sheet td { padding: 4px 0; line-height: 1.15; }
+.sheet .king-sheet td, .sheet .king-sheet thead th { text-align: center; }
+.king-sheet thead span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; letter-spacing: -0.02em; }
+.king-sheet .to-come { color: #6d8294; }
+.king-sheet .latest { background: #fff3b8; font-weight: 800; }
+.sheet .king-sheet .latest th { font-weight: 800; }
+.sheet .king-sheet tfoot td, .sheet .king-sheet tfoot th { font-size: 18px; border-top: 2px solid #b7cde0; padding-top: 7px; }
+.king-sheet .best { color: #14713c; }
+.next-up { font-size: 16px; }
+.left-over h3 { margin: 0 0 6px; font-size: 16px; }
+.last-trick { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.last-trick span { display: grid; gap: 3px; justify-items: start; min-width: 0; }
+.last-trick small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+@media (max-height: 700px) and (max-width: 700px) {
+  .king-top { gap: 3px; padding-block: 4px; }
+  .king-top strong { font-size: 18px; }
+  .king .status-row { display: flex; }
+  .king .hint { position: absolute; z-index: 5; left: 0; right: 0; top: 176px; max-width: none; box-shadow: 0 6px 20px rgb(8 32 56 / 0.4); }
+  .king .felt { min-height: 170px; }
+  .king:has(.hint) .trick { top: calc(58% + 46px); }
+}
+@media (min-width: 800px) {
+  .king-top { width: min(100% - 20px, 860px); align-self: center; grid-template-columns: 1fr 1.3fr; align-items: center; }
+}
+@media (max-height: 520px) and (min-width: 560px) {
+  .king-top { margin: 2px 128px 0 84px; padding: 2px 10px; grid-template-columns: 1fr 1.5fr; align-items: center; }
+  .king-top .about small:first-child { display: none; }
+  .king-top .about strong { grid-row: auto; font-size: 16px; line-height: 1.1; }
+  .king-top .about small:last-child { grid-row: auto; font-size: 12px; }
+  .king-top .four > span { padding: 1px 2px; }
+  .king-top .four b { font-size: 16px; line-height: 1; }
+  .king-top .four small { font-size: 12px; }
+  .king .fan { --card-w: 70px; padding-top: 6px; height: 86px; margin-bottom: 0; }
+  .king .hint { top: 60px; bottom: auto; left: 8px; right: auto; width: min(345px, 46vw); }
+  .king .panel { bottom: 88px; right: 8px; }
+  .king:has(.hint) .trick { left: 72%; }
+  /* The bar lies over the scores here, which can be tapped. */
+  .bar { pointer-events: none; }
+  .bar > * { pointer-events: auto; }
+  .king .splash strong { font-size: 24px; }
+}

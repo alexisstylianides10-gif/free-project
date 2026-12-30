@@ -19,8 +19,8 @@ writeFileSync(
   here("dist-preview/index.html"),
   `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Pilotta and Biriba</title>
-<meta name="claude:search" content="Two Greek and Cypriot card games, played against bots at easy, medium or hard. Pilotta, the Cypriot game like Belote: bid, declare and play tricks in pairs. Biriba, in the family of Canasta: build runs and sets for two or four players, take the biribaki and close the hand. On a sea-blue lace table with large cards, with short interactive lessons, hints that explain themselves, and a table for friends with pretend friends in this preview. In Greek and English. This preview runs entirely in the page, without a server.">
+<title>Pilotta, Biriba and King</title>
+<meta name="claude:search" content="Three Greek and Cypriot card games, played against bots at easy, medium or hard. Pilotta, the Cypriot game like Belote: bid, declare and play tricks in pairs. Biriba, in the family of Canasta: build runs and sets for two or four players, take the biribaki and close the hand. King: ten hands for four players on their own, six where tricks or cards cost points and four with trumps. On a sea-blue lace table with large cards, with short interactive lessons, hints that explain themselves, and a table for friends with pretend friends in this preview. In Greek and English. This preview runs entirely in the page, without a server.">
 <style>${text(".css")}</style></head>
 <body><div id="app"></div><script>${text(".js").replaceAll("</script", "<\\/script")}</script></body></html>`,
 );

@@ -1,6 +1,6 @@
 # Card games
 
-Greek and Cypriot card games online. The games so far are Cypriot Pilotta ([rules](RULES.md)) and Biriba ([rules](RULES-BIRIBA.md)).
+Greek and Cypriot card games online. The games so far are Cypriot Pilotta ([rules](RULES.md)), Biriba ([rules](RULES-BIRIBA.md)) and King ([rules](RULES-KING.md)).
 
 | Folder | What it is |
 |---|---|
@@ -8,6 +8,7 @@ Greek and Cypriot card games online. The games so far are Cypriot Pilotta ([rule
 | `packages/pilotta` | The Pilotta rules, and the bots in `src/bot`. Pure TypeScript with no UI or network code. |
 | `apps/server` | Cloudflare Worker. One Durable Object per table holds the cards, checks every move and moves the bots. It also serves the web app. |
 | `packages/biriba` | The same for Biriba. `src/groups.ts` knows what cards go together, and `src/turn.ts` what a player may do in a turn. |
+| `packages/king` | The same for King. `src/rules.ts` knows which cards may be played and what a trick costs or brings. |
 | `apps/web` | The web app (Preact), in Greek and English. `src` holds what all games share: lobby, links, clock, history. Each game's own screens and words are in a folder with its name. |
 
 ```bash
@@ -30,6 +31,8 @@ npm run build # apps/web/dist (the site) and apps/web/dist-preview (one page, no
 **History:** a table keeps its last 20 finished games, for reviews and for the count of wins, and is deleted after 7 days without use or when everybody leaves. The list "My games" is kept in the browser (`apps/web/src/history.ts`), at most 100 games.
 
 **Biriba bots:** they look for the best way to play the rest of the turn, by what groups on the table are worth and may still become (`packages/biriba/src/bot/value.ts`). Hard compares more plans, remembers cards everyone saw being taken, and avoids throwing what the others need. Easy and medium use the same search with blunter judgement and random errors. `packages/biriba/tools/tournament.ts` plays the levels against each other and `tune.ts` tries out other values; run them with `node`. There is no review of finished Biriba hands yet.
+
+**King bots:** easy and medium follow simple rules (`packages/king/src/bot/policy.ts`), and easy often plays any card. Hard and the hints deal out hands the others could hold, which fit everything seen so far, and play each choice to the end of the hand with those simple rules. `packages/king/tools/tournament.ts` plays the levels against each other. There is no review of finished King hands yet.
 
 **Coach:** `packages/pilotta/src/coach` gives hints and reviews finished hands with the hard bot's reasoning, and works out why from facts about the table. Like the bots, it judges only by what the player could know. The server refuses hints when more than one person is at the table. Lessons are data in `apps/web/src/pilotta/lessons.ts`, and the engine decides their answers.
 

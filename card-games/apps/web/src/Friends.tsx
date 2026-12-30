@@ -149,7 +149,7 @@ export function Lobby({ screen, link, words, pretend, t, onSit, onRemove, onStar
 
   return (
     <main class="lobby">
-      <h1>{screen.players.length === 2 ? t.lobbyForTwo : t.lobbyTitle}</h1>
+      <h1>{players.length === 2 ? t.lobbyForTwo : partners ? t.lobbyTitle : t.lobbyAlone}</h1>
       {partners && <p>{t.partnersNote}</p>}
       <div class="places">
         {SIDES[players.length]!.map((side, i) => {

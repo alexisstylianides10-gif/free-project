@@ -13,7 +13,7 @@ import {
   positionIn,
   teamOf,
 } from "@cards/biriba";
-import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { CardFace, SmallCard, SuitMark, cardName } from "../Card.tsx";
 import { ClockBar, type Countdown, useClock } from "../Clock.tsx";
 import { Company } from "../Company.tsx";
@@ -25,7 +25,7 @@ import { Score } from "../Score.tsx";
 import { play } from "../sound.ts";
 import type { Language, Strings } from "../strings.ts";
 import type { AnySeat, Player, Screen, Seat as TableSeat } from "../table.ts";
-import { company, useDealing, useFinishedHand, useNext, useNotice, useSending } from "../table-hooks.ts";
+import { company, useDealing, useFinishedHand, useRowLength, useNext, useNotice, useSending } from "../table-hooks.ts";
 import { moveText, whyText } from "./advice.ts";
 import { type Order, sortHand } from "./sort.ts";
 import { Strip } from "./Strip.tsx";
@@ -43,8 +43,6 @@ interface Props {
 
 /** How long the last card is seen before the score sheet covers the table. */
 const REST = 1300;
-/** The least that must show of a card in the hand, so that a finger can hit it. */
-const TOUCH = 27;
 
 export function Game(props: Props) {
   const { screen, t, language } = props;
@@ -145,24 +143,6 @@ function Other({ view, seat, name, player, friends, mood, countdown, reaction, t
       {reaction && <span key={reaction} class="bubble reaction"><i aria-hidden="true">{FACES[reaction]}</i> {t.reactions[reaction]}</span>}
     </li>
   );
-}
-
-/** How many cards go in one row of the hand. Every deal puts a new hand on the page. */
-function useRowLength(deal: number) {
-  const box = useRef<HTMLDivElement>(null);
-  const [length, setLength] = useState(11);
-  useLayoutEffect(() => {
-    const element = box.current!;
-    const measure = () => {
-      if (element.clientWidth === 0) return;
-      const card = parseFloat(getComputedStyle(element.querySelector(".card") ?? element).width);
-      setLength(Math.max(6, Math.floor((element.clientWidth - card) / TOUCH) + 1));
-    };
-    const watcher = new ResizeObserver(measure);
-    watcher.observe(element);
-    return () => watcher.disconnect();
-  }, [deal]);
-  return { box, length };
 }
 
 /** Kept between hands and games. */

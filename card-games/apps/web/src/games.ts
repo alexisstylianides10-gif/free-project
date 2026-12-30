@@ -1,5 +1,6 @@
 import type { ComponentType } from "preact";
 import { biribaUI } from "./biriba/index.tsx";
+import { kingUI } from "./king/index.tsx";
 import { pilottaUI } from "./pilotta/index.tsx";
 import type { Said } from "./Reactions.tsx";
 import type { Language, Strings } from "./strings.ts";
@@ -47,5 +48,5 @@ export interface GameUI {
 }
 
 /** Every game with screens. Adding one means adding it here and in the server's games.ts. */
-export const gameUIs: readonly GameUI[] = [pilottaUI, biribaUI];
+export const gameUIs: readonly GameUI[] = [pilottaUI, biribaUI, kingUI];
 export const uiOf = (id: string) => gameUIs.find((g) => g.id === id) ?? gameUIs[0]!;

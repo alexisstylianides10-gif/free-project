@@ -15,19 +15,20 @@ import {
   trickWinner,
 } from "@cards/pilotta";
 import type { Reaction } from "@cards/core";
-import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { Face, type Look, type Mood } from "../Face.tsx";
+import { useEffect, useRef, useState } from "preact/hooks";
+import type { Mood } from "../Face.tsx";
 import { PARTNER, STOPS, type Stop, earn, starsFor } from "./journey.ts";
 import { StarRow } from "./Journey.tsx";
 import type { Language } from "../strings.ts";
 import { FACES, ReactionRow, type Said } from "../Reactions.tsx";
 import { play } from "../sound.ts";
 import type { Strings } from "../strings.ts";
-import type { Player, Screen, Seat as TableSeat } from "../table.ts";
-import { ClockBar, type Countdown, useClock } from "../Clock.tsx";
+import type { Screen, Seat as TableSeat } from "../table.ts";
+import { ClockBar, useClock } from "../Clock.tsx";
 import { Company } from "../Company.tsx";
 import { Score } from "../Score.tsx";
 import { company, useDealing, useFinishedHand, useNext, useNotice, useSending } from "../table-hooks.ts";
+import { REST, Seat, useFlight, useRestingTrick } from "../tricks.tsx";
 import { REGULARS } from "../regulars.ts";
 import { Bidding } from "./Bidding.tsx";
 import { CardFace, SuitMark, cardName } from "../Card.tsx";
@@ -48,25 +49,8 @@ interface Props {
   said: Said;
 }
 
-/** How long a finished trick stays on the table. Shorter than the pause before a bot leads. */
-const REST = 1500;
-
 const describe = (d: Declaration, t: Strings) =>
   d.kind === "run" ? t.run(d.cards.length) : t.four(t.fours[rankOf(d.cards[0]!)]);
-
-/** Keeps a finished trick on screen for a moment, however fast the next view comes. */
-function useRestingTrick(view: View): Play[] | null {
-  const done = view.tricksWon[0] + view.tricksWon[1];
-  const key = `${view.deal}.${done}`;
-  const [cleared, setCleared] = useState("");
-  const resting = view.trick.length === 0 && view.lastTrick !== null && cleared !== key;
-  useEffect(() => {
-    if (!resting) return;
-    const timer = setTimeout(() => setCleared(key), REST);
-    return () => clearTimeout(timer);
-  }, [key, resting]);
-  return resting ? view.lastTrick : null;
-}
 
 /** Sounds for whatever changed since the last view. */
 function useTableSounds(view: View, resting: Play[] | null) {
@@ -92,24 +76,6 @@ function useTableSounds(view: View, resting: Play[] | null) {
     const timer = setTimeout(() => play("turn"), 250);
     return () => clearTimeout(timer);
   }, [myTurn]);
-}
-
-/** Moves your card to the table from where it lay in your hand. */
-function useFlight(card: Card | undefined) {
-  const from = useRef<{ card: Card; box: DOMRect } | null>(null);
-  const target = useRef<HTMLSpanElement>(null);
-  useLayoutEffect(() => {
-    const start = from.current;
-    const element = target.current;
-    if (!element || !start || start.card !== card || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    from.current = null;
-    element.style.animationName = element.classList.contains("still") ? "none, gather" : "none";
-    const end = element.getBoundingClientRect();
-    const x = start.box.x + start.box.width / 2 - end.x - end.width / 2;
-    const y = start.box.y + start.box.height / 2 - end.y - end.height / 2;
-    element.animate({ translate: [`${x}px ${y}px`, "0 0"], scale: [String(start.box.width / end.width), "1"], rotate: ["0deg", "-5deg", "0deg"] }, { duration: 260, easing: "cubic-bezier(0.2, 0.8, 0.3, 1)" });
-  }, [card]);
-  return { from, target };
 }
 
 /** The winning bid, shown large for a moment when play begins. */
@@ -191,44 +157,6 @@ function Earned({ view, stop, language, t }: { view: View; stop: Stop; language:
     <div class="earned">
       <StarRow count={stars} label={t.starCount(stars)} />
       <p>{t.beaten(stop.place[language])} {next ? t.nextOpen(next.place[language]) : t.islandDone}</p>
-    </div>
-  );
-}
-
-interface SeatProps {
-  look: Look;
-  mood: Mood;
-  view: View;
-  seat: number;
-  name: string;
-  player: Player;
-  friends: boolean;
-  countdown: Countdown;
-  t: Strings;
-  children?: preact.ComponentChildren;
-}
-
-function Seat({ look, mood, view, seat, name, player, friends, countdown, t, children }: SeatProps) {
-  const side = ["me", "right", "top", "left"][(seat - view.seat + 4) % 4]!;
-  const playing = view.phase !== "handOver" && view.phase !== "gameOver";
-  return (
-    <div class={`seat ${side} ${playing && view.turn === seat ? "turn" : ""}`}>
-      {side !== "me" && (player.kind === "person" ? <span class="initial" aria-hidden="true">{[...name][0]}</span> : <Face look={look} mood={mood} />)}
-      {side !== "me" && (
-        <span class="backs" aria-hidden="true">
-          {Array.from({ length: view.handSizes[seat]! }, (_, i) => <i key={i} />)}
-        </span>
-      )}
-      <span class="name">
-        <span class="who">{name}</span>
-        {side !== "me" && player.kind === "person" && !player.here && <small class="away">{t.away}</small>}
-        {side !== "me" && player.kind === "person" && player.here && player.asleep && <small class="away">{t.asleep}</small>}
-        {friends && player.kind === "bot" && <small>{t.bot}</small>}
-        {side === "top" && <small>{t.partner}</small>}
-        {view.dealer === seat && <small>{t.toDeal}</small>}
-        {side !== "me" && playing && view.turn === seat && <ClockBar countdown={countdown} />}
-      </span>
-      {children}
     </div>
   );
 }
@@ -338,7 +266,7 @@ function Play({ screen, stop, t, seat: { send, hint: askHint, react: onReact }, 
     return player.kind === "person" && !player.here;
   };
   const place = (seat: Play["seat"]) => (
-    <Seat look={characterAt(screen, stop, seat).look} mood={moodOf(seat)} view={view} seat={seat} name={names[seat]!} player={players[seat]!} friends={friends} countdown={countdown} t={t}>{bubble(seat)}</Seat>
+    <Seat look={characterAt(screen, stop, seat).look} mood={moodOf(seat)} view={view} seat={seat} name={names[seat]!} player={players[seat]!} friends={friends} partners countdown={countdown} t={t}>{bubble(seat)}</Seat>
   );
   const status = finished
     ? ""

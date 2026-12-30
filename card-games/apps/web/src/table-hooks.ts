@@ -1,4 +1,4 @@
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { play } from "./sound.ts";
 import type { AnySeat, Screen } from "./table.ts";
 
@@ -75,4 +75,25 @@ export function useDealing(deal: number) {
     return () => clearTimeout(timer);
   }, [deal]);
   return dealt !== deal;
+}
+
+/** The least that must show of a card in the hand, so that a finger can hit it. */
+const TOUCH = 27;
+
+/** How many cards go in one row of the hand. Every deal puts a new hand on the page. */
+export function useRowLength(deal: number) {
+  const box = useRef<HTMLDivElement>(null);
+  const [length, setLength] = useState(11);
+  useLayoutEffect(() => {
+    const element = box.current!;
+    const measure = () => {
+      if (element.clientWidth === 0) return;
+      const card = parseFloat(getComputedStyle(element.querySelector(".card") ?? element).width);
+      setLength(Math.max(6, Math.floor((element.clientWidth - card) / TOUCH) + 1));
+    };
+    const watcher = new ResizeObserver(measure);
+    watcher.observe(element);
+    return () => watcher.disconnect();
+  }, [deal]);
+  return { box, length };
 }

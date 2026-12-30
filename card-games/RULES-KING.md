@@ -1,10 +1,10 @@
 # King (Κινγκ): rules for the app
 
-**Status: draft, waiting for approval.** Nothing is coded yet.
+**Status: approved on 30 December 2026, with every ★ default.** The engine in `packages/king` follows this document.
 
 King is a set of small trick-taking games in a row. First you try **not** to win certain things, then you choose trumps and try to win tricks.
 
-- Rules marked **[Qn]** differ between sources. The text shows the default I suggest. The choices are in [section 8](#8-house-rules-to-approve).
+- Rules marked **[Qn]** differ between sources. The text shows the approved default. The choices are in [section 8](#8-house-rules).
 - **I found no source for how King is played in Greece or Cyprus.** This draft combines the Turkish and Flemish versions on Pagat. See [section 11](#11-sources-and-doubts).
 
 ---
@@ -69,9 +69,9 @@ After ten hands the highest score wins. Equal scores share the place. **[Q9]**
 | No queens: 0, 1, 3, 0 | 0 | −50 | −150 | 0 | −200 |
 | Trumps: 6, 3, 2, 2 | +150 | +75 | +50 | +50 | +325 |
 
-## 8. House rules to approve
+## 8. House rules
 
-★ is the default I suggest.
+★ is the approved default.
 
 | | Question | Options |
 |---|---|---|
