@@ -52,7 +52,7 @@ export const vida: Spec<V, Action> = {
     ...BELOTE_WHY,
     pass: ["You don't have enough to go higher. A bid you can't keep gives everything to the others.", "Δεν έχεις αρκετά για να ανέβεις. Αγορά που δεν βγαίνει τα δίνει όλα στους άλλους."],
     passPartner: ["Your partner has the bid. Leave it there.", "Η αγορά είναι του ταιριού σου. Άφησέ την εκεί."],
-    bid: ["You hold {n} cards of {suit} and good cards beside them. Go one step higher.", "Έχεις {n} χαρτιά {suit} και καλά χαρτιά δίπλα τους. Ανέβα ένα σκαλί."],
+    bid: ["You hold {n} cards of {suit} and good cards beside them. That is worth this bid.", "Έχεις {n} χαρτιά {suit} και καλά χαρτιά δίπλα τους. Αξίζουν αυτή την αγορά."],
     vida: ["You don't think they can make {n}. If you are right, their bid counts double for you.", "Δεν πιστεύεις ότι βγάζουν {n}. Αν έχεις δίκιο, η αγορά τους μετράει διπλή για εσάς."],
     answer: ["Your hand is strong enough to raise the stakes on {n}.", "Το χέρι σου αντέχει να ανεβάσεις κι άλλο το {n}."],
   },

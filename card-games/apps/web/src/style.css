@@ -811,7 +811,7 @@ svg.person { display: block; width: 100%; border-radius: 50%; }
   .suit-panel { width: 360px; }
 }
 @media (max-height: 520px) and (min-width: 560px) {
-  .agonia-top { margin: 2px 128px 0 84px; padding: 2px 8px; }
+  .agonia-top { width: auto; align-self: stretch; margin: 2px 128px 0 84px; padding: 2px 8px; }
   .agonia-top .goal { display: none; }
   .agonia-top .chips > span { display: flex; justify-content: center; align-items: baseline; gap: 5px; padding: 5px 3px; }
   .agonia-top b { font-size: 18px; }
@@ -903,6 +903,8 @@ svg.person { display: block; width: 100%; border-radius: 50%; }
 .shelf .suits button:disabled { opacity: 0.35; }
 .shelf .suits small { font-size: 14px; font-weight: 700; }
 .shelf .suits button { max-width: 58px; }
+.shelf .suits button:has(small) { max-width: none; flex: 1.5; padding: 0 3px; }
+.shelf .suits small { font-size: 13px; }
 .shelf .main .suit, .shelf .plain .suit, .shelf .hint .suit, .shelf .shelf-top .suit { background: none; }
 .shelf .main .small-card .suit { background: none; }
 .shelf .seat .backs { padding-left: 13px; }
@@ -927,7 +929,7 @@ svg.person { display: block; width: 100%; border-radius: 50%; }
 .eksintaeksi .trick { left: 56%; }
 
 .agonia.shelf .felt { --card-w: clamp(56px, 11dvh, 96px); }
-.spread { --card-w: clamp(54px, 8.6dvh, 84px); --card-h: calc(var(--card-w) * 1.45); position: absolute; inset: 106px 10px 8px; display: flex; flex-wrap: wrap; justify-content: center; align-content: center; align-items: center; gap: 8px; overflow-y: auto; padding: 5px; }
+.spread { --card-w: clamp(54px, 8.6dvh, 84px); --card-h: calc(var(--card-w) * 1.45); position: absolute; inset: 106px 10px 8px; display: flex; flex-wrap: wrap; justify-content: center; align-content: safe center; align-items: center; gap: 8px; overflow-y: auto; padding: 5px; }
 .spread.crowded { --card-w: clamp(46px, 7dvh, 72px); gap: 6px; }
 .seats-4 .spread { inset-inline: 10px; }
 .spread .card { position: relative; flex: none; transition: transform 0.12s ease-out; }
@@ -953,23 +955,39 @@ svg.person { display: block; width: 100%; border-radius: 50%; }
 .biriba.shelf .groups p { font-size: 15px; }
 .biriba.shelf .hint .suit { background: none; }
 
+/* With a panel open the table needs the room more than the players do. */
+@media (max-width: 799px) and (orientation: portrait) {
+  .shelf .felt:has(~ .panel) .backs { display: none; }
+  .shelf .felt:has(~ .ways-panel) .name small, .shelf .felt:has(~ .ways-panel) .bubble.says { display: none; }
+  .shelf .felt:has(~ .ways-panel) .spread { top: 80px; --card-w: clamp(44px, 7dvh, 66px); }
+  .shelf .felt:has(~ .ways-panel) .spread.crowded { --card-w: 42px; }
+  .shelf .felt:has(~ .hint ~ .panel) .middle-note { display: none; }
+  .shelf .felt:has(~ .hint ~ .panel) .open-card { --card-w: 62px; --card-h: 90px; top: 74%; }
+}
+
 @media (max-height: 700px) and (max-width: 700px) {
+  .shelf .seat.left .bubble.says, .shelf .seat.right .bubble.says { top: 100%; margin-top: 2px; }
+  .shelf .felt:has(~ .ways-panel) .seat { display: none; }
+  .shelf .felt:has(~ .ways-panel) .spread { top: 2px; }
+  .shelf .felt:has(~ .hint ~ .panel) .open-card { --card-w: 48px; --card-h: 70px; gap: 3px; top: 72%; }
+  .shelf .felt:has(~ .hint ~ .panel) .open-card b { display: none; }
   .spread { inset-block: 84px 4px; }
   .shelf .panel { padding: 8px; gap: 7px; }
   .shelf .suits button, .shelf .stepper button { height: 46px; }
   .shelf .ways-panel { max-height: 126px; }
-  .shelf:has(.panel) .backs { display: none; }
   .talon { --card-w: 50px; --card-h: 72px; }
   .middle-note { top: 68%; }
   .open-card { top: 66%; }
   .shelf .splash strong { font-size: 34px; }
 }
-@media (min-width: 800px) {
+@media (min-width: 800px) and (min-height: 521px) {
   .shelf .shelf-top { width: min(100% - 20px, 760px); align-self: center; }
   .talon { left: calc(50% - 260px); --card-w: 78px; --card-h: 113px; }
 }
 @media (max-height: 520px) and (min-width: 560px) {
   .biriba.shelf .agonia-top { grid-area: scores; }
+  .agonia.shelf .hint { width: min(280px, 34vw); }
+  .shelf .felt:has(~ .ways-panel) .spread { inset: 112px 350px 2px 0; }
   .shelf .shelf-top { gap: 1px; }
   .shelf .shelf-top .goal { font-size: 13px; }
   .agonia.shelf .felt { --card-w: 60px; }

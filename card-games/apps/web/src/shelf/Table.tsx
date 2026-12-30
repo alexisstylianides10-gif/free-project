@@ -129,7 +129,7 @@ export function Table({ screen, seat, spec, names, sides, said, t, x, language }
     : !mine ? (mover.kind === "person" && !mover.here ? t.awayTurn(names[view.turn]!) : t.theirTurn(names[view.turn]!))
     : lifted && spec.spread && all.length > 1 ? x.pickItems
     : asked && !lifted ? say(asked, language)
-    : lifted ? t.yourPlayAgain : t.yourPlay;
+    : lifted ? (withCard.some((m) => m.type === "play" || m.type === "lay") ? t.yourPlayAgain : x.again) : t.yourPlay;
 
   const hand = spec.sort(view.hand, view);
   const { box, length } = useRowLength(dealt);

@@ -1,6 +1,6 @@
 # Card games
 
-Greek and Cypriot card games online. The games so far are Cypriot Pilotta ([rules](RULES.md)), Biriba ([rules](RULES-BIRIBA.md)), King ([rules](RULES-KING.md)), Xeri ([rules](RULES-XERI.md)) and Agonia ([rules](RULES-AGONIA.md)). [Accounts](ACCOUNTS.md) are built and not online yet.
+Greek and Cypriot card games online. The games so far are Cypriot Pilotta ([rules](RULES.md)), Biriba ([rules](RULES-BIRIBA.md)), King ([rules](RULES-KING.md)), Xeri ([rules](RULES-XERI.md)), Agonia ([rules](RULES-AGONIA.md)), and nine whose rules are not approved yet: Diloti ([rules](RULES-DILOTI.md)), Kontsina ([rules](RULES-KONTSINA.md)), Koum Kan ([rules](RULES-KOUMKAN.md)), Thanasis ([rules](RULES-THANASIS.md)), Prefa ([rules](RULES-PREFA.md)), Koupes ([rules](RULES-KOUPES.md)), Bourloto ([rules](RULES-BOURLOTO.md)), Vida ([rules](RULES-VIDA.md)) and 66 ([rules](RULES-EKSINTAEKSI.md)). [Accounts](ACCOUNTS.md) are built and not online yet.
 
 | Folder | What it is |
 |---|---|
@@ -11,7 +11,9 @@ Greek and Cypriot card games online. The games so far are Cypriot Pilotta ([rule
 | `packages/king` | The same for King. `src/rules.ts` knows which cards may be played and what a trick costs or brings. |
 | `packages/xeri` | The same for Xeri. `src/rules.ts` knows what takes the pile and what everything is worth. |
 | `packages/agonia` | The same for Agonia. `src/rules.ts` knows which card fits. |
-| `apps/web` | The web app (Preact), in Greek and English. `src` holds what all games share: lobby, links, clock, history. Each game's own screens and words are in a folder with its name. |
+| `packages/kit` | What the nine newer games share: cards, tricks, Belote points, sums, rummy groups, bots and secrecy (`game.ts`). |
+| `packages/diloti`, `kontsina`, `koumkan`, `thanasis`, `prefa`, `koupes`, `bourloto`, `vida`, `eksintaeksi` | One file of rules each, written as `Rules` for `makeGame` in the kit. |
+| `apps/web` | The web app (Preact), in Greek and English. `src` holds what all games share: lobby, links, clock, history. Each game's own screens and words are in a folder with its name. The nine newer games share the screens in `src/shelf`, and each has one file there with its words and lessons (`Spec`). |
 
 ```bash
 npm install
@@ -42,6 +44,8 @@ npm run build # apps/web/dist (the site) and apps/web/dist-preview (one page, no
 
 **Agonia bots:** all three share the simple rules in `packages/agonia/src/bot/policy.ts`. Easy often plays any card that fits, medium sometimes does. Hard and the hints also try each choice on the same imagined hands, and leave the simple rules only when another choice is clearly better, because the game has much luck. `tools/tune.ts` found the weights, and `tools/tournament.ts` plays the levels against each other. A player with no answer to a 7 still sends a `draw` action, so nobody can tell from the table who holds a 7. There is no review of finished rounds yet.
 
+**Bots of the nine newer games:** each game has a `simple` way to play. Easy often plays any move, medium plays the simple way. Hard and the hints deal out hands that fit what was seen, and play each choice to the end of the hand in the simple way. In Koum Kan and Thanasis they weigh what a hand may still become instead. A game's `hidden` says which cards a player can't see, so views, bots and hints all hide the same ones. There is no review of finished hands yet.
+
 **Coach:** `packages/pilotta/src/coach` gives hints and reviews finished hands with the hard bot's reasoning, and works out why from facts about the table. Like the bots, it judges only by what the player could know. The server refuses hints when more than one person is at the table. Lessons are data in `apps/web/src/pilotta/lessons.ts`, and the engine decides their answers.
 
 **Journey:** the stops, opponents and star rules are in `apps/web/src/pilotta/journey.ts`, and faces are drawn in `apps/web/src/Face.tsx`. Progress is kept on the device only, so clearing the browser clears the stars. The server knows nothing about it.
@@ -54,6 +58,6 @@ npm run build # apps/web/dist (the site) and apps/web/dist-preview (one page, no
 
 1. Write its rules file and have the house rules approved.
 2. Implement `GameModule` in a new package and add it to `apps/server/src/games.ts`. That gives it tables, links, lobbies, clocks, bots, reconnecting, reviews and history.
-3. Write its start page and table as a `GameUI` and add it to `apps/web/src/games.ts`.
+3. Write its start page and table as a `GameUI` and add it to `apps/web/src/games.ts`. Or write a `Spec` in `apps/web/src/shelf` and add it to `specs.ts`, if one of the shared tables fits.
 
 `apps/server/test/platform.test.ts` runs the server with a small made-up game for two to five players without partners, to prove that nothing in it depends on Pilotta.

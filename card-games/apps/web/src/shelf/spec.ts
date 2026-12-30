@@ -95,8 +95,11 @@ export interface Rummy<V> {
 }
 
 /** Fills {n}, {card}, {suit} and {who} in. Suits and cards become marks for Rich. */
+/** What goes with a 1. */
+const ONE: readonly Pair[] = [["points", "point"], ["cards", "card"], ["tricks", "trick"], ["πόντους", "πόντο"], ["χαρτιά", "χαρτί"], ["μπάζες", "μπάζα"]];
 export function fill(text: string, { n, card, suit, who }: Partial<Omit<Why, "key">> & { who?: string }, language: Language): string {
-  return text
+  const one = n === 1 ? ONE.reduce((all, [more, single]) => all.replaceAll(`{n} ${more}`, `{n} ${single}`), text) : text;
+  return one
     .replaceAll("{n}", String(n ?? ""))
     .replaceAll("{card}", card ? `[${card}]` : "")
     .replaceAll("{suit}", suit === "N" ? say(NO_TRUMPS, language) : suit ? `{${suit}}` : "")
