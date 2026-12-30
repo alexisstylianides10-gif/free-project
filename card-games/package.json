@@ -8,7 +8,7 @@
   ],
   "scripts": {
     "typecheck": "tsc --noEmit && tsc --noEmit -p apps/web",
-    "test": "npm run typecheck && npm run build && npm run test -w @cards/pilotta && npm run test -w @cards/biriba && npm run test -w @cards/king && npm run test -w @cards/xeri && npm run test -w @cards/server && npm run test -w @cards/web",
+    "test": "npm run typecheck && npm run build && npm run test -w @cards/pilotta && npm run test -w @cards/biriba && npm run test -w @cards/king && npm run test -w @cards/xeri && npm run test -w @cards/agonia && npm run test -w @cards/server && npm run test -w @cards/web",
     "build": "npm run build -w @cards/web",
     "dev": "npm run build && npm run dev -w @cards/server"
   },

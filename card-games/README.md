@@ -1,6 +1,6 @@
 # Card games
 
-Greek and Cypriot card games online. The games so far are Cypriot Pilotta ([rules](RULES.md)), Biriba ([rules](RULES-BIRIBA.md)), King ([rules](RULES-KING.md)) and Xeri ([rules](RULES-XERI.md)).
+Greek and Cypriot card games online. The games so far are Cypriot Pilotta ([rules](RULES.md)), Biriba ([rules](RULES-BIRIBA.md)), King ([rules](RULES-KING.md)), Xeri ([rules](RULES-XERI.md)) and Agonia ([rules](RULES-AGONIA.md)).
 
 | Folder | What it is |
 |---|---|
@@ -10,6 +10,7 @@ Greek and Cypriot card games online. The games so far are Cypriot Pilotta ([rule
 | `packages/biriba` | The same for Biriba. `src/groups.ts` knows what cards go together, and `src/turn.ts` what a player may do in a turn. |
 | `packages/king` | The same for King. `src/rules.ts` knows which cards may be played and what a trick costs or brings. |
 | `packages/xeri` | The same for Xeri. `src/rules.ts` knows what takes the pile and what everything is worth. |
+| `packages/agonia` | The same for Agonia. `src/rules.ts` knows which card fits. |
 | `apps/web` | The web app (Preact), in Greek and English. `src` holds what all games share: lobby, links, clock, history. Each game's own screens and words are in a folder with its name. |
 
 ```bash
@@ -36,6 +37,8 @@ npm run build # apps/web/dist (the site) and apps/web/dist-preview (one page, no
 **King bots:** easy and medium follow simple rules (`packages/king/src/bot/policy.ts`), and easy often plays any card. Hard and the hints deal out hands the others could hold, which fit everything seen so far, and play each choice to the end of the hand with those simple rules. `packages/king/tools/tournament.ts` plays the levels against each other. There is no review of finished King hands yet.
 
 **Xeri bots:** easy and medium follow simple rules (`packages/xeri/src/bot/policy.ts`), easy often plays any card, and medium forgets the cards that were taken. Hard and the hints remember every card, deal out hands the others could hold, and play each choice until all hands are empty. `packages/xeri/tools/tournament.ts` plays the levels against each other. A view never lists the cards in the pile, because remembering them is part of the game. There is no review of finished rounds yet.
+
+**Agonia bots:** all three share the simple rules in `packages/agonia/src/bot/policy.ts`. Easy often plays any card that fits, medium sometimes does. Hard and the hints also try each choice on the same imagined hands, and leave the simple rules only when another choice is clearly better, because the game has much luck. `tools/tune.ts` found the weights, and `tools/tournament.ts` plays the levels against each other. A player with no answer to a 7 still sends a `draw` action, so nobody can tell from the table who holds a 7. There is no review of finished rounds yet.
 
 **Coach:** `packages/pilotta/src/coach` gives hints and reviews finished hands with the hard bot's reasoning, and works out why from facts about the table. Like the bots, it judges only by what the player could know. The server refuses hints when more than one person is at the table. Lessons are data in `apps/web/src/pilotta/lessons.ts`, and the engine decides their answers.
 

@@ -34,14 +34,14 @@ export function summarise(table: string, screen: Screen<unknown>, at: number): F
   const { outcome, seat, teams, players } = screen;
   if (!outcome) return null;
   const mine = teams[seat]!;
-  const others = new Map(teams.flatMap((team, i) => (team === mine ? [] : [[team, outcome.scores[i]!] as const])));
+  const others = new Map(teams.flatMap((team, i) => (team === mine ? [] : [[team, i] as const])));
   const people = (ours: boolean) => players.flatMap((p, i) => (p.kind === "person" && i !== seat && (teams[i] === mine) === ours ? [p.name] : []));
   return {
     id: `${table}.${screen.round}`,
     game: screen.game,
     at,
     place: outcome.places[seat]!,
-    scores: [outcome.scores[seat]!, ...[...others.values()].sort((a, b) => b - a)],
+    scores: [outcome.scores[seat]!, ...[...others.values()].sort((a, b) => outcome.places[a]! - outcome.places[b]!).map((i) => outcome.scores[i]!)],
     partners: people(true),
     rivals: people(false),
     bots: players.filter((p) => p.kind === "bot").length,

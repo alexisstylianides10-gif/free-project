@@ -1,10 +1,10 @@
 # Agonia (Αγωνία): rules for the app
 
-**Status: draft, waiting for approval.** No code yet.
+**Status: approved on 30 December 2026, with every ★ default.** The engine in `packages/agonia` follows this document.
 
 Agonia is the Greek member of the Crazy Eights family. Match the suit or the rank of the top card, and get rid of your cards first. Some cards hit the next player.
 
-- Rules marked **[Qn]** differ between sources. The text shows my suggested default. The choices are in [section 8](#8-house-rules-please-choose).
+- Rules marked **[Qn]** differ between sources. The text shows the approved default. The choices are in [section 8](#8-house-rules).
 - The rules follow the Greek Wikipedia page, which has no references of its own. Every group plays this game a little differently.
 
 ---
@@ -74,9 +74,9 @@ Bill finishes. Ana still holds A♥, K♣ and 7♦: 11 + 10 + 7 = **28 points**.
 
 The game ends after the round in which someone reaches **100 points**. **[Q9]** Whoever has the **fewest** points wins. If two or more share the fewest, another round is played.
 
-## 8. House rules: please choose
+## 8. House rules
 
-★ is what I suggest.
+★ is the approved default.
 
 | | Question | Options |
 |---|---|---|

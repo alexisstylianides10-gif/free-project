@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { ClockBar, type Countdown } from "./Clock.tsx";
 import { Face, type Look, type Mood } from "./Face.tsx";
 import type { Strings } from "./strings.ts";
-import type { Player } from "./table.ts";
+import { type Player, SIDES } from "./table.ts";
 
 // What every game with tricks shows in the same way.
 
@@ -42,8 +42,7 @@ export function useFlight(card: string | undefined) {
 }
 
 /** Where a player sits, seen from `me`. With two players the other one sits opposite. */
-export const sideOf = (seat: number, me: number, seats: number) =>
-  seats === 2 ? (seat === me ? "me" : "top") : (["me", "right", "top", "left"] as const)[(seat - me + 4) % 4]!;
+export const sideOf = (seat: number, me: number, seats: number) => SIDES[seats]![(seat - me + seats) % seats]!;
 
 interface SeatProps {
   look: Look;
