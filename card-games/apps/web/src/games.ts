@@ -3,6 +3,7 @@ import { agoniaUI } from "./agonia/index.tsx";
 import { biribaUI } from "./biriba/index.tsx";
 import { kingUI } from "./king/index.tsx";
 import { pilottaUI } from "./pilotta/index.tsx";
+import { shelf } from "./shelf/index.ts";
 import { xeriUI } from "./xeri/index.tsx";
 import type { Said } from "./Reactions.tsx";
 import type { Language, Strings } from "./strings.ts";
@@ -50,5 +51,5 @@ export interface GameUI {
 }
 
 /** Every game with screens. Adding one means adding it here and in the server's games.ts. */
-export const gameUIs: readonly GameUI[] = [pilottaUI, biribaUI, kingUI, xeriUI, agoniaUI];
+export const gameUIs: readonly GameUI[] = [pilottaUI, biribaUI, kingUI, xeriUI, agoniaUI, ...shelf];
 export const uiOf = (id: string) => gameUIs.find((g) => g.id === id) ?? gameUIs[0]!;

@@ -5,7 +5,7 @@ import { AccountButton, AccountPages, Calls, type Page, useAccount } from "./Acc
 import type { Accounts, Social } from "./accounts.ts";
 import type { Arrival } from "./arrival.ts";
 import { InviteButton, JoinScreen, Lobby, NameScreen } from "./Friends.tsx";
-import { gameUIs, uiOf } from "./games.ts";
+import { type GameUI, gameUIs, uiOf } from "./games.ts";
 import { History } from "./History.tsx";
 import { finishedGames, remember, summarise } from "./history.ts";
 import { useReactions } from "./Reactions.tsx";
@@ -173,11 +173,7 @@ export function App({ tables, accounts, arrival }: { tables: Tables; accounts: A
     );
   }
   const gamePicker = (
-    <span class="games" role="group" aria-label={t.whichGame}>
-      {gameUIs.map((g) => (
-        <button key={g.id} type="button" aria-pressed={g === game} onClick={() => { setProblem(null); setLeft(null); setGameId(g.id); saveGame(g.id); }}>{g.words(t, language).title}</button>
-      ))}
-    </span>
+    <GamePicker game={game} t={t} language={language} onPick={(id) => { setProblem(null); setLeft(null); setGameId(id); saveGame(id); }} />
   );
   const resume = tables.resume();
   return (
@@ -203,6 +199,32 @@ export function App({ tables, accounts, arrival }: { tables: Tables; accounts: A
         onHistory={me ? () => setPages([{ at: "games", username: me.username, name: me.name }]) : finishedGames().length > 0 ? () => setLooking(true) : null}
         left={left}
       />
+    </>
+  );
+}
+
+/** One button that opens the list of all games. */
+function GamePicker({ game, t, language, onPick }: { game: GameUI; t: Strings; language: Language; onPick: (id: string) => void }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    addEventListener("keydown", close);
+    return () => removeEventListener("keydown", close);
+  }, [open]);
+  return (
+    <>
+      <button type="button" class="all-games" aria-haspopup="dialog" onClick={() => setOpen(true)}>{t.allGames(gameUIs.length)}</button>
+      {open && (
+        <div class="veil fixed" onClick={(e) => e.target === e.currentTarget && setOpen(false)}>
+          <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="games-title">
+            <h2 id="games-title">{t.whichGame}</h2>
+            <div class="games">
+              {gameUIs.map((g) => <button key={g.id} type="button" autofocus={g === game} aria-pressed={g === game} onClick={() => { setOpen(false); onPick(g.id); }}>{g.words(t, language).title}</button>)}
+            </div>
+          </section>
+        </div>
+      )}
     </>
   );
 }

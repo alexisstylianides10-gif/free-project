@@ -1,0 +1,65 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`lessons explain the answers the engines give 1`] = `
+{
+  "bourloto": [
+    "9H",
+    "21",
+    "The others get everything",
+    "50",
+    "AH",
+    "7S QS",
+  ],
+  "diloti": [
+    "5",
+    "One of them",
+    "4S",
+    "Raise it to 8",
+    "AH TD 2C",
+  ],
+  "eksintaeksi": [
+    "All three",
+    "AS",
+    "15",
+    "Nobody draws, and suits must be followed",
+  ],
+  "kontsina": [
+    "8S 5C 3H",
+    "One of them",
+    "2C TD",
+    "4",
+  ],
+  "koumkan": [
+    "Yes",
+    "No",
+    "Yes",
+    "16",
+  ],
+  "koupes": [
+    "3H QS QH",
+    "15",
+    "4D QD",
+    "QS",
+    "Once a heart has been thrown",
+  ],
+  "prefa": [
+    "6 no trumps",
+    "You take the two cards and throw two",
+    "2",
+    "7D KD",
+    "50",
+  ],
+  "thanasis": [
+    "9H XX 9D",
+    "Yes",
+    "14",
+  ],
+  "vida": [
+    "100, or pass",
+    "Vida!",
+    "90",
+    "Only the others'",
+    "9S JS",
+  ],
+}
+`;

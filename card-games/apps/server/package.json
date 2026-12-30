@@ -1,5 +1,5 @@
 {
   "name": "@cards/server", "version": "0.0.0", "private": true, "type": "module",
   "scripts": { "dev": "CI=1 wrangler d1 migrations apply card-games --local && wrangler dev", "test": "vitest run" },
-  "dependencies": { "@cards/core": "*", "@cards/biriba": "*", "@cards/king": "*", "@cards/xeri": "*", "@cards/agonia": "*", "@cards/pilotta": "*" }
+  "dependencies": { "@cards/core": "*", "@cards/biriba": "*", "@cards/king": "*", "@cards/xeri": "*", "@cards/agonia": "*", "@cards/diloti": "*", "@cards/kontsina": "*", "@cards/koumkan": "*", "@cards/thanasis": "*", "@cards/prefa": "*", "@cards/koupes": "*", "@cards/bourloto": "*", "@cards/vida": "*", "@cards/eksintaeksi": "*", "@cards/pilotta": "*" }
 }
