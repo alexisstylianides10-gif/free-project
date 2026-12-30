@@ -1,4 +1,4 @@
-import { type GameModule, cryptoRandom } from "@cards/core";
+import { type GameModule, REACTIONS, type Reaction, cryptoRandom } from "@cards/core";
 import type { Player, Screen, Tables } from "./table.ts";
 
 const person = (name: string, host = false): Player => ({ kind: "person", name, host, here: true });
@@ -27,6 +27,7 @@ export function localTables<S extends { version: number }, V, A, O, H, R>(game: 
       let me = 0;
       let players: Player[] = Array.from({ length: game.seats }, (_, i) => (i === 0 ? person(name ?? "", true) : { kind: friends ? "free" : "bot" }));
       let show: ((screen: Screen<V>) => void) | null = null;
+      let say: ((seat: number, reaction: Reaction) => void) | null = null;
       let timer: ReturnType<typeof setTimeout> | undefined;
       let arrivals: ReturnType<typeof setTimeout>[] = [];
 
@@ -60,12 +61,14 @@ export function localTables<S extends { version: number }, V, A, O, H, R>(game: 
 
       return {
         invite: friends ? "https://example.com/t/PREVIEW" : null,
-        watch(onScreen, onLink) {
+        watch(onScreen, onLink, onReaction) {
           show = onScreen;
+          say = onReaction;
           onLink("live");
           next();
           return () => {
             show = null;
+            say = null;
             clearTimeout(timer);
           };
         },
@@ -89,6 +92,11 @@ export function localTables<S extends { version: number }, V, A, O, H, R>(game: 
           deal();
           next();
           return null;
+        },
+        react(reaction) {
+          say?.(me, reaction);
+          const friend = players.findIndex((p, i) => i !== me && p.kind === "person");
+          if (friend !== -1) setTimeout(() => say?.(friend, REACTIONS[cryptoRandom(REACTIONS.length)]!), 900);
         },
         hint: async () => state && game.hint(state, me, cryptoRandom),
         async review(wanted, hand) {

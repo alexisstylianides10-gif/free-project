@@ -6,6 +6,10 @@ export type Result<T, Code extends string = string> = { ok: true; value: T } | {
 export const BOT_LEVELS = ["easy", "medium", "hard"] as const;
 export type BotLevel = (typeof BOT_LEVELS)[number];
 
+/** Ready-made things to say to friends. There is no free text, so there is nothing to moderate. */
+export const REACTIONS = ["bravo", "hurry", "ouch", "lucky", "haha", "goodGame"] as const;
+export type Reaction = (typeof REACTIONS)[number];
+
 /**
  * What every game must provide. The server only talks to this interface, so a
  * new game (Biriba, later) is a new module and not a change to the server.

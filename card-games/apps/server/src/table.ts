@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { BOT_LEVELS, type BotLevel, cryptoRandom } from "@cards/core";
+import { BOT_LEVELS, type BotLevel, REACTIONS, cryptoRandom } from "@cards/core";
 import { games } from "./games.ts";
 
 export interface Env {
@@ -52,6 +52,8 @@ const GRACE = 45 * 1000;
 /** Browsers ping every 15 s, or once a minute in the background. Silence longer than this is a dead line. */
 const SILENCE = 90 * 1000;
 const MAX_NAME = 16;
+/** One reaction from each person in this time. */
+const REACTION_GAP = 1000;
 
 /** The WebSocket sub-protocol. The token travels beside it, so it never appears in a URL or log. */
 export const LIVE = "cards.live";
@@ -77,6 +79,9 @@ function cleanName(input: unknown): string | null {
  * request at a time, so two moves can never be applied to the same state.
  */
 export class Table extends DurableObject<Env> {
+  /** Only in memory: losing it costs nothing. */
+  #reacted = new Map<string, number>();
+
   #load = () => this.ctx.storage.get<Stored>("table");
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -276,6 +281,25 @@ export class Table extends DurableObject<Env> {
     else {
       if (host) (people.find((p) => this.#isHere(table, p)) ?? people[0]!).host = true;
       await this.#save(table);
+    }
+    return reply(200, {});
+  }
+
+  /** Shows everyone a reaction. It is not stored, so it is gone once seen. */
+  async react(token: string, wanted: unknown): Promise<Reply> {
+    const entered = await this.#enter(token);
+    if (entered.refused) return entered.refused;
+    const { table, seat } = entered;
+    const reaction = REACTIONS.find((r) => r === wanted);
+    if (!reaction || !table.friends) return reply(400, { code: "badReaction" });
+    const { hash } = table.chairs[seat] as Person;
+    if (Date.now() - (this.#reacted.get(hash) ?? 0) < REACTION_GAP) return reply(429, { code: "tooFast" });
+    this.#reacted.set(hash, Date.now());
+    // Pages opened before reactions existed take every message for a view. This number makes them skip it.
+    const message = JSON.stringify({ reaction, seat, revision: -1 });
+    for (const chair of table.chairs) {
+      if (chair.kind !== "person") continue;
+      for (const socket of this.#socketsOf(chair.hash)) socket.send(message);
     }
     return reply(200, {});
   }

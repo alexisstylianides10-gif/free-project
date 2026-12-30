@@ -133,7 +133,9 @@ fieldset input:focus-visible + span { outline: 3px solid var(--lemon); outline-o
 .bubble { background: #fff; color: var(--ink); font-weight: 800; font-size: 18px; border-radius: 14px; padding: 5px 12px; white-space: nowrap; animation: pop 0.18s ease-out; box-shadow: 0 2px 8px rgb(8 32 56 / 0.3); }
 .trick { position: absolute; left: 50%; top: 60%; width: 0; height: 0; }
 .played { z-index: 2; position: absolute; left: calc(var(--card-w) / -2); top: calc(var(--card-h) / -2); transform: translate(var(--x), var(--y)); animation: arrive 0.22s ease-out; }
-.played.still { animation: none; }
+.played.still { animation: gather 0.38s 1.08s ease-in forwards; }
+.played.still.last { animation: arrive 0.22s ease-out, gather 0.38s 1.08s ease-in forwards; }
+.to-me { --gather: 0, 190%; } .to-top { --gather: 0, -190%; } .to-left { --gather: -260%, -30%; } .to-right { --gather: 260%, -30%; }
 .played.me { --x: 0px; --y: 45%; --from: 0, 140%; z-index: 3; }
 .played.top { --x: 0px; --y: -38%; --from: 0, -130%; }
 .played.left { --x: -104%; --y: 4%; --from: -220%, 0; }
@@ -176,6 +178,12 @@ fieldset input:focus-visible + span { outline: 3px solid var(--lemon); outline-o
 .message button { color: var(--ink); }
 
 @keyframes arrive { from { transform: translate(var(--from)); opacity: 0.3; } }
+@keyframes gather { 45% { transform: translate(0, 0) scale(0.92); opacity: 1; } to { transform: translate(var(--gather)) scale(0.4); opacity: 0; } }
+@keyframes dealt { from { transform: translate(var(--deal)) rotate(-14deg) scale(0.6); opacity: 0; } }
+@keyframes gain { 0% { transform: translate(-50%, 0) scale(0.5); opacity: 0; } 30% { transform: translate(-50%, -50%) scale(1.12); opacity: 1; } 45%, 100% { transform: translate(-50%, -50%) scale(1); opacity: 1; } }
+@keyframes splash { 0% { transform: translate(-50%, -50%) scale(0.6); opacity: 0; } 18% { transform: translate(-50%, -50%) scale(1.06); opacity: 1; } 28%, 78% { transform: translate(-50%, -50%) scale(1); opacity: 1; } 100% { transform: translate(-50%, -80%) scale(0.9); opacity: 0; } }
+@keyframes glow { 50% { box-shadow: 0 0 0 6px rgb(255 210 63 / 0.35); } }
+@keyframes throw { 0% { transform: translate(0, 0) scale(0.4); opacity: 0; animation-timing-function: cubic-bezier(0.1, 0.7, 0.4, 1); } 8% { opacity: 1; } 42% { transform: translate(calc(var(--x) * 0.7), var(--up)) rotate(calc(var(--turn) * 0.5)); animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6); } 100% { transform: translate(var(--x), 60vh) rotate(var(--turn)); opacity: 1; } }
 @keyframes pop { from { transform: scale(0.7); opacity: 0; } }
 @keyframes rise { from { transform: translateY(16px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }
@@ -333,4 +341,44 @@ progress::-moz-progress-bar { background: var(--lemon); }
   .places { grid-column: 1; grid-row: 1 / -1; gap: 10px; }
   .place { min-height: 62px; }
   .lobby-foot { grid-column: 2; align-content: end; }
+}
+
+/* ---------- game feel ---------- */
+.hand.dealing .card { animation: dealt 0.34s calc(var(--i) * 60ms) cubic-bezier(0.2, 0.8, 0.3, 1) backwards; }
+.by-me { --deal: 0, 90%; } .by-top { --deal: 0, -330%; } .by-left { --deal: -260%, -240%; } .by-right { --deal: 260%, -240%; }
+.seat.turn .name { animation: glow 1.6s ease-in-out infinite; }
+.gain { position: absolute; z-index: 4; left: 0; top: calc(var(--card-h) * 0.95); transform: translate(-50%, -50%); padding: 4px 14px; border-radius: 14px; background: var(--deep); color: #fff; font-size: 26px; font-weight: 900; font-variant-numeric: tabular-nums; animation: gain 0.45s 0.35s ease-out backwards; }
+.gain.ours { background: var(--lemon); color: var(--ink); }
+.splash { position: absolute; z-index: 5; left: 50%; top: 58%; transform: translate(-50%, -50%); display: grid; justify-items: center; padding: 12px 28px; border-radius: 22px; background: var(--foam); line-height: 1.1; white-space: nowrap; pointer-events: none; opacity: 0; animation: splash 1.7s ease-out; box-shadow: 0 10px 30px rgb(8 32 56 / 0.4); }
+.splash strong { font-size: 50px; font-weight: 900; }
+.splash em { font-style: normal; color: var(--red); }
+.splash span { font-size: 18px; font-weight: 700; color: var(--quiet); }
+.race { display: block; height: 5px; border-radius: 3px; margin: 2px 0; background: linear-gradient(var(--sea), var(--sea)) left / calc(var(--share) * 100%) 100% no-repeat #c9dbe9; transition: background-size 0.7s ease-out; }
+.score:last-child .race { background-position: right; }
+
+.tools { display: flex; align-items: center; }
+.bar .mute { width: 44px; padding: 10px; }
+.mute svg { display: block; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.react { position: absolute; left: 10px; bottom: 0; z-index: 6; }
+.react-button { width: 44px; height: 44px; border-radius: 14px; background: var(--deep); font-size: 24px; line-height: 1; }
+.status-row:has(.react) .status { padding-inline: 48px; }
+.reactions { display: flex; justify-content: space-between; gap: 4px; background: #fff; border-radius: 16px; padding: 4px; }
+.reactions button { width: 46px; height: 46px; font-size: 27px; line-height: 1; border-radius: 12px; }
+.reactions button:active { transform: scale(1.25); }
+.react .reactions { position: absolute; left: 0; bottom: 50px; box-shadow: 0 6px 20px rgb(8 32 56 / 0.4); animation: pop 0.14s ease-out; transform-origin: 0 100%; }
+.bubble.reaction { background: var(--lemon); pointer-events: none; }
+.bubble i { font-style: normal; }
+.heard { min-height: 1.35em; font-weight: 700; text-align: center; white-space: pre-wrap; }
+
+.veil .sheet { position: relative; z-index: 1; }
+.celebration { position: fixed; inset: 0; overflow: clip; pointer-events: none; z-index: 2; }
+.celebration i { position: absolute; left: 50%; top: 62%; width: var(--size); height: var(--size); opacity: 0; animation: throw 2.4s var(--wait) linear; }
+.lemon-piece { fill: var(--lemon); stroke: #d3a512; } .leaf-piece { fill: #3f9b57; } .lace-piece { fill: #fff; stroke: #b7cde0; }
+
+@media (max-height: 520px) and (min-width: 560px) {
+  .race { display: none; }
+  .scores { margin-right: 128px; }
+  .splash strong { font-size: 34px; }
+  .splash { padding: 6px 20px; }
+  .gain { font-size: 20px; top: calc(var(--card-h) * 0.5); }
 }

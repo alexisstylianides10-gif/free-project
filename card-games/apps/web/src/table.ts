@@ -1,4 +1,4 @@
-import type { BotLevel } from "@cards/core";
+import type { BotLevel, Reaction } from "@cards/core";
 
 export type Player = { kind: "free" } | { kind: "bot" } | { kind: "person"; name: string; host: boolean; here: boolean };
 
@@ -36,13 +36,15 @@ export interface Invite {
 export interface Seat<V, A, Hint = unknown, Review = unknown> {
   /** The link that brings friends to this table. Null when playing alone. */
   readonly invite: string | null;
-  watch(onScreen: (screen: Screen<V>) => void, onLink: (link: Link) => void): () => void;
+  watch(onScreen: (screen: Screen<V>) => void, onLink: (link: Link) => void, onReaction: (seat: number, reaction: Reaction) => void): () => void;
   /** Resolves to an error code, or null once the move has been accepted. */
   send(version: number, action: A): Promise<string | null>;
   /** Moves to another seat before the game. */
   sit(seat: number): Promise<string | null>;
   /** Starts the first game, or the next one when a game is over. */
   start(): Promise<string | null>;
+  /** Shows everyone at the table a reaction. */
+  react(reaction: Reaction): void;
   /** A suggested move for this version of the table. Null if the table has moved on. */
   hint(version: number): Promise<Hint | null>;
   /** Mistakes in a finished hand. Rounds count from 1, hands from 0. */

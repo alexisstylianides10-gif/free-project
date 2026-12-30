@@ -40,6 +40,7 @@ function parse(body: string): Record<string, unknown> {
  * GET  /api/tables/:code         what I can see
  * POST /api/tables/:code/sit     change seats before the game    {seat}
  * POST /api/tables/:code/start   start the first game (host), or another one when it is over (anyone)
+ * POST /api/tables/:code/react   show everyone a reaction       {reaction}
  * POST /api/tables/:code/leave   give up my seat
  * POST /api/tables/:code/actions make a move       {version, action}
  * GET  /api/tables/:code/live    WebSocket: my view after every change
@@ -84,6 +85,8 @@ export default {
         return send(await table.sit(token, parse(body).seat));
       case "POST start":
         return send(await table.start(token));
+      case "POST react":
+        return send(await table.react(token, parse(body).reaction));
       case "POST leave":
         return send(await table.leave(token));
       case "POST actions":

@@ -1,4 +1,6 @@
 import { type View, otherTeam, teamOf } from "@cards/pilotta";
+import { useEffect, useState } from "preact/hooks";
+import { Celebration } from "../Celebration.tsx";
 import type { Strings } from "../strings.ts";
 import { SuitMark } from "./Card.tsx";
 
@@ -12,15 +14,28 @@ interface Props {
   onNext: () => void;
   onLeave: () => void;
   onReview: () => void;
+  children?: preact.ComponentChildren;
+}
+
+/** Counts up from the score before this hand. */
+function Counted({ from, to }: { from: number; to: number }) {
+  const [shown, setShown] = useState(() => (matchMedia("(prefers-reduced-motion: reduce)").matches ? to : from));
+  useEffect(() => {
+    if (shown === to) return;
+    const timer = setTimeout(() => setShown(shown + Math.sign(to - shown)), shown === from ? 500 : Math.max(16, 700 / Math.abs(to - from)));
+    return () => clearTimeout(timer);
+  }, [shown, to]);
+  return <>{shown}</>;
 }
 
 /** The score sheet after a hand, and the end of the game. */
-export function Summary({ view, busy, problem, movedOn, t, onNext, onLeave, onReview }: Props) {
+export function Summary({ view, busy, problem, movedOn, t, onNext, onLeave, onReview, children }: Props) {
   const { contract, made, reached, capot, sheet } = view.result!;
   const us = teamOf(view.seat);
   const them = otherTeam(us);
   const ours = teamOf(contract.seat) === us;
   const over = view.winner !== null;
+  const good = over ? view.winner === us : sheet[us].total > sheet[them].total;
   const rows = [
     [t.rowBid, "bid"],
     [t.rowTricks, "tricks"],
@@ -30,6 +45,7 @@ export function Summary({ view, busy, problem, movedOn, t, onNext, onLeave, onRe
 
   return (
     <div class="veil">
+      {good && <Celebration big={over} />}
       <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="summary-title">
         <h2 id="summary-title">
           {over ? (view.winner === us ? t.won : t.lostGame) : made ? t.made(ours) : t.failed(ours)}
@@ -50,9 +66,10 @@ export function Summary({ view, busy, problem, movedOn, t, onNext, onLeave, onRe
             <tr class="sum"><th scope="row">{t.rowHand}</th><td>{sheet[us].total}</td><td>{sheet[them].total}</td></tr>
           </tbody>
           <tfoot>
-            <tr><th scope="row">{t.rowTotal}</th><td>{view.scores[us]}</td><td>{view.scores[them]}</td></tr>
+            <tr><th scope="row">{t.rowTotal}</th><td><Counted from={view.scores[us] - sheet[us].total} to={view.scores[us]} /></td><td><Counted from={view.scores[them] - sheet[them].total} to={view.scores[them]} /></td></tr>
           </tfoot>
         </table>
+        {children}
         <button type="button" class="plain" onClick={onReview}>{over ? t.reviewGame : t.reviewHand}</button>
         {(movedOn || problem) && <p class="moved-on" role="status">{problem ? t.moveFailed : movedOn}</p>}
         <div class="buttons">

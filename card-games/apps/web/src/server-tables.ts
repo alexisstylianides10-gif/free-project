@@ -62,7 +62,7 @@ function seatAt<V, A, H, R>({ table, token, friends }: Saved): Seat<V, A, H, R> 
   return {
     invite: friends ? `${location.origin}/t/${table}` : null,
 
-    watch(onScreen, onLink) {
+    watch(onScreen, onLink, onReaction) {
       show = onScreen;
       let socket: WebSocket | null = null;
       let retry: ReturnType<typeof setTimeout> | undefined;
@@ -94,8 +94,13 @@ function seatAt<V, A, H, R>({ table, token, friends }: Saved): Seat<V, A, H, R> 
           onLink("live");
         };
         current.onmessage = (e) => {
-          if (e.data === "pong") answered = true;
-          else receive(JSON.parse(e.data));
+          if (e.data === "pong") {
+            answered = true;
+            return;
+          }
+          const message = JSON.parse(e.data);
+          if (message.reaction) onReaction(message.seat, message.reaction);
+          else receive(message);
         };
         current.onclose = (e) => {
           if (stopped || current !== socket) return;
@@ -135,6 +140,7 @@ function seatAt<V, A, H, R>({ table, token, friends }: Saved): Seat<V, A, H, R> 
     send: (version, action) => ask("actions", { version, action }),
     sit: (seat) => ask("sit", { seat }),
     start: () => ask("start"),
+    react: (reaction) => void ask("react", { reaction }),
 
     async hint(version) {
       const { status, body } = await call("GET", `/${table}/hint`, undefined, token);

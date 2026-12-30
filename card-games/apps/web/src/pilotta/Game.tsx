@@ -11,9 +11,13 @@ import {
   suitOf,
   teamOf,
   otherTeam,
+  cardPoints,
   trickWinner,
 } from "@cards/pilotta";
-import { useEffect, useRef, useState } from "preact/hooks";
+import type { Reaction } from "@cards/core";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { FACES, ReactionRow, type Said } from "../Reactions.tsx";
+import { play } from "../sound.ts";
 import type { Strings } from "../strings.ts";
 import type { Player, Screen } from "../table.ts";
 import { Bidding } from "./Bidding.tsx";
@@ -33,6 +37,8 @@ interface Props {
   /** Starts another game at this table. */
   start: () => Promise<string | null>;
   onLeave: () => void;
+  said: Said;
+  onReact: (reaction: Reaction) => void;
 }
 
 /** How long a finished trick stays on the table. Shorter than the pause before a bot leads. */
@@ -55,6 +61,74 @@ function useRestingTrick(view: View): Play[] | null {
   return resting ? view.lastTrick : null;
 }
 
+/** True for a moment after a new deal, while the cards fly in. */
+function useDealing(deal: number) {
+  const [dealt, setDealt] = useState(0);
+  useEffect(() => {
+    play("deal");
+    const timer = setTimeout(() => setDealt(deal), 900);
+    return () => clearTimeout(timer);
+  }, [deal]);
+  return dealt !== deal;
+}
+
+/** Sounds for whatever changed since the last view. */
+function useTableSounds(view: View, resting: Play[] | null) {
+  const cards = 4 * (view.tricksWon[0] + view.tricksWon[1]) + view.trick.length;
+  const calls = view.calls.length;
+  const before = useRef({ deal: view.deal, cards, calls });
+  useEffect(() => {
+    const last = before.current;
+    before.current = { deal: view.deal, cards, calls };
+    if (last.deal !== view.deal) return;
+    if (cards > last.cards) play("card");
+    else if (calls > last.calls) play("call");
+  }, [view.version]);
+  useEffect(() => {
+    if (!resting || !view.contract) return;
+    const ours = teamOf(trickWinner(resting, view.contract.trump)) === teamOf(view.seat);
+    const timer = setTimeout(() => play(ours ? "ourTrick" : "theirTrick"), 450);
+    return () => clearTimeout(timer);
+  }, [resting === null]);
+  const myTurn = view.legal !== null && !resting;
+  useEffect(() => {
+    if (!myTurn) return;
+    const timer = setTimeout(() => play("turn"), 250);
+    return () => clearTimeout(timer);
+  }, [myTurn]);
+}
+
+/** Moves your card to the table from where it lay in your hand. */
+function useFlight(card: Card | undefined) {
+  const from = useRef<{ card: Card; box: DOMRect } | null>(null);
+  const target = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const start = from.current;
+    const element = target.current;
+    if (!element || !start || start.card !== card || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    from.current = null;
+    element.style.animationName = element.classList.contains("still") ? "none, gather" : "none";
+    const end = element.getBoundingClientRect();
+    const x = start.box.x + start.box.width / 2 - end.x - end.width / 2;
+    const y = start.box.y + start.box.height / 2 - end.y - end.height / 2;
+    element.animate({ translate: [`${x}px ${y}px`, "0 0"], scale: [String(start.box.width / end.width), "1"], rotate: ["0deg", "-5deg", "0deg"] }, { duration: 260, easing: "cubic-bezier(0.2, 0.8, 0.3, 1)" });
+  }, [card]);
+  return { from, target };
+}
+
+/** The winning bid, shown large for a moment when play begins. */
+function ContractSplash({ view, name, t }: { view: View; name: string; t: Strings }) {
+  const started = view.phase === "playing" && view.tricksWon[0] + view.tricksWon[1] + view.trick.length === 0;
+  if (!started || !view.contract) return null;
+  const { points, trump, multiplier } = view.contract;
+  return (
+    <div class="splash" aria-hidden="true">
+      <strong>{points} <SuitMark suit={trump} label={t.suits[trump]} />{multiplier > 1 && <em>×{multiplier}</em>}</strong>
+      <span>{name}</span>
+    </div>
+  );
+}
+
 /** Shows a short message and then takes it away. */
 function useNotice() {
   const [notice, setNotice] = useState<string | null>(null);
@@ -69,6 +143,9 @@ function useNotice() {
 /** What to call each seat. Your own name is "You". */
 const namesAt = (screen: Screen<unknown>, t: Strings) =>
   screen.players.map((p, seat) => (seat === screen.seat ? t.you : (p.kind === "person" && p.name) || t.botNames[seat]!));
+
+/** There is someone else to talk to. */
+const company = ({ players }: Screen<unknown>) => players.filter((p) => p.kind === "person").length > 1;
 
 /** Everyone reads the score at their own speed, so a finished hand stays until this player closes it. */
 function useFinishedHand({ view, round }: Screen<View> & { view: View }) {
@@ -94,6 +171,13 @@ export function Game(props: Props) {
   const [problem, setProblem] = useState(false);
   const [reviewing, setReviewing] = useState(false);
   const names = namesAt(screen, t);
+  useEffect(() => {
+    if (!hand) return;
+    const us = teamOf(hand.view.seat);
+    const { sheet } = hand.view.result!;
+    if (hand.view.winner !== null) play(hand.view.winner === us ? "gameWon" : "handLost");
+    else play(sheet[us].total > sheet[otherTeam(us)].total ? "handWon" : "handLost");
+  }, [hand?.key]);
 
   const next = async () => {
     if (!hand || busy) return;
@@ -113,7 +197,16 @@ export function Game(props: Props) {
   return (
     <>
       <Play key={screen.round} {...props} names={names} />
-      {hand && <Summary view={hand.view} busy={busy} problem={problem} movedOn={movedOn ? (hand.round === screen.round ? t.movedOn : t.gameMovedOn) : null} t={t} onNext={next} onLeave={props.onLeave} onReview={() => setReviewing(true)} />}
+      {hand && (
+        <Summary key={hand.key} view={hand.view} busy={busy} problem={problem} movedOn={movedOn ? (hand.round === screen.round ? t.movedOn : t.gameMovedOn) : null} t={t} onNext={next} onLeave={props.onLeave} onReview={() => setReviewing(true)}>
+          {company(screen) && (
+            <>
+              <ReactionRow t={t} onReact={props.onReact} />
+              <p class="heard" role="status">{Object.entries(props.said).map(([seat, r]) => `${names[Number(seat)]}: ${FACES[r]} ${t.reactions[r]}`).join("  ")}</p>
+            </>
+          )}
+        </Summary>
+      )}
       {hand && reviewing && (
         <Review
           hands={hand.view.winner === null ? [hand.view.sheet.length - 1] : hand.view.sheet.map((_, i) => i)}
@@ -160,12 +253,15 @@ function Seat({ view, seat, name, player, friends, t, children }: SeatProps) {
   );
 }
 
-function Play({ screen, t, send, hint: askHint, names }: Props & { names: string[] }) {
+function Play({ screen, t, send, hint: askHint, names, said: reactions, onReact }: Props & { names: string[] }) {
   const { view, players, friends } = screen;
-  const alone = players.filter((p) => p.kind === "person").length === 1;
+  const alone = !company(screen);
+  const [reacting, setReacting] = useState(false);
   const us = teamOf(view.seat);
   const trump = view.contract?.trump;
   const resting = useRestingTrick(view);
+  const dealing = useDealing(view.deal);
+  useTableSounds(view, resting);
   const [notice, setNotice] = useNotice();
   const [lifted, setLifted] = useState<Card | null>(null);
   const [busy, setBusy] = useState(false);
@@ -204,6 +300,8 @@ function Play({ screen, t, send, hint: askHint, names }: Props & { names: string
   }, [view.deal]);
 
   const plays = resting ?? view.trick;
+  const { from, target } = useFlight(plays.find((p) => p.seat === view.seat)?.card);
+  const sideOf = (seat: number) => ["me", "right", "top", "left"][(seat - view.seat + 4) % 4]!;
   const winner = resting && trump ? trickWinner(resting, trump) : null;
   const finished = view.result !== null;
   const legal = view.legal;
@@ -213,12 +311,15 @@ function Play({ screen, t, send, hint: askHint, names }: Props & { names: string
 
   const advised = advice?.action.type === "play" ? advice.action.card : null;
   const hand = sortHand(view.hand, trump);
-  const tap = (card: Card) => {
+  const tap = (card: Card, element: HTMLElement) => {
     if (!mayPlay || offer || busy) return;
     if (!mayPlay.includes(card)) {
       setLifted(null);
       setNotice(t.notAllowed);
-    } else if (lifted === card) void perform({ type: "play", card });
+    } else if (lifted === card) {
+      from.current = { card, box: element.getBoundingClientRect() };
+      void perform({ type: "play", card });
+    }
     else setLifted(card);
   };
 
@@ -237,6 +338,8 @@ function Play({ screen, t, send, hint: askHint, names }: Props & { names: string
     return null;
   };
   const bubble = (seat: number) => {
+    const reaction = reactions[seat];
+    if (reaction) return <span key={reaction} class="bubble reaction"><i aria-hidden="true">{FACES[reaction]}</i> {t.reactions[reaction]}</span>;
     const words = said(seat);
     return words ? <span class="bubble">{words}</span> : null;
   };
@@ -284,17 +387,20 @@ function Play({ screen, t, send, hint: askHint, names }: Props & { names: string
         {place(top)}
         {place(left)}
         {place(right)}
-        <div class="trick" key={resting ? "rest" : "live"}>
+        <ContractSplash key={`splash${view.deal}`} view={view} name={names[view.contract?.seat ?? 0]!} t={t} />
+        <div class={`trick ${winner === null ? "" : `to-${sideOf(winner)}`}`} key={resting ? "rest" : "live"}>
           {plays.map((p) => (
             <span
               key={p.card}
+              ref={p.seat === view.seat ? target : null}
               role="img"
               aria-label={`${names[p.seat]}: ${cardName(p.card, t)}`}
-              class={`card played ${["me", "right", "top", "left"][(p.seat - view.seat + 4) % 4]} ${resting ? "still" : ""} ${winner === p.seat ? "winner" : ""}`}
+              class={`card played ${sideOf(p.seat)} ${resting ? "still" : ""} ${p === resting?.at(-1) ? "last" : ""} ${winner === p.seat ? "winner" : ""}`}
             >
               <CardFace card={p.card} />
             </span>
           ))}
+          {resting && trump && <b class={`gain ${teamOf(winner!) === us ? "ours" : ""}`} aria-hidden="true">+{resting.reduce((sum, p) => sum + cardPoints(p.card, trump), 0) + (view.tricksWon[0] + view.tricksWon[1] === 8 ? 10 : 0)}</b>}
         </div>
         {shown.length > 0 && plays.length === 0 && (
           <ul class="shown">
@@ -314,6 +420,12 @@ function Play({ screen, t, send, hint: askHint, names }: Props & { names: string
       </div>
 
       <div class="status-row">
+        {!alone && (
+          <span class="react">
+            <button type="button" class="react-button" aria-label={t.react} aria-expanded={reacting} onClick={() => setReacting(!reacting)}>😀</button>
+            {reacting && <ReactionRow t={t} onReact={(r) => { onReact(r); setReacting(false); }} />}
+          </span>
+        )}
         <p class={`status ${legal ? "mine" : ""}`} role="status">{notice ?? status}</p>
         {alone && legal && !advice && !(declinedNow && legal.phase === "playing" && legal.declarations.length > 0) && <button type="button" class="hint-button" disabled={asking} onClick={help}>{t.hint}</button>}
       </div>
@@ -353,7 +465,7 @@ function Play({ screen, t, send, hint: askHint, names }: Props & { names: string
         </div>
       )}
 
-      <div class="hand" role="group" aria-label={t.hand} style={{ "--n": hand.length }}>
+      <div class={`hand ${dealing ? `dealing by-${sideOf(view.dealer)}` : ""}`} role="group" aria-label={t.hand} style={{ "--n": hand.length }}>
         {hand.map((card, i) => (
           <button
             key={card}
@@ -363,7 +475,7 @@ function Play({ screen, t, send, hint: askHint, names }: Props & { names: string
             aria-label={cardName(card, t)}
             aria-pressed={lifted === card}
             aria-disabled={!mayPlay?.includes(card) || offer !== null}
-            onClick={() => tap(card)}
+            onClick={(e) => tap(card, e.currentTarget)}
           >
             <CardFace card={card} />
           </button>
@@ -378,6 +490,7 @@ function Score({ name, score, target, tricks, t, show }: { name: string; score: 
     <div class="score">
       <span>{name}</span>
       <strong>{score}<small>/{target}</small></strong>
+      <i class="race" style={{ "--share": Math.min(1, score / target) }} aria-hidden="true" />
       <span class="tricks">{show ? t.tricksWon(tricks) : ""}</span>
     </div>
   );

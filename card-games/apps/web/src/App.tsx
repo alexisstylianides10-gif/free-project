@@ -5,6 +5,8 @@ import { InviteButton, JoinScreen, Lobby, NameScreen } from "./Friends.tsx";
 import { CardFace } from "./pilotta/Card.tsx";
 import { Game } from "./pilotta/Game.tsx";
 import { Lessons } from "./pilotta/Lessons.tsx";
+import { useReactions } from "./Reactions.tsx";
+import { isMuted, setMuted } from "./sound.ts";
 import { type Language, type Strings, firstLanguage, rememberLanguage, strings } from "./strings.ts";
 import { type Link, Refused, type Screen, type Seat, type Tables } from "./table.ts";
 
@@ -171,6 +173,26 @@ function Home({ t, setup, onSetup, busy, problem, languageButton, onPlay, onFrie
   );
 }
 
+function MuteButton({ t }: { t: Strings }) {
+  const [off, setOff] = useState(isMuted);
+  return (
+    <button
+      type="button"
+      class="mute"
+      aria-label={off ? t.unmute : t.mute}
+      onClick={() => {
+        setMuted(!off);
+        setOff(!off);
+      }}
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M3 9.5v5h4l5 4.5v-14l-5 4.5z" fill="currentColor" />
+        <path d={off ? "M16 9.5l5 5m0-5l-5 5" : "M15.5 8.5a5 5 0 010 7M18.3 6a8.5 8.5 0 010 12"} />
+      </svg>
+    </button>
+  );
+}
+
 interface TableProps {
   seat: PilottaSeat;
   t: Strings;
@@ -187,7 +209,8 @@ function TableScreen({ seat, pretend, t, languageButton, onHome, onLeave, onGone
   const [link, setLink] = useState<Link>("live");
   const [round, setRound] = useState(0);
   const [leaving, setLeaving] = useState(false);
-  useEffect(() => seat.watch(setScreen, setLink), [seat, round]);
+  const [said, hear] = useReactions();
+  useEffect(() => seat.watch(setScreen, setLink, hear), [seat, round]);
   useEffect(() => {
     if (link === "gone" && seat.invite) onGone();
   }, [link]);
@@ -208,10 +231,13 @@ function TableScreen({ seat, pretend, t, languageButton, onHome, onLeave, onGone
       <div class="bar">
         <button type="button" onClick={() => setLeaving(true)}>{t.leave}</button>
         {link === "lost" ? <span role="status">{t.lost}</span> : canInvite && <InviteButton link={seat.invite!} t={t} class="late" />}
-        {languageButton}
+        <span class="tools">
+          <MuteButton t={t} />
+          {languageButton}
+        </span>
       </div>
       {screen?.view ? (
-        <Game screen={screen as Screen<View> & { view: View }} t={t} send={seat.send} hint={seat.hint} review={seat.review} start={seat.start} onLeave={onLeave} />
+        <Game screen={screen as Screen<View> & { view: View }} t={t} send={seat.send} hint={seat.hint} review={seat.review} start={seat.start} said={said} onReact={seat.react} onLeave={onLeave} />
       ) : screen && seat.invite ? (
         <Lobby screen={screen} link={seat.invite} pretend={pretend} t={t} onSit={seat.sit} onStart={seat.start} />
       ) : (

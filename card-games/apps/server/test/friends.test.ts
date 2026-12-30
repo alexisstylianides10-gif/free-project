@@ -231,3 +231,18 @@ it("plays again at the same table, and still reviews the last game", async () =>
   expect(await get(0, "/review/2/0")).toMatchObject({ status: 404 });
   expect(await get(0, "/review/3/0")).toMatchObject({ status: 404 });
 }, 30_000);
+
+describe("reactions", () => {
+  it("reach everyone at the table, are never stored, and cannot be spammed", async () => {
+    const { table, tokens, post, get } = await gather("Maria", "Giorgos");
+    const maria = await connect(table, tokens[0]!);
+    const before = (await get(0)).revision;
+    expect(await post(1, "/react", { reaction: "bravo" })).toMatchObject({ status: 200 });
+    await expect.poll(() => maria.screens.at(-1)).toMatchObject({ reaction: "bravo", seat: 1 });
+    expect(await post(1, "/react", { reaction: "haha" })).toMatchObject({ status: 429, code: "tooFast" });
+    expect(await post(0, "/react", { reaction: "haha" })).toMatchObject({ status: 200 });
+    for (const reaction of ["<b>hi</b>", "", null, 3]) expect(await post(0, "/react", { reaction })).toMatchObject({ status: 400, code: "badReaction" });
+    expect(await call("POST", `/${table}/react`, "wrong", { reaction: "bravo" })).toMatchObject({ status: 401 });
+    expect((await get(0)).revision).toBe(before);
+  });
+});
