@@ -6,12 +6,12 @@
     "apps/*"
   ],
   "scripts": {
-    "dev": "npm run build -w @jarvis/web && npm run dev -w @jarvis/worker",
+    "dev": "npm run build && npm run dev -w @jarvis/worker",
     "dev:web": "npm run dev -w @jarvis/web",
     "db:local": "npm run db:local -w @jarvis/worker",
     "typecheck": "npm run typecheck --workspaces",
     "test": "npm run test --workspaces --if-present",
-    "build": "npm run build -w @jarvis/web",
+    "build": "npm run build -w @jarvis/desktop && npm run build -w @jarvis/web",
     "e2e": "npm run build && node e2e/smoke.mjs",
     "check": "npm run typecheck && npm run build && npm test",
     "deploy": "npm run build && npm run deploy -w @jarvis/worker"

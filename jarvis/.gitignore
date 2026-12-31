@@ -1,5 +1,6 @@
 node_modules/
 dist/
+apps/web/public/jarvis-agent.exe
 .wrangler/
 .dev.vars
 *.tsbuildinfo
