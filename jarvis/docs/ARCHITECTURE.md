@@ -55,7 +55,8 @@ The model is treated as untrusted: it proposes, the server decides.
 3. **Prompt injection.** Emails, web pages, events and contacts are labelled as untrusted. After any are read, saving a memory or creating
    an event also needs approval, and once private Google data is read, web search is removed for the rest of that run so it can't be used
    to leak data. These limits apply per reply: earlier replies remain in the conversation, so this reduces the risk, not removes it.
-4. **Secrets.** API keys stay on the server. Google tokens are AES-256-GCM encrypted and bound to their owner. Session tokens are stored
+4. **Secrets.** API keys stay on the server; the Claude key entered in Settings is stored encrypted and never sent back. The iPhone shortcut's key
+   can only ask questions, and saying "confirm" through it approves nothing. Google tokens are AES-256-GCM encrypted and bound to their owner. Session tokens are stored
    only as hashes. Text resembling a credential is refused by memory, on a best-effort basis. It is still kept in conversation history.
 5. **Browser.** HttpOnly cookies, same-origin checks (WebSockets included), a strict Content-Security-Policy, and no images in messages.
 6. **Computers.** Files are reached through handles confined to the allowed folders, so links can't lead out. Hidden files, `.env` and key

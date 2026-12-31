@@ -78,6 +78,7 @@ export const authRoutes = new Hono<App>()
     await c.env.DB.batch([
       c.env.DB.prepare("UPDATE users SET password_hash = ? WHERE id = ?").bind(await hashPassword(input.next), c.get("user").id),
       c.env.DB.prepare("DELETE FROM sessions WHERE user_id = ? AND id <> ?").bind(c.get("user").id, c.get("sessionId")),
+      c.env.DB.prepare("DELETE FROM ask_keys WHERE user_id = ?").bind(c.get("user").id),
     ]);
     await c.env.HUB.getByName(c.get("user").id).disconnect({ except: c.get("sessionId") });
     await audit(c.env, c.get("user").id, "password.changed", "ok");

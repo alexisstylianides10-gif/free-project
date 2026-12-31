@@ -16,7 +16,7 @@ It is live at https://jarvis.alexis-stylianides10.workers.dev. "Tested" means au
 |---|---|---|
 | 1. Architecture, database, sign-in | Done, tested | |
 | 2. Web interface | Done, tested | Desktop and phone layouts, all 12 sections |
-| 2. Native iPhone app | **Not built** | Needs a Mac with Xcode. The web app on the Home Screen covers chat, voice and alerts, but not a wake word, Siri phrases of its own or listening in the background |
+| 2. Native iPhone app | **Not built** | Needs a Mac with Xcode. The web app on the Home Screen covers chat, voice and alerts, and "Hey Jarvis" works through the iPhone's Vocal Shortcuts (untried on a device) |
 | 3. AI brain and voice | Done, tested | Speech is English only. Hands-free works while the page is open |
 | 4. Memory | Done, tested | Finds words, not meanings: "coffee" will not find "espresso" |
 | 5. Gmail | Done, tested | Search, read (attachments up to 4 MB), find unanswered, label, archive, draft, send. No filters or deleting |

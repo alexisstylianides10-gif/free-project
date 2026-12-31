@@ -20,12 +20,14 @@ interface State {
   hearing: boolean;
   speaking: boolean;
   alert: string | null;
+  /** Opened by "Hey Jarvis", but the browser wants a tap before it allows sound. */
+  needsTap: boolean;
   notifications: Notification[];
   versions: Partial<Record<Resource, number>>;
 }
 
 class Jarvis {
-  state: State = { user: undefined, online: true, status: null, conversationId: null, messages: [], approvals: {}, live: {}, sending: false, transcribing: false, mic: "off", hearing: false, speaking: false, alert: null, notifications: [], versions: {} };
+  state: State = { user: undefined, online: true, status: null, conversationId: null, messages: [], approvals: {}, live: {}, sending: false, transcribing: false, mic: "off", hearing: false, speaking: false, alert: null, needsTap: false, notifications: [], versions: {} };
   private listeners = new Set<() => void>();
   private ws?: WebSocket;
   private retry = 0;
@@ -90,7 +92,7 @@ class Jarvis {
       const reconnected = this.retry > 0;
       this.retry = 0;
       this.set({ online: true });
-      heartbeat = window.setInterval(() => ws.send("ping"), 30_000);
+      heartbeat = window.setInterval(() => ws.readyState === WebSocket.OPEN && ws.send("ping"), 30_000);
       if (reconnected) { this.set({ live: {} }); void this.refresh(); this.bumpAll(); if (this.state.conversationId) void this.open(this.state.conversationId, true); }
     };
     ws.onmessage = ({ data }) => { if (data !== "pong") this.receive(JSON.parse(data as string) as HubEvent); };
@@ -140,6 +142,7 @@ class Jarvis {
       case "changed":
         this.bump(e.what);
         if (e.what === "computers") void this.refresh();
+        if (e.what === "settings") void this.refresh();
         if (e.what === "settings") void api<User>("/auth/me").then((user) => this.set({ user }), () => {});
     }
   }
@@ -195,6 +198,16 @@ class Jarvis {
     if (id && this.state.live[id]) await this.attempt(api(`/conversations/${id}/stop`, "POST"));
   };
   listen = (mode: Exclude<MicMode, "off">) => { if (this.state.user?.settings.speakReplies) this.speaker.unlock(); if (mode !== "handsfree") this.hush(); void this.mic.start(mode); };
+
+  /** Opened by voice, through /?listen: start listening without waiting for a tap, if the browser lets us. */
+  wake = async () => {
+    await this.mic.start("handsfree");
+    if (this.mic.mode === "off") return;
+    this.speaker.unlock();
+    await new Promise((r) => setTimeout(r, 600));
+    this.set({ needsTap: this.mic.blocked || this.speaker.context.state === "suspended" });
+  };
+  tapped = () => { this.mic.unlock(); this.speaker.unlock(); this.set({ needsTap: false }); };
 
   decide = async (id: string, approve: boolean) => {
     const r = await this.attempt(api<{ ok: boolean; reply: string }>(`/approvals/${id}`, "POST", { approve }));

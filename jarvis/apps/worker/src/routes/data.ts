@@ -1,6 +1,8 @@
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
+import Anthropic from "@anthropic-ai/sdk";
+import { claudeKey, forgetClaudeKey, saveClaudeKey } from "../agent/key";
 import { claude, publicMessage } from "../agent/run";
 import * as store from "../agent/store";
 import { listComputers } from "../computers";
@@ -10,7 +12,7 @@ import { body, requireUser, type App } from "../session";
 import { listEvents, searchContacts } from "../google/calendar";
 import { readThread, searchEmails } from "../google/gmail";
 import { googleStatus } from "../google/oauth";
-import { allow, clock, settingsPatch, toApproval, toMessage, type ApprovalRow } from "../lib/db";
+import { allow, audit, clock, settingsPatch, toApproval, toMessage, type ApprovalRow } from "../lib/db";
 import { MEMORY_CATEGORIES, PRIORITIES, TASK_STATUSES, type Conversation, type HubEvent, type Notification, type Status } from "../shared";
 
 const HOUR = 3600_000;
@@ -34,8 +36,8 @@ dataRoutes
   })
   .get("/status", async (c) => {
     const { id, settings } = c.get("user");
-    const [google, computers, pushDevices] = await Promise.all([googleStatus(c.env, id), listComputers(c.env, id), c.env.DB.prepare("SELECT COUNT(*) AS n FROM push_subscriptions WHERE user_id = ?").bind(id).first<number>("n")]);
-    return c.json<Status>({ ai: { configured: Boolean(c.env.ANTHROPIC_API_KEY), model: settings.model }, google, computers: computers.map(({ name, online }) => ({ name, online })), pushDevices: pushDevices ?? 0, database: "ok" });
+    const [key, google, computers, pushDevices] = await Promise.all([claudeKey(c.env), googleStatus(c.env, id), listComputers(c.env, id), c.env.DB.prepare("SELECT COUNT(*) AS n FROM push_subscriptions WHERE user_id = ?").bind(id).first<number>("n")]);
+    return c.json<Status>({ ai: { configured: Boolean(key), model: settings.model }, google, computers: computers.map(({ name, online }) => ({ name, online })), pushDevices: pushDevices ?? 0, database: "ok" });
   })
 
   // Conversations
@@ -145,10 +147,24 @@ dataRoutes
     try {
       const usable: string[] = [];
       // Only models that take the settings run.ts sends.
-      for await (const m of claude(c.env).models.list()) if (m.capabilities?.thinking.types.adaptive.supported && m.lifecycle !== "retired") usable.push(m.id);
+      for await (const m of (await claude(c.env)).models.list()) if (m.capabilities?.thinking.types.adaptive.supported && m.lifecycle !== "retired") usable.push(m.id);
       return c.json(usable);
     } catch (error) { throw new HTTPException(502, { message: publicMessage(error) }); }
   })
+  // Write-only: the key is checked, stored encrypted, and never sent back.
+  .put("/claude-key", async (c) => {
+    const { id } = c.get("user"), { key } = await body(c, z.object({ key: z.string().trim().regex(/^sk-ant-[\w-]{20,300}$/, "That doesn't look like a Claude key. It starts with sk-ant-.") }));
+    if (!(await allow(c.env, `claude-key:${id}`, 10, HOUR))) throw new HTTPException(429, { message: "Too many attempts. Try again in an hour." });
+    try { await (await claude(c.env, key)).models.list({ limit: 1 }); } catch (error) {
+      if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) throw new HTTPException(400, { message: "Claude doesn't accept that key. Check that you copied all of it and that it hasn't been deleted." });
+      throw new HTTPException(502, { message: publicMessage(error) });
+    }
+    await saveClaudeKey(c.env, key);
+    await audit(c.env, id, "claude_key.saved", "ok");
+    await tell(c, "settings");
+    return c.json({ ok: true });
+  })
+  .delete("/claude-key", async (c) => { await forgetClaudeKey(c.env); await audit(c.env, c.get("user").id, "claude_key.removed", "ok"); await tell(c, "settings"); return c.json({ ok: true }); })
   .patch("/settings", async (c) => {
     const { id } = c.get("user");
     const patch = await body(c, settingsPatch);

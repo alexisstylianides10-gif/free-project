@@ -157,6 +157,38 @@ try {
     await page.locator(".thread").getByText("nothing on fire for once").waitFor();
     await shot("routine-result");
   });
+  await step("takes a Claude key without ever showing it", async () => {
+    await page.getByRole("link", { name: "Settings", exact: true }).click();
+    await page.getByLabel("Claude key").fill("not a key");
+    await page.getByRole("button", { name: "Check and save" }).click();
+    await page.getByRole("alert").getByText("starts with sk-ant-").waitFor();
+    await page.getByLabel("Claude key").fill(`sk-ant-${"e".repeat(40)}`);
+    await page.getByRole("button", { name: "Check and save" }).click();
+    await page.getByRole("alert").getByText("Claude is connected").waitFor();
+    assert.equal(await page.getByLabel("Claude key").inputValue(), "");
+  });
+  await step("opens listening when called by voice", async () => {
+    for (const strict of [false, true]) {
+      const siri = await page.context().newPage(); // nothing has been tapped in it, as when a shortcut opens it
+      if (strict) await siri.addInitScript(() => Object.defineProperty(AudioContext.prototype, "state", { get: () => "suspended" }));
+      await siri.goto(`${URL_}/?listen`);
+      await siri.getByRole("button", { name: "End hands-free" }).waitFor();
+      const tap = siri.getByRole("button", { name: "Tap to talk to JARVIS" });
+      if (strict) await tap.click(); else await siri.waitForTimeout(900);
+      assert.equal(await tap.count(), 0);
+      assert.equal(new URL(siri.url()).search, "");
+      await siri.close();
+    }
+    await phone.getByLabel("Menu").click();
+    await phone.getByRole("link", { name: "Devices" }).click();
+    await phone.getByRole("button", { name: "Make a key" }).click();
+    const key = await phone.locator(".copy code").filter({ hasText: "Bearer" }).innerText();
+    await phone.locator("h2", { hasText: "on iPhone" }).scrollIntoViewIfNeeded();
+    await shot("hey-jarvis", phone);
+    const res = await fetch(`${URL_}/api/ask`, { method: "POST", headers: { Authorization: key, "Content-Type": "application/json" }, body: JSON.stringify({ text: "Good evening" }) });
+    assert.match(await res.text(), /^Good evening\. All systems/);
+    assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "page scrolls sideways");
+  });
   await step("saves alert preferences", async () => {
     await page.getByRole("link", { name: "Automation", exact: true }).click();
     await page.getByLabel("Quiet from").fill("21:30");

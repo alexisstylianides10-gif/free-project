@@ -35,9 +35,45 @@ function Computers() {
   </section>;
 }
 
+function Copy({ label, text }: { label: string; text: string }) {
+  const [done, setDone] = useState(false);
+  return <span className="copy"><code>{text}</code><button aria-label={`Copy ${label}`} onClick={() => void navigator.clipboard.writeText(text).then(() => { setDone(true); setTimeout(setDone, 2000, false); }, () => jarvis.alert("Copying was blocked. Select the text instead."))}>{done ? "Copied" : "Copy"}</button></span>;
+}
+
+function HeyJarvis() {
+  const saved = useResource<{ createdAt: number; lastUsedAt: number | null } | null>("/ask/key"), [key, setKey] = useState<string>();
+  const make = async () => { const r = await jarvis.attempt(api<{ key: string }>("/ask/key", "POST")); if (r) { setKey(r.key); saved.reload(); } };
+  const remove = async () => { await jarvis.attempt(api("/ask/key", "DELETE")); setKey(undefined); saved.reload(); };
+  return <section className="agenda"><h2>&ldquo;Hey Jarvis&rdquo; on iPhone</h2>
+    <p className="muted">Your iPhone can listen for the words itself, without Siri. It needs iOS 18 or later.</p>
+    <div className="cards">
+      <section className="panel pairing"><h2>JARVIS opens and listens</h2>
+        <ol className="how">
+          <li>Sign in to JARVIS once in Safari on your iPhone. The Home Screen app has a separate sign-in.</li>
+          <li>In the Shortcuts app tap +, add the action Open URLs, and give it this address: <Copy label="address" text={`${location.origin}/?listen`} /></li>
+          <li>Name the shortcut Jarvis.</li>
+          <li>In the Settings app go to Accessibility, Vocal Shortcuts, Add Action. Choose the Jarvis shortcut, type Hey Jarvis, and say it three times.</li>
+          <li>Say &ldquo;Hey Jarvis&rdquo; and allow the microphone. To stop Safari asking each time, open its page menu, then the website settings, and set Microphone to Allow.</li>
+        </ol>
+      </section>
+      <section className="panel pairing"><h2>Or: answers aloud, nothing opens</h2>
+        <ol className="how">
+          <li>Make a key for the shortcut. It can only ask questions and give instructions. Anything that needs your approval still waits in JARVIS.
+            {key ? <Copy label="key" text={`Bearer ${key}`} /> : <div className="row"><button onClick={() => void make()}>{saved.data ? "Replace the key" : "Make a key"}</button>{saved.data && <button onClick={() => void remove()}>Remove it</button>}</div>}
+            {key && <small className="muted">Copy it now. It isn&rsquo;t shown again.</small>}{!key && saved.data && <small className="muted">{saved.data.lastUsedAt ? `Last used ${ago(saved.data.lastUsedAt)}` : "Not used yet"}</small>}</li>
+          <li>In Shortcuts make a new shortcut with the action Dictate Text.</li>
+          <li>Add Get Contents of URL with this address: <Copy label="request address" text={`${location.origin}/api/ask`} /> Under Show More set Method to POST. Add a header called Authorization with the key as its text. Under Request Body, JSON, add a text field called text, and choose Dictated Text as its value.</li>
+          <li>Add Speak Text, which reads out Contents of URL.</li>
+          <li>Give it a phrase under Vocal Shortcuts, in the same way.</li>
+        </ol>
+      </section>
+    </div>
+  </section>;
+}
+
 export function Devices() {
   const list = useResource<{ id: string; device: string; createdAt: number; lastSeenAt: number; current: boolean }[]>("/auth/sessions");
-  return <Page title="Devices"><Computers />
+  return <Page title="Devices"><Computers /><HeyJarvis />
     <section className="agenda"><h2>Signed in</h2>
       <p className="muted">Conversations, memory and settings stay in step across all of these.</p>
       <Load of={list} empty="">{(all) => <ul className="list">{all.map((s) => <li key={s.id}><div className="fill"><strong>{s.device}</strong><small>{s.current ? "This device" : `Last used ${ago(s.lastSeenAt)}`} · signed in {day(s.createdAt)}</small></div>{!s.current && <button onClick={async () => { await jarvis.attempt(api(`/auth/sessions/${s.id}`, "DELETE")); list.reload(); }}>Sign out</button>}</li>)}</ul>}</Load>

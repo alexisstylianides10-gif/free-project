@@ -44,10 +44,10 @@ Keep `CREDENTIALS_KEY` safe. If you change it, Google has to be connected again.
 
 ## 3. Give it a brain (Claude)
 
-Create a key at https://platform.claude.com/settings/keys and set a monthly spend limit while you are there.
+Create a key at https://platform.claude.com/settings/keys and set a monthly spend limit while you are there. In JARVIS open **Settings**, paste
+it under **Connections** and press **Check and save**. It is tried out, stored encrypted and never shown again.
 
-- Locally: `ANTHROPIC_API_KEY` in `.dev.vars`
-- Online: add it as a secret named `ANTHROPIC_API_KEY` in the dashboard, or `cd apps/worker && npx wrangler secret put ANTHROPIC_API_KEY`
+You can instead set `ANTHROPIC_API_KEY` in `.dev.vars` or as a Worker secret. A key saved in Settings is used first.
 
 Choose the model in Settings; the list comes from your own account. The default is `DEFAULT_MODEL` in `wrangler.jsonc`.
 If your account doesn't have it, JARVIS says so and you can pick another. The default, Opus 5.6, requires Anthropic to keep requests
@@ -62,7 +62,8 @@ At https://console.cloud.google.com, in a new project:
 3. **Credentials → Create credentials → OAuth client ID → Web application.** Add these redirect URIs:
    - `http://localhost:8787/api/google/callback`
    - `https://<your JARVIS address>/api/google/callback`
-4. Store the client ID and secret as `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, the same way as the Claude key.
+4. Store the client ID and secret as `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, in `.dev.vars` or as Worker secrets (Cloudflare
+   dashboard, `jarvis` Worker, **Settings → Variables and Secrets**).
 5. In JARVIS: **Settings → Connect**. Google warns that the app is unverified, which is expected for your own app. It asks to read, write
    and send mail (`gmail.modify`) so that JARVIS can label and archive; it can't delete mail for good.
 
@@ -84,9 +85,9 @@ It then runs in the background and starts when you sign in to Windows. Open the 
 (such as `npm test` in a project folder), see what JARVIS did, pause it or unpair. To remove it, unpair, then delete
 `%LOCALAPPDATA%\JARVIS` and `%APPDATA%\JARVIS`.
 
-## Siri, until there is an iPhone app
+## 7. "Hey Jarvis" on iPhone
 
-`POST /api/auth/login` with `{"email","password","device":"Shortcuts"}` returns a `token` to clients that aren't browsers. In Apple
-Shortcuts, *Dictate Text → Get Contents of URL → Speak Text* can then `POST /api/chat` with the header `Authorization: Bearer <token>`
-and the body `{"text": "…", "wait": true}`, and speak the `reply`. This has not been tried on a device. The token grants full access
-to your JARVIS, so don't share the shortcut. You can revoke it under Devices.
+**Devices → "Hey Jarvis" on iPhone** has the steps and the addresses to copy. iOS 18 and later can listen for a phrase of your choice (Settings →
+Accessibility → Vocal Shortcuts) and run a shortcut. One kind opens JARVIS in Safari, already listening. The other listens and answers aloud
+without opening anything, using a key that can only ask; it can't approve actions. A locked iPhone may want Face ID first, above all to open
+Safari. This has not been tried on a device.

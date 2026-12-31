@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { audit, readSettings, toApproval, toMessage, type ApprovalRow } from "./lib/db";
+import { claudeKey } from "./agent/key";
 import { executeApproved, publicMessage, runAgent } from "./agent/run";
 import type { Tool } from "./agent/tool";
 import { findTool } from "./agent/tools";
@@ -163,6 +164,19 @@ export class UserHub extends DurableObject<Env> {
        AND run_id = (SELECT id FROM runs WHERE conversation_id = ?2 ORDER BY started_at DESC, rowid DESC LIMIT 1)`,
     ).bind(userId, conversationId, Date.now()).all<{ id: string }>();
     return results.length === 1 ? results[0]!.id : null;
+  }
+
+  /**
+   * A question by voice from a phone that may be locked. It can't approve anything: whoever is near the phone could say "confirm".
+   * If the answer takes longer than `waitMs` the work goes on, and the usual alert says when it is ready.
+   */
+  async ask(userId: string, conversationId: string, text: string, waitMs: number): Promise<string> {
+    if (CONFIRM.test(text.trim()) && await this.solePending(userId, conversationId)) return "For that I need you to open JARVIS and approve it there.";
+    await this.stop(conversationId);
+    await this.addMessage(userId, conversationId, "user", "text", text);
+    this.broadcast({ type: "changed", what: "conversations" });
+    const { reply } = await this.start(userId, conversationId);
+    return Promise.race([reply, new Promise<string>((r) => setTimeout(r, waitMs, "I'm still working on that. The answer will be in JARVIS."))]);
   }
 
   private async start(userId: string, conversationId: string, routine?: Routine) {
@@ -365,7 +379,7 @@ export class UserHub extends DurableObject<Env> {
   private async fireRoutines(user: User) {
     const { results: due } = await this.env.DB.prepare("UPDATE routines SET next_at = NULL WHERE user_id = ? AND enabled = 1 AND next_at <= ? RETURNING id").bind(user.id, Date.now()).all<{ id: string }>();
     for (const { id } of due) {
-      if (this.env.ANTHROPIC_API_KEY) await this.runRoutine(user.id, id);
+      if (await claudeKey(this.env)) await this.runRoutine(user.id, id);
       else await this.env.DB.prepare("UPDATE routines SET last_run_at = ?, last_result = 'skipped: no Claude key' WHERE id = ?").bind(Date.now(), id).run();
     }
   }

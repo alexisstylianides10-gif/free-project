@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { ToolError } from "./agent/tool";
+import { askRoutes } from "./ask";
 import { authRoutes } from "./auth";
 import { computerRoutes } from "./computers";
 import { GoogleError, googleRoutes } from "./google/oauth";
@@ -24,6 +25,7 @@ app.get("/health", async (c) => {
   return c.json({ ok: true });
 });
 app.route("/auth", authRoutes);
+app.route("/ask", askRoutes);
 app.route("/computers", computerRoutes);
 app.route("/google", googleRoutes);
 app.route("/voice", voiceRoutes);

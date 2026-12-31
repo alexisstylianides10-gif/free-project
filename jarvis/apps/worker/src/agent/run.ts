@@ -4,6 +4,7 @@ import { audit } from "../lib/db";
 import { googleStatus, GoogleError } from "../google/oauth";
 import type { ApprovalRow } from "../lib/db";
 import type { Approval, Citation, ClientAction, MessageMeta, Step, User } from "../shared";
+import { claudeKey } from "./key";
 import { systemPrompt } from "./prompt";
 import { recall } from "./store";
 import { ToolError, type Tool, type ToolContext } from "./tool";
@@ -26,9 +27,10 @@ export interface RunHooks {
 }
 export interface RunResult { text: string; meta: MessageMeta; stopped: boolean; inputTokens: number; outputTokens: number }
 
-export function claude(env: Env): Anthropic {
-  if (!env.ANTHROPIC_API_KEY) throw new RunError("I have no Claude API key, so I can't think just yet. Add ANTHROPIC_API_KEY to the server; docs/SETUP.md shows how.");
-  return new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, baseURL: env.ANTHROPIC_BASE_URL, maxRetries: 2 });
+export async function claude(env: Env, apiKey?: string): Promise<Anthropic> {
+  apiKey ??= await claudeKey(env);
+  if (!apiKey) throw new RunError("I have no Claude key, so I can't think just yet. Add one in Settings, under Connections.");
+  return new Anthropic({ apiKey, baseURL: env.ANTHROPIC_BASE_URL, maxRetries: 2 });
 }
 
 async function history(env: Env, conversationId: string): Promise<Anthropic.MessageParam[]> {
@@ -102,7 +104,7 @@ export function publicMessage(error: unknown): string {
   if (error instanceof ToolError || error instanceof GoogleError || error instanceof RunError) return error.message;
   if (error instanceof Anthropic.APIError) {
     console.error(JSON.stringify({ event: "claude.error", status: error.status, type: error.type, error: error.message }));
-    if (error instanceof Anthropic.AuthenticationError) return "Claude rejected the API key. Check ANTHROPIC_API_KEY on the server.";
+    if (error instanceof Anthropic.AuthenticationError) return "Claude rejected the API key. Put a new one in Settings.";
     if (error.type === "billing_error" || /credit balance/i.test(error.message)) return "The Claude account is out of credit. Top it up in the Claude Console.";
     if (error instanceof Anthropic.RateLimitError) return "Claude says the account is over its rate limit. Try again shortly.";
     if (error instanceof Anthropic.NotFoundError) return "Claude does not recognise the selected model. Choose another in Settings.";
@@ -114,7 +116,7 @@ export function publicMessage(error: unknown): string {
 }
 
 export async function runAgent(env: Env, user: User, conversationId: string, runId: string, hooks: RunHooks, signal: AbortSignal): Promise<RunResult> {
-  const client = claude(env);
+  const client = await claude(env);
   let messages = await history(env, conversationId);
   const lastUser = messages.findLast((m) => m.role === "user")?.content;
   const [memories, google] = await Promise.all([

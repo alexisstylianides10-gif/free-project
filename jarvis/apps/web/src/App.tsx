@@ -20,7 +20,7 @@ const NAV = [
 ] as const;
 
 export function App() {
-  const { user, alert, online, notifications } = useJarvis();
+  const { user, alert, online, notifications, needsTap } = useJarvis();
   const [menu, setMenu] = useState(false), [bell, setBell] = useState(false);
   const { pathname } = useLocation(), go = useNavigate();
   useEffect(() => { void jarvis.boot(); }, []);
@@ -32,6 +32,11 @@ export function App() {
     return () => navigator.serviceWorker?.removeEventListener("message", tapped);
   }, [user?.id]);
   useEffect(() => { setMenu(false); setBell(false); if (pathname !== "/settings") jarvis.alert(null); }, [pathname]);
+  useEffect(() => {
+    if (!user || !new URLSearchParams(location.search).has("listen")) return;
+    void go("/", { replace: true }); // so a reload doesn't start listening again
+    void jarvis.wake();
+  }, [user?.id]);
   setZone(user?.settings.timezone);
   const toast = alert && <div className="toast" role="alert"><span>{alert}</span><button aria-label="Dismiss" onClick={() => jarvis.alert(null)}><X /></button></div>;
   if (user === undefined) return <div className="boot"><img src="/icon.svg" alt="" />{toast}</div>;
@@ -66,6 +71,7 @@ export function App() {
       <Route path="/settings" element={<Settings />} />
       <Route path="*" element={<Home />} />
     </Routes></main>
+    {needsTap && <button className="wake" onClick={jarvis.tapped}>Tap to talk to JARVIS</button>}
     {toast}
   </div>;
 }

@@ -123,6 +123,7 @@ export class Microphone {
       if ((this.mode as MicMode) === "off") { stream.getTracks().forEach((t) => t.stop()); return; } // released while the permission prompt was open
       this.stream = stream;
       const context = this.context = new AudioContext();
+      void context.resume(); // opened by voice there was no tap; browsers may allow it anyway while the microphone is on
       await context.audioWorklet.addModule("/capture-worklet.js");
       const node = new AudioWorkletNode(context, "capture");
       node.port.onmessage = (e: MessageEvent<Float32Array>) => this.block(e.data, context.sampleRate);
@@ -133,6 +134,10 @@ export class Microphone {
       this.on.error((e as Error).name === "NotAllowedError" ? "Microphone access is blocked. Allow it in your browser's site settings." : "I couldn't open the microphone.");
     }
   }
+
+  /** Whether the browser is holding the sound back until somebody taps. */
+  get blocked() { return this.context?.state === "suspended"; }
+  unlock() { void this.context?.resume(); }
 
   private block(samples: Float32Array, rate: number) {
     if (this.mode === "off") return;
