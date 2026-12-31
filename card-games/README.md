@@ -1,6 +1,6 @@
 # Card games
 
-Greek and Cypriot card games online. The games so far are Cypriot Pilotta ([rules](RULES.md)), Biriba ([rules](RULES-BIRIBA.md)), King ([rules](RULES-KING.md)), Xeri ([rules](RULES-XERI.md)), Agonia ([rules](RULES-AGONIA.md)), and nine whose rules are not approved yet: Diloti ([rules](RULES-DILOTI.md)), Kontsina ([rules](RULES-KONTSINA.md)), Koum Kan ([rules](RULES-KOUMKAN.md)), Thanasis ([rules](RULES-THANASIS.md)), Prefa ([rules](RULES-PREFA.md)), Koupes ([rules](RULES-KOUPES.md)), Bourloto ([rules](RULES-BOURLOTO.md)), Vida ([rules](RULES-VIDA.md)) and 66 ([rules](RULES-EKSINTAEKSI.md)). [Accounts](ACCOUNTS.md) are online. [Ratings](RATINGS.md) are built and not online yet.
+Greek and Cypriot card games online. The games so far are Cypriot Pilotta ([rules](RULES.md)), Biriba ([rules](RULES-BIRIBA.md)), King ([rules](RULES-KING.md)), Xeri ([rules](RULES-XERI.md)), Agonia ([rules](RULES-AGONIA.md)), and nine whose rules are not approved yet: Diloti ([rules](RULES-DILOTI.md)), Kontsina ([rules](RULES-KONTSINA.md)), Koum Kan ([rules](RULES-KOUMKAN.md)), Thanasis ([rules](RULES-THANASIS.md)), Prefa ([rules](RULES-PREFA.md)), Koupes ([rules](RULES-KOUPES.md)), Bourloto ([rules](RULES-BOURLOTO.md)), Vida ([rules](RULES-VIDA.md)) and 66 ([rules](RULES-EKSINTAEKSI.md)). [Accounts](ACCOUNTS.md) are online. [Ratings](RATINGS.md) are online too.
 
 | Folder | What it is |
 |---|---|

@@ -104,7 +104,7 @@ Each step comes with tests, among them: one player cannot read or change another
 ## 12. Before accounts go online
 
 1. **Contact address.** Put it in `apps/web/src/site.ts`. Without it the privacy page shows a note in its place.
-2. **Database.** Done on 30 December 2026: D1 database `card-games`, jurisdiction `eu`, with the tables of `0001_accounts.sql`. For later migrations run `npx wrangler d1 migrations apply card-games --remote` in `apps/server` before the deploy. Accounts went online on 30 December 2026, with commit `ab0c866`. After a deploy, new tables can meet the old version for about three minutes.
+2. **Database.** Done on 30 December 2026: D1 database `card-games`, jurisdiction `eu`, with the tables of `0001_accounts.sql`. For later migrations run `npx wrangler d1 migrations apply card-games --remote` in `apps/server` before the deploy. Accounts went online on 30 December 2026, with commit `ab0c866`. The tables of `0002_ratings.sql` followed on 31 December 2026, with commit `1f28c19`. After a deploy, new tables can meet the old version for about three minutes.
 3. **Google (optional).** Without it the button is hidden and everyone uses passkeys.
    1. In Google Cloud, make a project, then an OAuth consent screen: external, published, no extra scopes.
    2. Make a client of type "Web application" with this redirect address: `https://card-games.alexis-stylianides10.workers.dev/api/account/google/callback`.

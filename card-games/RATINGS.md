@@ -1,6 +1,6 @@
 # Ratings
 
-Status: **approved and built, 30 December 2026.** ★ marks a choice. The formula is in `packages/rating`, the database side in `apps/server/src/ranked.ts`, and the rules for tables in `apps/server/src/table.ts`.
+Status: **approved and built on 30 December 2026, online since 31 December 2026.** ★ marks a choice. The formula is in `packages/rating`, the database side in `apps/server/src/ranked.ts`, and the rules for tables in `apps/server/src/table.ts`.
 
 ## 1. The three numbers
 
