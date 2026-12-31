@@ -5,6 +5,15 @@ export type MicMode = "off" | "once" | "hold" | "handsfree";
 const OUTPUT_RATE = 24_000;
 const PREROLL = 10; // blocks kept from before speech was detected, so first syllables are not lost
 const NO_SPEECH_MS = 8000;
+const DEAD_MS = 2500;
+const MIC = "microphone"; // which one to use is remembered on this device only
+export const chosenMic = () => localStorage.getItem(MIC) ?? "";
+export const chooseMic = (id: string) => (id ? localStorage.setItem(MIC, id) : localStorage.removeItem(MIC));
+const REASONS: Record<string, string> = {
+  NotAllowedError: "The microphone is blocked. Click the icon beside the address bar and allow it. On Windows also check Settings, Privacy & security, Microphone.",
+  NotFoundError: "I can't find a microphone. Plug one in, or turn it on in your system settings.",
+  NotReadableError: "Another program is using the microphone, or it isn't responding.",
+};
 const MAX_BLOCKS = 5000; // about 3.5 minutes
 
 /** Plays JARVIS's speech as it streams in, and can be cut off instantly. */
@@ -110,6 +119,8 @@ export class Microphone {
   private vad = new Vad();
   private blocks: Float32Array[] = [];
   private waited = 0;
+  private total = 0;
+  private loudest = 0;
 
   constructor(private on: { change(): void; speechStart(): void; text(text: string): void; error(message: string): void; jarvisSpeaking(): boolean; transcribing(busy: boolean): void }) {}
 
@@ -119,7 +130,7 @@ export class Microphone {
     this.mode = mode;
     this.on.change();
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1, ...(chosenMic() && { deviceId: chosenMic() }) } });
       if ((this.mode as MicMode) === "off") { stream.getTracks().forEach((t) => t.stop()); return; } // released while the permission prompt was open
       this.stream = stream;
       const context = this.context = new AudioContext();
@@ -128,13 +139,14 @@ export class Microphone {
       const node = new AudioWorkletNode(context, "capture");
       node.port.onmessage = (e: MessageEvent<Float32Array>) => this.block(e.data, context.sampleRate);
       context.createMediaStreamSource(stream).connect(node);
-      this.vad = new Vad(); this.blocks = []; this.waited = 0;
+      this.vad = new Vad(); this.blocks = []; this.waited = this.total = this.loudest = 0;
     } catch (e) {
       this.close();
-      this.on.error((e as Error).name === "NotAllowedError" ? "Microphone access is blocked. Allow it in your browser's site settings." : "I couldn't open the microphone.");
+      this.on.error(REASONS[(e as Error).name] ?? "I couldn't open the microphone.");
     }
   }
 
+  get name() { return this.stream?.getAudioTracks()[0]?.label || "the microphone"; }
   /** Whether the browser is holding the sound back until somebody taps. */
   get blocked() { return this.context?.state === "suspended"; }
   unlock() { void this.context?.resume(); }
@@ -144,6 +156,14 @@ export class Microphone {
     const ms = samples.length / rate * 1000, level = rms(samples);
     this.level = this.level * 0.6 + Math.min(1, level * 8) * 0.4;
     this.blocks.push(samples);
+    this.loudest = Math.max(this.loudest, level);
+    // A working microphone always hisses a little. Nothing at all means it is muted or the wrong one.
+    if (this.total < DEAD_MS && (this.total += ms) >= DEAD_MS && this.loudest < 1e-5) {
+      const name = this.name;
+      this.close();
+      this.on.error(`No sound at all is coming from ${name}. Check that it isn't muted, or choose another microphone in Settings.`);
+      return;
+    }
     if (this.mode === "hold") { this.hearing = true; if (this.blocks.length > MAX_BLOCKS) this.finish(); return; }
     // Demand a louder voice while JARVIS is talking, so echo does not interrupt it.
     const event = this.vad.push(level, ms, this.on.jarvisSpeaking() ? 2.5 : 1);
@@ -152,7 +172,7 @@ export class Microphone {
     if (!this.vad.speaking) {
       this.blocks = this.blocks.slice(-PREROLL);
       this.waited += ms;
-      if (this.mode === "once" && this.waited > NO_SPEECH_MS) { this.close(); this.on.error("I didn't hear anything."); }
+      if (this.mode === "once" && this.waited > NO_SPEECH_MS) { const name = this.name; this.close(); this.on.error(`I didn't hear you through ${name}. If that is the wrong microphone, choose another in Settings.`); }
     }
   }
 

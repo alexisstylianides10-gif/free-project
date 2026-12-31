@@ -1,13 +1,36 @@
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { AREAS, VOICES, type Area, type Level } from "@shared";
 import { api } from "../api";
 import { jarvis, useJarvis, useResource } from "../store";
 import { ago, cx, Load, Page } from "../ui";
+import { chooseMic, chosenMic, Microphone } from "../voice";
 
 const LEVELS = ["Off", "Read", "Prepare", "Execute"];
 const ABOUT: Record<Area, string> = { gmail: "Read mail, label it, write drafts, send", calendar: "See events, create and change them", contacts: "Look people up, prepare calls", tasks: "Tasks, projects and reminders", memory: "Recall, remember and forget", research: "Search the web, save reports", automation: "Set up and change routines", computer: "Use your paired computers, within what each one allows" };
 const GOOGLE: Record<string, string> = { connected: "Google is connected.", partial: "Google is connected, but you left some permissions out.", declined: "Google was not connected.", failed: "Google did not complete the sign-in. Please try again.", invalid: "That sign-in link had expired. Please try again." };
+
+/** Tries the whole path from microphone to words, without sending anything to JARVIS. */
+function MicrophoneTest() {
+  const [mics, setMics] = useState<MediaDeviceInfo[]>([]), [picked, pick] = useState(chosenMic), [level, setLevel] = useState(0);
+  const [state, setState] = useState("Checks that JARVIS can hear you"), [on, setOn] = useState(false);
+  const mic = useRef<Microphone>(null);
+  const list = () => navigator.mediaDevices?.enumerateDevices().then((all) => setMics(all.filter((d) => d.kind === "audioinput" && d.deviceId && d.deviceId !== "default" && d.deviceId !== "communications")), () => {});
+  useEffect(() => { void list(); return () => mic.current?.close(); }, []);
+  useEffect(() => { if (!on) return; const t = setInterval(() => setLevel(mic.current?.level ?? 0), 80); return () => { clearInterval(t); setLevel(0); }; }, [on]);
+  const test = async () => {
+    jarvis.mic.close();
+    jarvis.hush();
+    mic.current ??= new Microphone({ change: () => setOn(mic.current!.mode !== "off"), speechStart: () => setState("I hear you. Pause when you're done."), text: (t) => setState(`I heard: "${t}"`), error: setState, jarvisSpeaking: () => false, transcribing: (busy) => busy && setState("Working out what you said…") });
+    setState("Say something…");
+    await mic.current.start("once");
+    void list(); // names appear once the microphone is allowed
+  };
+  return <>
+    <label className="setting"><div><strong>Microphone</strong><small>On this device</small></div><select value={mics.some((m) => m.deviceId === picked) ? picked : ""} onChange={(e) => { chooseMic(e.target.value); pick(e.target.value); mic.current?.close(); jarvis.mic.close(); }}><option value="">Chosen by the browser</option>{mics.map((m, i) => <option key={m.deviceId} value={m.deviceId}>{m.label || `Microphone ${i + 1}`}</option>)}</select></label>
+    <div className="setting"><div><strong>Test the microphone</strong><small role="status">{state}</small>{on && <meter aria-label="Loudness" value={level} max={1} />}</div><button onClick={() => (on ? mic.current?.close() : void test())}>{on ? "Stop" : "Test"}</button></div>
+  </>;
+}
 
 export function Settings() {
   const { user, status } = useJarvis(), s = user!.settings;
@@ -34,7 +57,8 @@ export function Settings() {
       <label className="setting"><strong>Speak replies aloud</strong><input type="checkbox" checked={s.speakReplies} onChange={(e) => { if (!e.target.checked) jarvis.hush(); void jarvis.saveSettings({ speakReplies: e.target.checked }); }} /></label>
       <label className="setting"><strong>Voice</strong><select aria-label="Voice" value={s.voice} onChange={(e) => void jarvis.saveSettings({ voice: e.target.value as (typeof VOICES)[number] })}>{VOICES.map((v) => <option key={v} value={v}>{v[0]!.toUpperCase() + v.slice(1)}{(v === "draco" || v === "pandora") && " (British)"}</option>)}</select></label>
       <label className="setting"><strong>Speed</strong><select value={s.speed} onChange={(e) => void jarvis.saveSettings({ speed: Number(e.target.value) })}>{[0.8, 0.9, 1, 1.1, 1.2, 1.35, 1.5].map((v) => <option key={v} value={v}>{v}×</option>)}</select></label>
-      <div className="setting"><strong>Try it</strong><button onClick={() => { jarvis.speaker.unlock(); jarvis.hush(); jarvis.speaker.say("Good evening. All systems are at your disposal."); }}>Hear the voice</button></div>
+      <MicrophoneTest />
+      <div className="setting"><strong>Try the voice</strong><button onClick={() => { jarvis.speaker.unlock(); jarvis.hush(); jarvis.speaker.say("Good evening. All systems are at your disposal."); }}>Hear the voice</button></div>
       <label className="setting"><div><strong>Call me</strong><small>How JARVIS addresses you</small></div><input key={s.addressAs} defaultValue={s.addressAs} maxLength={40} placeholder={user!.name} onBlur={(e) => e.target.value !== s.addressAs && void jarvis.saveSettings({ addressAs: e.target.value })} /></label>
       <label className="setting"><strong>Time zone</strong><select value={s.timezone} onChange={(e) => void jarvis.saveSettings({ timezone: e.target.value })}>{[...new Set([s.timezone, "UTC", ...Intl.supportedValuesOf("timeZone")])].map((z) => <option key={z}>{z}</option>)}</select></label>
       <label className="setting"><div><strong>AI model</strong><small>{models.error ?? "Larger models reason better, cost more and answer slower"}</small></div><select value={s.model} onChange={(e) => void jarvis.saveSettings({ model: e.target.value })}>{[...new Set([s.model, ...(models.data ?? [])])].map((m) => <option key={m}>{m}</option>)}</select></label>

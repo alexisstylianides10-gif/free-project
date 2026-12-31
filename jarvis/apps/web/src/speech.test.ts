@@ -37,6 +37,19 @@ describe("Vad", () => {
     expect(feed(v, 0.02, 10)).toEqual([]);
     expect(feed(v, 0.09, 10)).toEqual(["start"]);
   });
+  it("hears a quiet microphone, and a voice that starts at once", () => {
+    const quiet = new Vad();
+    expect(feed(quiet, 0.0004, 20)).toEqual([]);
+    expect(feed(quiet, 0.005, 10)).toEqual(["start"]);
+    expect(feed(quiet, 0.0004, 30)).toEqual(["end"]);
+    const eager = new Vad();
+    expect([0.03, 0.05, 0.002, 0.04, 0.05, 0.04, 0.05].flatMap((level) => feed(eager, level, 1))).toEqual(["start"]);
+  });
+  it("lets go of a fan that starts while it is listening", () => {
+    const v = new Vad();
+    feed(v, 0.001, 20);
+    expect(feed(v, 0.02, 200)).toEqual(["start", "end"]);
+  });
 });
 describe("encodeWav", () => {
   it("writes a valid 16 kHz header and downsamples", async () => {

@@ -32,18 +32,27 @@ export function takeSentences(buffer: string, final: boolean): { ready: string[]
   return { ready: ready.map(speakable).filter((s) => /[\p{L}\p{N}]/u.test(s)), rest };
 }
 
-/** Detects the start and end of speech from loudness, adapting to background noise. */
+const FLOOR_MS = 4000;
+
+/**
+ * Detects the start and end of speech from loudness relative to the room. Microphones differ by a factor of twenty or more, so
+ * the background level is the quietest moment of the last few seconds: even while somebody talks there are gaps between words.
+ */
 export class Vad {
-  private floor = 0.004;
+  private recent: { rms: number; ms: number }[] = [];
+  private span = 0;
   private loud = 0;
   private quiet = 0;
   speaking = false;
   constructor(private silenceMs = 1100, private onsetMs = 120) {}
 
   push(rms: number, ms: number, boost = 1): "start" | "end" | null {
-    const threshold = Math.max(0.01, this.floor * 3) * boost;
+    this.recent.push({ rms, ms });
+    this.span += ms;
+    while (this.span - this.recent[0]!.ms > FLOOR_MS) this.span -= this.recent.shift()!.ms;
+    const floor = this.recent.reduce((least, r) => Math.min(least, r.rms), Infinity);
+    const threshold = Math.max(0.0025, floor * 3) * boost;
     const isLoud = rms > (this.speaking ? threshold * 0.6 : threshold);
-    if (!isLoud && !this.speaking) this.floor = this.floor * 0.95 + rms * 0.05;
     if (isLoud) { this.loud += ms; this.quiet = 0; } else { this.quiet += ms; if (!this.speaking) this.loud = 0; }
     if (!this.speaking && this.loud >= this.onsetMs) { this.speaking = true; return "start"; }
     if (this.speaking && this.quiet >= this.silenceMs) { this.speaking = false; this.loud = 0; return "end"; }

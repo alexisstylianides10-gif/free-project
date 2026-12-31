@@ -15,6 +15,19 @@ const URL_ = "http://localhost:8799", procs = [];
 const run = (cmd, args, cwd, env = {}) => { const p = spawn(cmd, args, { cwd, env: { ...process.env, ...env, CI: "1" }, detached: true }); p.log = ""; for (const s of [p.stdout, p.stderr]) s.on("data", (d) => { p.log += d; }); procs.push(p); return p; };
 const step = async (name, fn) => { const t = Date.now(); await fn(); console.log(`✓ ${name} (${Date.now() - t} ms)`); };
 
+// A quiet microphone: faint hiss, with something shaped like speech for 1.6 seconds in every 5. Chromium's own test sound is only a beep.
+const quietVoice = () => {
+  const rate = 48_000, n = rate * 5, wav = Buffer.alloc(44 + n * 2);
+  wav.write("RIFF", 0); wav.writeUInt32LE(36 + n * 2, 4); wav.write("WAVEfmt ", 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(rate, 24); wav.writeUInt32LE(rate * 2, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write("data", 36); wav.writeUInt32LE(n * 2, 40);
+  for (let i = 0; i < n; i++) {
+    const t = i / rate, syllable = t > 1 && t < 2.6 ? 0.012 * Math.max(0, Math.sin(2 * Math.PI * 4 * t)) : 0;
+    const voice = [1, 2, 3, 4, 5].reduce((s, h) => s + Math.sin(2 * Math.PI * (130 + 15 * Math.sin(5 * t)) * h * t) / h, 0);
+    wav.writeInt16LE(Math.round((syllable * voice + (Math.random() - 0.5) * 0.0006) * 32767), 44 + i * 2);
+  }
+  return wav;
+};
+
 let browser, dev;
 try {
   await new Promise((r, j) => run("npx", ["wrangler", "d1", "migrations", "apply", "jarvis", "--local", "--persist-to", data], worker).on("exit", (c) => (c ? j(new Error("migrations failed")) : r())));
@@ -29,7 +42,8 @@ try {
   dev = run("npx", ["wrangler", "dev", "-c", config, "-c", path.join(data, "voice.json"), "--port", "8799", "--persist-to", data, ...Object.entries(vars).flatMap(([k, v]) => ["--var", `${k}:${v}`])], worker);
   for (let i = 0; ; i++) { if (await fetch(`${URL_}/api/health`).then((r) => r.ok, () => false)) break; if (i > 80) throw new Error("Worker did not start"); await new Promise((r) => setTimeout(r, 500)); }
 
-  browser = await chromium.launch({ channel: "chromium", args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--autoplay-policy=user-gesture-required"] });
+  writeFileSync(path.join(data, "voice.wav"), quietVoice());
+  browser = await chromium.launch({ channel: "chromium", args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", `--use-file-for-fake-audio-capture=${path.join(data, "voice.wav")}`, "--autoplay-policy=user-gesture-required"] });
   const errors = [];
   const open = async (options) => { const ctx = await browser.newContext({ ...options, permissions: ["microphone"] }); const p = await ctx.newPage(); p.setDefaultTimeout(12_000); p.on("pageerror", (e) => errors.push(e.message)); p.on("console", (m) => m.type() === "error" && !/status of 40[013]/.test(m.text()) && errors.push(m.text())); return p; };
   const page = await open({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
@@ -157,6 +171,20 @@ try {
     await page.locator(".thread").getByText("nothing on fire for once").waitFor();
     await shot("routine-result");
   });
+  await step("tests the microphone, and says when it is dead", async () => {
+    await page.getByRole("link", { name: "Settings", exact: true }).click();
+    await page.getByRole("button", { name: "Test", exact: true }).click();
+    await page.getByLabel("Loudness").waitFor();
+    await page.getByText(/^I heard: "/).waitFor();
+    assert.ok(await page.getByLabel("Microphone").locator("option").count() > 1);
+    await shot("microphone");
+    const muted = await page.context().newPage();
+    await muted.addInitScript(() => { navigator.mediaDevices.getUserMedia = async () => new AudioContext().createMediaStreamDestination().stream; });
+    await muted.goto(URL_);
+    await muted.getByRole("button", { name: "Hands-free" }).click();
+    await muted.getByRole("alert").getByText("No sound at all").waitFor();
+    await muted.close();
+  });
   await step("takes a Claude key without ever showing it", async () => {
     await page.getByRole("link", { name: "Settings", exact: true }).click();
     await page.getByLabel("Claude key").fill("not a key");
@@ -174,7 +202,7 @@ try {
       await siri.goto(`${URL_}/?listen`);
       await siri.getByRole("button", { name: "End hands-free" }).waitFor();
       const tap = siri.getByRole("button", { name: "Tap to talk to JARVIS" });
-      if (strict) await tap.click(); else await siri.waitForTimeout(900);
+      if (strict) await tap.click(); else await siri.getByText("Good evening, JARVIS.", { exact: true }).last().waitFor(); // it hears a sentence and sends it by itself
       assert.equal(await tap.count(), 0);
       assert.equal(new URL(siri.url()).search, "");
       await siri.close();
