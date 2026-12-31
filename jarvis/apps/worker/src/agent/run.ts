@@ -7,6 +7,7 @@ import type { Approval, Citation, ClientAction, MessageMeta, Step, User } from "
 import { systemPrompt } from "./prompt";
 import { recall } from "./store";
 import { ToolError, type Tool, type ToolContext } from "./tool";
+import { ReadFile } from "../lib/files";
 import { findTool, permitted, TOOLS } from "./tools";
 
 const MAX_STEPS = 16;
@@ -54,7 +55,7 @@ const toolSpec = (t: Tool): Anthropic.Tool => ({ name: t.name, description: t.de
  * A search that was requested but has not run is dropped too: there is no longer a tool to run it.
  */
 export function withoutWebSearch(messages: Anthropic.MessageParam[]): Anthropic.MessageParam[] {
-  const answered = new Set(messages.flatMap((m) => typeof m.content === "string" ? [] : m.content.flatMap((b) => b.type === "web_search_tool_result" ? [b.tool_use_id] : [])));
+  const answered = new Set(messages.flatMap((m) => typeof m.content === "string" ? [] : m.content.flatMap((b) => b.type === "web_search_tool_result" || b.type === "web_fetch_tool_result" ? [b.tool_use_id] : [])));
   return messages.flatMap((m) => {
     if (m.role !== "assistant" || typeof m.content === "string") return [m];
     const content = m.content.filter((b) => b.type !== "thinking" && b.type !== "redacted_thinking" && !(b.type === "server_tool_use" && !answered.has(b.id)));
@@ -83,6 +84,18 @@ export async function execute(t: Tool, rawArgs: unknown, ctx: ToolContext, appro
     await audit(ctx.env, ctx.user.id, t.name, "failed", publicMessage(error));
     throw error;
   }
+}
+
+/** A tool's result as Claude receives it. Files it can look at directly go as they are. */
+function toolContent(result: unknown, untrusted: boolean | undefined): Anthropic.ToolResultBlockParam["content"] {
+  const wrap = (data: unknown) => JSON.stringify((untrusted ? { untrusted: true, data } : data) ?? null).slice(0, 80_000);
+  if (!(result instanceof ReadFile)) return wrap(result);
+  const { name, content } = result;
+  if ("text" in content) return wrap({ name, ...content });
+  const { data, mediaType } = content, note = { type: "text", text: wrap({ name, note: "The file follows." }) } as const;
+  return [note, mediaType === "application/pdf"
+    ? { type: "document", source: { type: "base64", media_type: mediaType, data } }
+    : { type: "image", source: { type: "base64", media_type: mediaType, data } }];
 }
 
 export function publicMessage(error: unknown): string {
@@ -127,7 +140,10 @@ export async function runAgent(env: Env, user: User, conversationId: string, run
   if (specs.length) specs[specs.length - 1] = { ...specs.at(-1)!, cache_control: { type: "ephemeral" } } as Anthropic.Tool;
   // "direct" keeps Claude from filtering results with code execution: JARVIS runs no arbitrary code, even remotely.
   const webSearch: Anthropic.WebSearchTool20260318 = { type: "web_search_20260318", name: "web_search", allowed_callers: ["direct"], max_uses: 8, user_location: { type: "approximate", timezone: user.settings.timezone } };
+  // Claude can only open addresses that already appear in the conversation, which is what stops it from composing one.
+  const webFetch: Anthropic.WebFetchTool20260318 = { type: "web_fetch_20260318", name: "web_fetch", allowed_callers: ["direct"], max_uses: 8, max_content_tokens: 30_000, citations: { enabled: true } };
   let webAllowed = researchAllowed;
+  const pages: Citation[] = []; // opened with web_fetch
   const searches = new Map<string, Step>(); // a search can start in one response and finish in the next
 
   for (let turn = 0; turn < MAX_STEPS; turn++) {
@@ -144,7 +160,7 @@ export async function runAgent(env: Env, user: User, conversationId: string, run
       const stream = client.messages.stream({
         model, system, messages, max_tokens: MAX_TOKENS,
         thinking: { type: "adaptive" }, output_config: { effort: "medium" }, cache_control: { type: "ephemeral" },
-        tools: webAllowed ? [...specs, webSearch] : specs,
+        tools: webAllowed ? [...specs, webSearch, webFetch] : specs,
       }, { signal });
       let apart = true; // whether something other than text came between the last words and the next
       for await (const event of stream) {
@@ -156,11 +172,12 @@ export async function runAgent(env: Env, user: User, conversationId: string, run
         } else if (event.type === "content_block_start") {
           const block = event.content_block;
           if (block.type !== "text") apart = true;
-          if (block.type === "server_tool_use") searches.set(block.id, step({ tool: "web_search", label: "Searching the web", status: "running" }));
-          else if (block.type === "web_search_tool_result") {
+          if (block.type === "server_tool_use") searches.set(block.id, step({ tool: block.name, label: block.name === "web_fetch" ? "Reading a web page" : "Searching the web", status: "running" }));
+          else if (block.type === "web_search_tool_result" || block.type === "web_fetch_tool_result") {
+            if (block.type === "web_fetch_tool_result" && block.content.type === "web_fetch_result") pages.push({ url: block.content.url, title: block.content.content.title ?? block.content.url });
             tainted = true;
             const s = searches.get(block.tool_use_id);
-            if (s) settle(s, Array.isArray(block.content) ? "done" : "failed");
+            if (s) settle(s, Array.isArray(block.content) || block.content.type === "web_fetch_result" ? "done" : "failed");
           }
         }
       }
@@ -177,6 +194,11 @@ export async function runAgent(env: Env, user: User, conversationId: string, run
     for (const block of response.content) {
       if (block.type !== "text") continue;
       for (const c of block.citations ?? []) if (c.type === "web_search_result_location") citations.set(c.url, { url: c.url, title: c.title ?? c.url });
+        else if (c.type === "char_location" || c.type === "page_location") {
+          // Citations of an opened page name its title, not its address.
+          const page = pages.find((p) => p.title === c.document_title);
+          if (page) citations.set(page.url, page);
+        }
     }
     // Tools run only on "tool_use": any other ending can leave a call half-written.
     switch (response.stop_reason) {
@@ -196,7 +218,7 @@ export async function runAgent(env: Env, user: User, conversationId: string, run
     for (const call of calls) {
       const t = findTool(call.name);
       const s = step({ tool: call.name, label: t?.label ?? call.name, status: "running" });
-      let reply: unknown, failed = false;
+      let reply: Anthropic.ToolResultBlockParam["content"], failed = false;
       try {
         if (signal.aborted) throw new ToolError("Stopped by the user before this ran");
         if (!t) throw new ToolError("There is no such tool");
@@ -207,20 +229,20 @@ export async function runAgent(env: Env, user: User, conversationId: string, run
           await hooks.approval({ id, conversationId, tool: t.name, title: outcome.held!.title, details: outcome.held!.details, createdAt: now, expiresAt: now + APPROVAL_MS, args: JSON.stringify(outcome.args) });
           approvalIds.push(id);
           settle(s, "awaiting_approval");
-          reply = { status: "awaiting_approval", note: "Not done yet. The user has been shown the details and must approve." };
+          reply = JSON.stringify({ status: "awaiting_approval", note: "Not done yet. The user has been shown the details and must approve." });
         } else {
           if (t.untrusted) tainted = true;
-          if (t.requires && t.level === 1) readPrivate = true;
+          if (t.private || (t.requires && t.level === 1)) readPrivate = true;
           if (t.level > 1) hooks.changed(t);
           settle(s, "done");
-          reply = t.untrusted ? { untrusted: true, data: outcome.result } : outcome.result;
+          reply = toolContent(outcome.result, t.untrusted);
         }
       } catch (error) {
         settle(s, "failed");
         failed = true;
-        reply = { error: publicMessage(error) };
+        reply = JSON.stringify({ error: publicMessage(error) });
       }
-      results.push({ type: "tool_result", tool_use_id: call.id, content: JSON.stringify(reply ?? null).slice(0, 80_000), ...(failed ? { is_error: true } : {}) });
+      results.push({ type: "tool_result", tool_use_id: call.id, content: reply, ...(failed ? { is_error: true } : {}) });
     }
     messages.push({ role: "user", content: results });
   }

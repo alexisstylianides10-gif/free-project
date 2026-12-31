@@ -3,41 +3,112 @@ import { audit, readSettings, toApproval, toMessage, type ApprovalRow } from "./
 import { executeApproved, publicMessage, runAgent } from "./agent/run";
 import type { Tool } from "./agent/tool";
 import { findTool } from "./agent/tools";
-import type { HubEvent, Message, MessageMeta, Step, User } from "./shared";
+import { z } from "zod";
+import { googleStatus } from "./google/oauth";
+import { push } from "./lib/push";
+import { nextOccurrence } from "./lib/time";
+import { checkGoogle, deadlines, gather, isQuiet, nextDeadline, unsaid, watching } from "./proactive";
+import { getRoutine, NOTHING_NEW, planRoutines, routinePrompt } from "./routines";
+import type { HubEvent, Message, MessageMeta, Notification, Routine, Step, User } from "./shared";
 
 const WATCHDOG_MS = 20_000;
 /** Deliberately narrow: a bare "yes" may be answering a different question. */
 const CONFIRM = /^(jarvis[, ]+)?(yes[, ]+)?(please )?(confirm(ed)?|approved?|go ahead|send it|do it)( it| that)?( please)?( jarvis)?[.! ]*$/i;
 const REJECT = /^(jarvis[, ]+)?(no[, ]+)?(cancel( that| it)|reject( it| that)?|don'?t send( it)?|don'?t do( it| that))[.! ]*$/i;
 
+/** Longer than this with nobody watching, and the user is told when the answer is ready. */
+const LONG_RUN_MS = 20_000;
+const names = z.array(z.string().max(260)).max(100);
+const fromComputer = z.union([
+  z.object({ type: z.literal("hello"), abilities: z.object({ folders: names, apps: names, workflows: names, version: z.string().max(40), platform: z.string().max(80) }) }),
+  z.object({ type: z.literal("result"), id: z.string(), ok: z.boolean(), data: z.unknown().optional(), error: z.string().max(1000).optional() }),
+]);
+export type CommandResult = { ok: true; data: unknown } | { ok: false; error: string };
+
 interface ActiveRun { id: string; abort: AbortController; done: Promise<unknown> }
 export interface ChatResult { runId: string; reply: string }
 
 /**
- * One per user. Runs the agent, keeps every signed-in device in step over WebSockets, and fires reminders.
+ * One per user. Runs the agent, keeps every signed-in device in step over WebSockets, relays commands to paired
+ * computers, and is the clock for reminders, routines and alerts.
  * D1 holds all durable data; this object only holds live runs, which the alarm recovers if it is evicted.
  */
 export class UserHub extends DurableObject<Env> {
   private runs = new Map<string, ActiveRun>();
+  private commands = new Map<string, { computer: string; done(r: CommandResult): void }>();
 
   // ── Live connections ────────────────────────────────────
   override async fetch(request: Request): Promise<Response> {
     const { 0: client, 1: server } = new WebSocketPair();
-    this.ctx.acceptWebSocket(server, [`session:${request.headers.get("X-Session-Id")}`]);
+    const computer = request.headers.get("X-Computer-Id"), userId = request.headers.get("X-User-Id")!;
+    if (computer) {
+      const older = this.ctx.getWebSockets(`computer:${computer}`);
+      this.ctx.acceptWebSocket(server, [`computer:${computer}`]);
+      for (const ws of older) ws.close(4000, "Connected again elsewhere");
+      return new Response(null, { status: 101, webSocket: client });
+    }
+    this.ctx.acceptWebSocket(server, [`session:${request.headers.get("X-Session-Id")}`, "device"]);
+    this.ctx.waitUntil(this.schedule(userId));
     // A device joining mid-reply still shows JARVIS as busy.
     for (const [conversationId, run] of this.runs) server.send(JSON.stringify({ type: "run.started", runId: run.id, conversationId } satisfies HubEvent));
     return new Response(null, { status: 101, webSocket: client });
   }
-  override webSocketMessage(ws: WebSocket, message: string | ArrayBuffer) { if (message === "ping") ws.send("pong"); }
+  override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer) {
+    if (message === "ping") return ws.send("pong");
+    const computer = this.computerOf(ws);
+    if (!computer || typeof message !== "string") return;
+    let json: unknown;
+    try { json = JSON.parse(message); } catch { return; }
+    const { data } = fromComputer.safeParse(json);
+    if (data?.type === "hello") {
+      await this.env.DB.prepare("UPDATE computers SET abilities = ?, last_seen_at = ? WHERE id = ?").bind(JSON.stringify(data.abilities), Date.now(), computer).run();
+      this.broadcast({ type: "changed", what: "computers" });
+    } else if (data) {
+      const waiting = this.commands.get(data.id);
+      // A computer may only answer what it was asked.
+      if (waiting?.computer === computer) waiting.done(data.ok ? { ok: true, data: data.data } : { ok: false, error: data.error ?? "The computer could not do that" });
+    }
+  }
+  override async webSocketClose(ws: WebSocket) {
+    const computer = this.computerOf(ws);
+    if (!computer) return;
+    await this.env.DB.prepare("UPDATE computers SET last_seen_at = ? WHERE id = ?").bind(Date.now(), computer).run();
+    this.broadcast({ type: "changed", what: "computers" });
+  }
+
+  // ── Paired computers ────────────────────────────────────
+  private computerOf = (ws: WebSocket) => this.ctx.getTags(ws).find((t) => t.startsWith("computer:"))?.slice(9);
+  private computerSocket = (id: string) => this.ctx.getWebSockets(`computer:${id}`).find((ws) => ws.readyState === WebSocket.OPEN);
+  onlineComputers(): string[] {
+    return this.ctx.getWebSockets().filter((ws) => ws.readyState === WebSocket.OPEN).map(this.computerOf).filter((id) => id !== undefined);
+  }
+  /** Asks a computer to do something and waits for its answer. The computer applies its own rules as well. */
+  async command(computer: string, action: string, args: object, timeoutMs: number): Promise<CommandResult> {
+    const ws = this.computerSocket(computer);
+    if (!ws) return { ok: false, error: "That computer is not connected right now" };
+    const id = crypto.randomUUID();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await new Promise<CommandResult>((done) => {
+        this.commands.set(id, { computer, done });
+        timer = setTimeout(() => done({ ok: false, error: "The computer did not answer in time, so I can't tell whether it finished" }), timeoutMs);
+        ws.send(JSON.stringify({ id, action, args }));
+      });
+    } finally { clearTimeout(timer); this.commands.delete(id); }
+  }
+  unpair(computer: string) {
+    for (const ws of this.ctx.getWebSockets(`computer:${computer}`)) ws.close(4001, "Unpaired");
+    this.broadcast({ type: "changed", what: "computers" });
+  }
 
   broadcast(event: HubEvent) {
     const data = JSON.stringify(event);
-    for (const ws of this.ctx.getWebSockets()) try { ws.send(data); } catch { /* already closing */ }
+    for (const ws of this.ctx.getWebSockets("device")) try { ws.send(data); } catch { /* already closing */ }
   }
 
   disconnect(which: { only: string } | { except: string }) {
     const keep = "except" in which ? new Set(this.ctx.getWebSockets(`session:${which.except}`)) : null;
-    const targets = "only" in which ? this.ctx.getWebSockets(`session:${which.only}`) : this.ctx.getWebSockets().filter((ws) => !keep!.has(ws));
+    const targets = "only" in which ? this.ctx.getWebSockets(`session:${which.only}`) : this.ctx.getWebSockets("device").filter((ws) => !keep!.has(ws));
     for (const ws of targets) ws.close(4001, "Signed out");
   }
 
@@ -94,13 +165,13 @@ export class UserHub extends DurableObject<Env> {
     return results.length === 1 ? results[0]!.id : null;
   }
 
-  private async start(userId: string, conversationId: string) {
+  private async start(userId: string, conversationId: string, routine?: Routine) {
     const user = await this.user(userId);
     const id = crypto.randomUUID(), abort = new AbortController();
     await this.env.DB.prepare("INSERT INTO runs (id, user_id, conversation_id, status, model, started_at) VALUES (?,?,?,'running',?,?)").bind(id, userId, conversationId, user.settings.model, Date.now()).run();
     // Two devices can send at once; from here to `runs.set` nothing awaits, so only one run is ever live per conversation.
     while (this.runs.has(conversationId)) await this.stop(conversationId);
-    const reply = this.drive(user, conversationId, id, abort.signal).finally(() => { if (this.runs.get(conversationId)?.id === id) this.runs.delete(conversationId); });
+    const reply = this.drive(user, conversationId, id, abort.signal, routine).finally(() => { if (this.runs.get(conversationId)?.id === id) this.runs.delete(conversationId); });
     this.runs.set(conversationId, { id, abort, done: reply });
     this.ctx.waitUntil(reply);
     this.broadcast({ type: "run.started", runId: id, conversationId });
@@ -108,7 +179,9 @@ export class UserHub extends DurableObject<Env> {
     return { id, reply };
   }
 
-  private async drive(user: User, conversationId: string, runId: string, signal: AbortSignal): Promise<string> {
+  private async drive(user: User, conversationId: string, runId: string, signal: AbortSignal, routine?: Routine): Promise<string> {
+    const started = Date.now();
+    let held = 0;
     let steps: Step[] = [], status: "completed" | "failed" | "stopped" = "completed", error: string | null = null, reply = "", tokens = [0, 0];
     try {
       const result = await runAgent(this.env, user, conversationId, runId, {
@@ -116,6 +189,7 @@ export class UserHub extends DurableObject<Env> {
         steps: (s) => { steps = s; this.broadcast({ type: "run.step", runId, conversationId, steps: s }); },
         changed: (t) => this.announce(t),
         approval: async ({ args, ...a }) => {
+          held++;
           await this.env.DB.prepare("INSERT INTO approvals (id, user_id, conversation_id, run_id, tool, args, title, details, created_at, expires_at) VALUES (?,?,?,?,?,?,?,?,?,?)")
             .bind(a.id, user.id, conversationId, runId, a.tool, args, a.title, JSON.stringify(a.details), a.createdAt, a.expiresAt).run();
           this.broadcast({ type: "approval", approval: { ...a, status: "pending", result: null } });
@@ -124,7 +198,9 @@ export class UserHub extends DurableObject<Env> {
       status = result.stopped ? "stopped" : "completed";
       tokens = [result.inputTokens, result.outputTokens];
       reply = result.text;
-      if (reply || Object.keys(result.meta).length > (result.stopped ? 1 : 0)) await this.addMessage(user.id, conversationId, "assistant", "text", reply, result.meta);
+      if (routine && reply.includes(NOTHING_NEW) && !held) reply = "";
+      if (routine && !reply) await this.addMessage(user.id, conversationId, "assistant", "text", "Nothing new to report.", result.meta);
+      else       if (reply || Object.keys(result.meta).length > (result.stopped ? 1 : 0)) await this.addMessage(user.id, conversationId, "assistant", "text", reply, result.meta);
     } catch (e) {
       status = "failed";
       reply = error = publicMessage(e);
@@ -134,6 +210,14 @@ export class UserHub extends DurableObject<Env> {
       .bind(status, JSON.stringify(steps), error, tokens[0], tokens[1], Date.now(), runId).run()
       .catch((e: unknown) => console.error(JSON.stringify({ event: "run.save_failed", runId, error: String(e) })));
     this.broadcast({ type: "run.finished", runId, conversationId, status });
+    const path = `/conversations?id=${conversationId}`, body = held ? `${held === 1 ? "Something needs" : `${held} things need`} your approval. ${reply}` : reply;
+    if (routine) {
+      await this.env.DB.prepare("UPDATE routines SET last_result = ? WHERE id = ?").bind(status === "completed" ? (reply ? "done" : "nothing new") : status, routine.id).run();
+      this.broadcast({ type: "changed", what: "routines" });
+      if (body) await this.notify(user, { title: routine.name, body, path });
+    } else if (status !== "stopped" && Date.now() - started > LONG_RUN_MS && !this.ctx.getWebSockets("device").length) {
+      await this.notify(user, { title: status === "failed" ? "That didn't work" : "Your answer is ready", body, path });
+    }
     return reply;
   }
 
@@ -147,6 +231,7 @@ export class UserHub extends DurableObject<Env> {
   private announce(t: Tool) {
     if (t.area === "tasks") for (const what of ["tasks", "projects", "reminders"] as const) this.broadcast({ type: "changed", what });
     if (t.area === "memory") this.broadcast({ type: "changed", what: "memories" });
+    if (t.area === "automation") this.broadcast({ type: "changed", what: "routines" });
     if (t.area === "research") this.broadcast({ type: "changed", what: "reports" });
   }
 
@@ -157,16 +242,22 @@ export class UserHub extends DurableObject<Env> {
       .bind(approve ? "executing" : "rejected", Date.now(), approvalId, userId, Date.now()).first<ApprovalRow>();
     if (!row) return { ok: false, reply: "That request has already been dealt with or has expired." };
     this.broadcast({ type: "approval", approval: toApproval(row) });
-    const subject = `${row.title.replace(/\?$/, "")} (${(JSON.parse(row.details) as { value: string }[])[0]?.value.slice(0, 120) ?? ""})`;
+    const about = (JSON.parse(row.details) as { value: string }[])[0]?.value.slice(0, 200) ?? "";
+    const subject = row.title.replace(/\?$/, "") + (about && !about.includes("\n") ? ` (${about})` : ""); // a list stays on the approval card
     if (!approve) {
       await audit(this.env, userId, row.tool, "denied", "rejected by user");
       const reply = `Declined: ${subject}. Nothing was changed.`;
       await this.addMessage(userId, row.conversation_id, "assistant", "event", reply);
       return { ok: true, reply };
     }
-    let status: "done" | "failed" = "done", reply = `Done: ${subject}.`;
+    let status: "done" | "failed" = "done", reply = `Done: ${subject}.`, output: string | undefined;
     try {
-      await executeApproved(this.env, await this.user(userId), row);
+      const result = await executeApproved(this.env, await this.user(userId), row);
+      if (result && typeof result === "object" && "output" in result && typeof result.output === "string") output = result.output || undefined;
+      if (result && typeof result === "object" && "exitCode" in result && result.exitCode) {
+        status = "failed";
+        reply = `Failed: ${subject} ended with exit code ${String(result.exitCode)}.`;
+      }
       const t = findTool(row.tool);
       if (t) this.announce(t);
     } catch (error) {
@@ -175,40 +266,119 @@ export class UserHub extends DurableObject<Env> {
     }
     const saved = await this.env.DB.prepare("UPDATE approvals SET status = ?, result = ? WHERE id = ? RETURNING *").bind(status, reply, row.id).first<ApprovalRow>();
     if (saved) this.broadcast({ type: "approval", approval: toApproval(saved) });
-    await this.addMessage(userId, row.conversation_id, "assistant", "event", reply);
+    await this.addMessage(userId, row.conversation_id, "assistant", "event", reply, output ? { output } : {});
     return { ok: status === "done", reply };
   }
 
-  // ── Clock: reminders and recovery of runs lost to a restart ─────────────
+  // ── Alerts ──────────────────────────────────────────────
+  /** Tells the user something, in the app and on their devices. Quiet hours hold back everything they did not time themselves. */
+  private async notify(user: User, what: { title: string; body: string; path: string }, timedByUser = false) {
+    const quiet = isQuiet(user) && !timedByUser;
+    const n: Notification = { id: crypto.randomUUID(), ...what, body: what.body.slice(0, 600), readAt: null, createdAt: Date.now() };
+    await this.env.DB.prepare("INSERT INTO notifications (id, user_id, title, body, path, held, created_at) VALUES (?,?,?,?,?,?,?)").bind(n.id, user.id, n.title, n.body, n.path, Number(quiet), n.createdAt).run();
+    this.broadcast({ type: "notification", notification: n, quiet });
+    if (!quiet) await push(this.env, user.id, n);
+  }
+
+  /** Once quiet hours end, mentions in one alert whatever arrived during them and is still unread. */
+  private async releaseHeld(user: User) {
+    if (isQuiet(user)) return;
+    const { results } = await this.env.DB.prepare("UPDATE notifications SET held = 0 WHERE user_id = ? AND held = 1 RETURNING title, body, path, read_at").bind(user.id).all<{ title: string; body: string; path: string; read_at: number | null }>();
+    const unread = results.filter((n) => !n.read_at);
+    if (unread.length) await push(this.env, user.id, unread.length === 1 ? unread[0]! : { title: `${unread.length} things while you were away`, body: unread.map((n) => n.title).join(", "), path: "/" });
+  }
+
+  /** Runs a routine now, in its own conversation. */
+  async runRoutine(userId: string, id: string) {
+    const r = await getRoutine(this.env, userId, id);
+    let { conversationId } = r;
+    if (!conversationId) {
+      conversationId = crypto.randomUUID();
+      const now = Date.now();
+      await this.env.DB.batch([
+        this.env.DB.prepare("INSERT INTO conversations (id, user_id, title, created_at, updated_at) VALUES (?,?,?,?,?)").bind(conversationId, userId, r.name, now, now),
+        this.env.DB.prepare("UPDATE routines SET conversation_id = ? WHERE id = ?").bind(conversationId, id),
+      ]);
+    }
+    if (this.runs.has(conversationId)) return; // the user is talking in it, or the last run is still going
+    await this.env.DB.prepare("UPDATE routines SET last_run_at = ?, last_result = 'running' WHERE id = ?").bind(Date.now(), id).run();
+    await this.addMessage(userId, conversationId, "user", "text", routinePrompt(r), { routine: r.name });
+    for (const what of ["conversations", "routines"] as const) this.broadcast({ type: "changed", what });
+    await this.start(userId, conversationId, r);
+  }
+
+  // ── Clock ───────────────────────────────────────────────
+  /** Call after changing settings: looks afresh at what to watch. */
+  async settingsChanged(userId: string) {
+    await this.ctx.storage.delete("googleNext");
+    if (!(await this.user(userId)).settings.proactive.email) await this.ctx.storage.delete("mailWatched");
+    await this.schedule(userId);
+  }
+
+  /** There is one alarm, so it is always set for whatever comes next. */
   async schedule(userId: string) {
     await this.ctx.storage.put("userId", userId);
-    const next = await this.env.DB.prepare("SELECT MIN(due_at) AS due FROM reminders WHERE user_id = ? AND status = 'pending'").bind(userId).first<{ due: number | null }>();
-    const times = [next?.due, this.runs.size ? Date.now() + WATCHDOG_MS : null].filter((t) => t != null);
-    if (times.length) await this.ctx.storage.setAlarm(Math.max(Math.min(...times), Date.now() + 1)); else await this.ctx.storage.deleteAlarm();
+    const user = await this.user(userId), now = Date.now();
+    await planRoutines(this.env, userId, user.settings.timezone);
+    let googleNext = await this.ctx.storage.get<number>("googleNext");
+    if (!googleNext && Object.values(watching(user, (await googleStatus(this.env, userId)).services)).includes(true)) await this.ctx.storage.put("googleNext", googleNext = now);
+    const [row, deadline] = await Promise.all([
+      this.env.DB.prepare(`SELECT (SELECT MIN(due_at) FROM reminders WHERE user_id = ?1 AND status = 'pending') AS reminder,
+        (SELECT MIN(next_at) FROM routines WHERE user_id = ?1 AND enabled = 1) AS routine,
+        EXISTS (SELECT 1 FROM notifications WHERE user_id = ?1 AND held = 1) AS held`).bind(userId).first<{ reminder: number | null; routine: number | null; held: number }>(),
+      nextDeadline(this.env, user),
+    ]);
+    const release = !row?.held ? null : isQuiet(user) ? nextOccurrence(user.settings.proactive.quietTo, [0, 1, 2, 3, 4, 5, 6], user.settings.timezone) : now;
+    const times = [row?.reminder, row?.routine, deadline, googleNext, release, this.runs.size ? now + WATCHDOG_MS : null].filter((t) => t != null);
+    if (times.length) await this.ctx.storage.setAlarm(Math.max(Math.min(...times), now + 1)); else await this.ctx.storage.deleteAlarm();
   }
 
   override async alarm() {
     const userId = await this.ctx.storage.get<string>("userId");
     if (!userId) return;
-    const now = Date.now();
-    const { results: due } = await this.env.DB.prepare("SELECT id, text, due_at FROM reminders WHERE user_id = ? AND status = 'pending' AND due_at <= ?").bind(userId, now).all<{ id: string; text: string; due_at: number }>();
-    for (const r of due) {
-      const n = { id: crypto.randomUUID(), title: "Reminder", body: r.text, readAt: null, createdAt: now };
-      await this.env.DB.batch([
-        this.env.DB.prepare("INSERT INTO notifications (id, user_id, title, body, created_at) SELECT ?,?,?,?,? WHERE EXISTS (SELECT 1 FROM reminders WHERE id = ? AND status = 'pending')").bind(n.id, userId, n.title, n.body, n.createdAt, r.id),
-        this.env.DB.prepare("UPDATE reminders SET status = 'fired' WHERE id = ?").bind(r.id),
-      ]);
-      this.broadcast({ type: "notification", notification: n });
-    }
-    if (due.length) this.broadcast({ type: "changed", what: "reminders" });
+    // One failing job must not stop the others, or stop the clock.
+    const jobs = [this.recoverRuns, this.fireReminders, this.fireAlerts, this.releaseHeld, this.fireRoutines];
+    const user = await this.user(userId);
+    for (const job of jobs) await job.call(this, user).catch((e: unknown) => console.error(JSON.stringify({ event: "clock.failed", job: job.name, error: e instanceof Error ? e.stack : String(e) })));
+    await this.schedule(userId);
+  }
 
+  private async fireReminders(user: User) {
+    const { results: due } = await this.env.DB.prepare("UPDATE reminders SET status = 'fired' WHERE user_id = ? AND status = 'pending' AND due_at <= ? RETURNING text").bind(user.id, Date.now()).all<{ text: string }>();
+    for (const r of due) await this.notify(user, { title: "Reminder", body: r.text, path: "/reminders" }, true);
+    if (due.length) this.broadcast({ type: "changed", what: "reminders" });
+  }
+
+  private async fireAlerts(user: User) {
+    const alerts = await deadlines(this.env, user);
+    const googleNext = await this.ctx.storage.get<number>("googleNext");
+    if (googleNext && googleNext <= Date.now()) {
+      const found = await checkGoogle(this.env, user, !(await this.ctx.storage.get("mailWatched")));
+      if (found.mailChecked) await this.ctx.storage.put("mailWatched", true);
+      if (found.next) await this.ctx.storage.put("googleNext", found.next); else await this.ctx.storage.delete("googleNext");
+      alerts.push(...found.alerts);
+    }
+    for (const a of gather(await unsaid(this.env, user.id, alerts))) await this.notify(user, a);
+    if (alerts.length) await this.env.DB.prepare("DELETE FROM alerts_sent WHERE user_id = ? AND created_at < ?").bind(user.id, Date.now() - 60 * 86400_000).run();
+  }
+
+  private async fireRoutines(user: User) {
+    const { results: due } = await this.env.DB.prepare("UPDATE routines SET next_at = NULL WHERE user_id = ? AND enabled = 1 AND next_at <= ? RETURNING id").bind(user.id, Date.now()).all<{ id: string }>();
+    for (const { id } of due) {
+      if (this.env.ANTHROPIC_API_KEY) await this.runRoutine(user.id, id);
+      else await this.env.DB.prepare("UPDATE routines SET last_run_at = ?, last_result = 'skipped: no Claude key' WHERE id = ?").bind(Date.now(), id).run();
+    }
+  }
+
+  /** Runs lost to a restart are reported rather than left hanging. */
+  private async recoverRuns(user: User) {
     const live = new Set([...this.runs.values()].map((r) => r.id));
-    const { results: running } = await this.env.DB.prepare("SELECT id, conversation_id FROM runs WHERE user_id = ? AND status = 'running'").bind(userId).all<{ id: string; conversation_id: string }>();
+    const { results: running } = await this.env.DB.prepare("SELECT id, conversation_id FROM runs WHERE user_id = ? AND status = 'running'").bind(user.id).all<{ id: string; conversation_id: string }>();
     for (const run of running.filter((r) => !live.has(r.id))) {
-      await this.env.DB.prepare("UPDATE runs SET status = 'interrupted', finished_at = ? WHERE id = ?").bind(now, run.id).run();
-      await this.addMessage(userId, run.conversation_id, "assistant", "error", "I was interrupted before I could finish. Some steps may have completed; the activity log in Settings has the record. Please ask me again.");
+      await this.env.DB.prepare("UPDATE runs SET status = 'interrupted', finished_at = ? WHERE id = ?").bind(Date.now(), run.id).run();
+      await this.env.DB.prepare("UPDATE routines SET last_result = 'interrupted' WHERE conversation_id = ? AND last_result = 'running'").bind(run.conversation_id).run();
+      await this.addMessage(user.id, run.conversation_id, "assistant", "error", "I was interrupted before I could finish. Some steps may have completed; the activity log in Settings has the record. Please ask me again.");
       this.broadcast({ type: "run.finished", runId: run.id, conversationId: run.conversation_id, status: "interrupted" });
     }
-    await this.schedule(userId);
   }
 }

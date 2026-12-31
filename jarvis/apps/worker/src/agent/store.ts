@@ -37,6 +37,7 @@ export async function createTask(env: Env, userId: string, input: TaskInput & { 
       .bind(id, userId, input.projectId ?? null, input.title, input.description ?? "", input.status ?? "todo", input.priority ?? "normal", input.dueAt ?? null, now, now),
     taskEvent(env, id, actor, "Created"),
   ]);
+  if (input.dueAt) await env.HUB.getByName(userId).schedule(userId); // the deadline alert
   return getTask(env, userId, id);
 }
 
@@ -53,28 +54,31 @@ export async function updateTask(env: Env, userId: string, id: string, input: Ta
       .bind(next.title, next.description, next.status, next.priority, next.dueAt, next.projectId, Date.now(), id, userId),
     ...events.map((e) => taskEvent(env, id, actor, e)),
   ]);
+  if (changes.includes("dueAt")) await env.HUB.getByName(userId).schedule(userId);
   return getTask(env, userId, id);
 }
 
-export async function remove(env: Env, userId: string, table: "tasks" | "projects" | "memories" | "reports" | "conversations", id: string) {
+export async function remove(env: Env, userId: string, table: "tasks" | "projects" | "memories" | "reports" | "conversations" | "routines", id: string) {
   const gone = await env.DB.prepare(`DELETE FROM ${table} WHERE id = ? AND user_id = ? RETURNING id`).bind(id, userId).first();
   if (!gone) throw new ToolError("Nothing with that id");
 }
 
 export const listProjects = async (env: Env, userId: string) =>
-  (await env.DB.prepare(`SELECT p.id, p.name, p.description, p.status, p.created_at AS createdAt,
+  (await env.DB.prepare(`SELECT p.id, p.name, p.description, p.status, p.due_at AS dueAt, p.created_at AS createdAt,
     (SELECT COUNT(*) FROM tasks t WHERE t.project_id = p.id AND t.status <> 'done') AS openTasks
     FROM projects p WHERE p.user_id = ? ORDER BY p.status = 'done', p.created_at DESC`).bind(userId).all<Project>()).results;
 
-export async function createProject(env: Env, userId: string, name: string, description: string) {
+export async function createProject(env: Env, userId: string, name: string, description: string, dueAt: number | null = null) {
   const id = crypto.randomUUID();
-  await env.DB.prepare("INSERT INTO projects (id, user_id, name, description, created_at) VALUES (?,?,?,?,?)").bind(id, userId, name, description, Date.now()).run();
+  await env.DB.prepare("INSERT INTO projects (id, user_id, name, description, due_at, created_at) VALUES (?,?,?,?,?,?)").bind(id, userId, name, description, dueAt, Date.now()).run();
+  if (dueAt) await env.HUB.getByName(userId).schedule(userId);
   return { id, name, description };
 }
-export async function updateProject(env: Env, userId: string, id: string, input: { name?: string; description?: string; status?: Project["status"] }) {
-  const row = await env.DB.prepare("UPDATE projects SET name = COALESCE(?, name), description = COALESCE(?, description), status = COALESCE(?, status) WHERE id = ? AND user_id = ? RETURNING id")
-    .bind(input.name ?? null, input.description ?? null, input.status ?? null, id, userId).first();
+export async function updateProject(env: Env, userId: string, id: string, input: { name?: string; description?: string; status?: Project["status"]; dueAt?: number | null }) {
+  const row = await env.DB.prepare("UPDATE projects SET name = COALESCE(?, name), description = COALESCE(?, description), status = COALESCE(?, status), due_at = CASE WHEN ? THEN ? ELSE due_at END WHERE id = ? AND user_id = ? RETURNING id")
+    .bind(input.name ?? null, input.description ?? null, input.status ?? null, Number(input.dueAt !== undefined), input.dueAt ?? null, id, userId).first();
   if (!row) throw new ToolError("No project with that id");
+  if (input.dueAt) await env.HUB.getByName(userId).schedule(userId);
 }
 
 const MEMORY = "id, category, content, source, created_at AS createdAt, updated_at AS updatedAt";

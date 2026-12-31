@@ -3,16 +3,20 @@ import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { claude, publicMessage } from "../agent/run";
 import * as store from "../agent/store";
+import { listComputers } from "../computers";
+import { isPushEndpoint, push, pushPublicKey } from "../lib/push";
+import { createRoutine, getRoutine, listRoutines, updateRoutine } from "../routines";
 import { body, requireUser, type App } from "../session";
 import { listEvents, searchContacts } from "../google/calendar";
 import { readThread, searchEmails } from "../google/gmail";
 import { googleStatus } from "../google/oauth";
-import { allow, settingsPatch, toApproval, toMessage, type ApprovalRow } from "../lib/db";
+import { allow, clock, settingsPatch, toApproval, toMessage, type ApprovalRow } from "../lib/db";
 import { MEMORY_CATEGORIES, PRIORITIES, TASK_STATUSES, type Conversation, type HubEvent, type Notification, type Status } from "../shared";
 
 const HOUR = 3600_000;
 const due = z.int().positive().nullable();
 const taskFields = z.object({ title: z.string().trim().min(1).max(300), description: z.string().max(4000).optional(), status: z.enum(TASK_STATUSES).optional(), priority: z.enum(PRIORITIES).optional(), dueAt: due.optional(), projectId: z.string().nullable().optional() });
+const routineFields = z.object({ name: z.string().trim().min(1).max(80), kind: z.enum(["briefing", "watch", "custom"]), prompt: z.string().trim().min(3).max(2000), time: clock, days: z.array(z.int().min(0).max(6)).min(1).max(7) });
 const memoryFields = z.object({ content: z.string().trim().min(3).max(1000), category: z.enum(MEMORY_CATEGORIES) });
 
 export const dataRoutes = new Hono<App>().use("/*", requireUser);
@@ -23,12 +27,15 @@ dataRoutes
   .get("/ws", (c) => {
     if (c.req.header("Upgrade") !== "websocket") throw new HTTPException(426, { message: "Expected a WebSocket" });
     const request = new Request(c.req.raw);
+    request.headers.delete("X-Computer-Id"); // only computers.ts may vouch for a computer
     request.headers.set("X-Session-Id", c.get("sessionId"));
+    request.headers.set("X-User-Id", c.get("user").id);
     return hub(c.env, c.get("user").id).fetch(request);
   })
   .get("/status", async (c) => {
     const { id, settings } = c.get("user");
-    return c.json<Status>({ ai: { configured: Boolean(c.env.ANTHROPIC_API_KEY), model: settings.model }, google: await googleStatus(c.env, id), database: "ok" });
+    const [google, computers, pushDevices] = await Promise.all([googleStatus(c.env, id), listComputers(c.env, id), c.env.DB.prepare("SELECT COUNT(*) AS n FROM push_subscriptions WHERE user_id = ?").bind(id).first<number>("n")]);
+    return c.json<Status>({ ai: { configured: Boolean(c.env.ANTHROPIC_API_KEY), model: settings.model }, google, computers: computers.map(({ name, online }) => ({ name, online })), pushDevices: pushDevices ?? 0, database: "ok" });
   })
 
   // Conversations
@@ -78,8 +85,8 @@ dataRoutes
   .patch("/tasks/:id", async (c) => { const t = await store.updateTask(c.env, c.get("user").id, c.req.param("id"), await body(c, taskFields.partial()), "user"); await tell(c, "tasks"); return c.json(t); })
   .delete("/tasks/:id", async (c) => { await store.remove(c.env, c.get("user").id, "tasks", c.req.param("id")); await tell(c, "tasks"); return c.json({ ok: true }); })
   .get("/projects", async (c) => c.json(await store.listProjects(c.env, c.get("user").id)))
-  .post("/projects", async (c) => { const p = await body(c, z.object({ name: z.string().trim().min(1).max(120), description: z.string().max(2000).default("") })); const made = await store.createProject(c.env, c.get("user").id, p.name, p.description); await tell(c, "projects"); return c.json(made, 201); })
-  .patch("/projects/:id", async (c) => { await store.updateProject(c.env, c.get("user").id, c.req.param("id"), await body(c, z.object({ name: z.string().trim().min(1).max(120), description: z.string().max(2000), status: z.enum(["active", "paused", "done"]) }).partial())); await tell(c, "projects"); return c.json({ ok: true }); })
+  .post("/projects", async (c) => { const p = await body(c, z.object({ name: z.string().trim().min(1).max(120), description: z.string().max(2000).default(""), dueAt: due.default(null) })); const made = await store.createProject(c.env, c.get("user").id, p.name, p.description, p.dueAt); await tell(c, "projects"); return c.json(made, 201); })
+  .patch("/projects/:id", async (c) => { await store.updateProject(c.env, c.get("user").id, c.req.param("id"), await body(c, z.object({ name: z.string().trim().min(1).max(120), description: z.string().max(2000), status: z.enum(["active", "paused", "done"]), dueAt: due }).partial())); await tell(c, "projects"); return c.json({ ok: true }); })
   .delete("/projects/:id", async (c) => { await store.remove(c.env, c.get("user").id, "projects", c.req.param("id")); await tell(c, "projects"); return c.json({ ok: true }); })
 
   // Memory
@@ -92,8 +99,35 @@ dataRoutes
   .get("/reminders", async (c) => c.json(await store.listReminders(c.env, c.get("user").id)))
   .post("/reminders", async (c) => { const r = await body(c, z.object({ text: z.string().trim().min(1).max(500), dueAt: z.int() })); const made = await store.createReminder(c.env, c.get("user").id, r.text, r.dueAt); await tell(c, "reminders"); return c.json(made, 201); })
   .delete("/reminders/:id", async (c) => { await store.cancelReminder(c.env, c.get("user").id, c.req.param("id")); await tell(c, "reminders"); return c.json({ ok: true }); })
-  .get("/notifications", async (c) => c.json((await c.env.DB.prepare("SELECT id, title, body, read_at AS readAt, created_at AS createdAt FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 50").bind(c.get("user").id).all<Notification>()).results))
+  .get("/notifications", async (c) => c.json((await c.env.DB.prepare("SELECT id, title, body, path, read_at AS readAt, created_at AS createdAt FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 50").bind(c.get("user").id).all<Notification>()).results))
   .post("/notifications/read", async (c) => { await c.env.DB.prepare("UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL").bind(Date.now(), c.get("user").id).run(); return c.json({ ok: true }); })
+
+  // Routines
+  .get("/routines", async (c) => c.json(await listRoutines(c.env, c.get("user").id)))
+  .post("/routines", async (c) => { const r = await createRoutine(c.env, c.get("user").id, await body(c, routineFields)); await tell(c, "routines"); return c.json(r, 201); })
+  .patch("/routines/:id", async (c) => { const r = await updateRoutine(c.env, c.get("user").id, c.req.param("id"), await body(c, routineFields.omit({ kind: true }).extend({ enabled: z.boolean() }).partial())); await tell(c, "routines"); return c.json(r); })
+  .delete("/routines/:id", async (c) => { await store.remove(c.env, c.get("user").id, "routines", c.req.param("id")); await tell(c, "routines"); return c.json({ ok: true }); })
+  .post("/routines/:id/run", async (c) => {
+    const { id } = c.get("user");
+    if (!(await allow(c.env, `chat:${id}`, 200, HOUR))) throw new HTTPException(429, { message: "Message limit reached for this hour" });
+    await getRoutine(c.env, id, c.req.param("id"));
+    await hub(c.env, id).runRoutine(id, c.req.param("id"));
+    return c.json({ ok: true });
+  })
+
+  // Alerts on this device while JARVIS is closed
+  .get("/push", async (c) => c.json({ key: await pushPublicKey(c.env) }))
+  .post("/push", async (c) => {
+    const s = await body(c, z.object({ endpoint: z.string().max(1000).refine(isPushEndpoint, "That is not a push service JARVIS knows"), p256dh: z.string().regex(/^[\w-]{87}=?$/), auth: z.string().regex(/^[\w-]{22}={0,2}$/) }));
+    await c.env.DB.prepare("INSERT INTO push_subscriptions (endpoint, user_id, session_id, p256dh, auth, created_at) VALUES (?,?,?,?,?,?) ON CONFLICT(endpoint) DO UPDATE SET user_id = excluded.user_id, session_id = excluded.session_id, p256dh = excluded.p256dh, auth = excluded.auth")
+      .bind(s.endpoint, c.get("user").id, c.get("sessionId"), s.p256dh, s.auth, Date.now()).run();
+    return c.json({ ok: true }, 201);
+  })
+  .delete("/push", async (c) => { const { endpoint } = await body(c, z.object({ endpoint: z.string().max(1000) })); await c.env.DB.prepare("DELETE FROM push_subscriptions WHERE endpoint = ? AND user_id = ?").bind(endpoint, c.get("user").id).run(); return c.json({ ok: true }); })
+  .post("/push/test", async (c) => {
+    if (!(await allow(c.env, `push-test:${c.get("user").id}`, 10, HOUR))) throw new HTTPException(429, { message: "That's enough tests for this hour" });
+    return c.json({ sent: await push(c.env, c.get("user").id, { title: "JARVIS", body: "Alerts are working on this device.", path: "/reminders" }) });
+  })
   .get("/reports", async (c) => c.json(await store.listReports(c.env, c.get("user").id)))
   .delete("/reports/:id", async (c) => { await store.remove(c.env, c.get("user").id, "reports", c.req.param("id")); await tell(c, "reports"); return c.json({ ok: true }); })
 
@@ -119,13 +153,15 @@ dataRoutes
     const { id } = c.get("user");
     const patch = await body(c, settingsPatch);
     const row = await c.env.DB.prepare("UPDATE users SET settings = json_patch(settings, ?) WHERE id = ? RETURNING settings").bind(JSON.stringify(patch), id).first<{ settings: string }>();
+    if (patch.timezone) await c.env.DB.prepare("UPDATE routines SET next_at = NULL WHERE user_id = ?").bind(id).run();
+    if (patch.timezone || patch.proactive || patch.permissions) await hub(c.env, id).settingsChanged(id);
     await tell(c, "settings");
     return c.json(JSON.parse(row!.settings));
   })
   .get("/activity", async (c) => c.json((await c.env.DB.prepare("SELECT action, outcome, detail, created_at AS createdAt FROM audit_log WHERE user_id = ? ORDER BY id DESC LIMIT 200").bind(c.get("user").id).all()).results))
   .get("/export", async (c) => {
     const { id, email, name, settings } = c.get("user");
-    const tables = ["conversations", "messages", "projects", "tasks", "memories", "reminders", "notifications", "reports", "approvals", "audit_log"] as const;
+    const tables = ["conversations", "messages", "projects", "tasks", "memories", "reminders", "notifications", "reports", "routines", "approvals", "audit_log"] as const;
     const rows = await c.env.DB.batch(tables.map((t) => c.env.DB.prepare(`SELECT * FROM ${t} WHERE user_id = ?`).bind(id)));
     return c.json({ exportedAt: new Date().toISOString(), user: { email, name, settings }, ...Object.fromEntries(tables.map((t, i) => [t, rows[i]!.results])) }, 200, { "Content-Disposition": 'attachment; filename="jarvis-export.json"' });
   });

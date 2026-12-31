@@ -5,9 +5,9 @@ import { decrypt, encrypt, randomToken, sha256 } from "../lib/crypto";
 import { audit } from "../lib/db";
 import type { Status } from "../shared";
 
-/** Least privilege: compose covers drafts and sending but cannot delete or relabel mail. */
+/** gmail.modify covers reading, drafting, sending and labels. It cannot permanently delete mail. */
 const SCOPES = {
-  gmail: ["https://www.googleapis.com/auth/gmail.readonly", "https://www.googleapis.com/auth/gmail.compose"],
+  gmail: ["https://www.googleapis.com/auth/gmail.modify"],
   calendar: ["https://www.googleapis.com/auth/calendar.events"],
   contacts: ["https://www.googleapis.com/auth/contacts.readonly"],
 } as const;
@@ -131,6 +131,7 @@ export const googleRoutes = new Hono<App>()
       `INSERT INTO integrations (user_id, provider, account, scopes, credentials, status, connected_at) VALUES (?,'google',?,?,?,'connected',?)
        ON CONFLICT(user_id, provider) DO UPDATE SET account = excluded.account, scopes = excluded.scopes, credentials = excluded.credentials, status = 'connected', connected_at = excluded.connected_at`,
     ).bind(userId, email, tokens.scope, await encrypt(JSON.stringify(creds), c.env.CREDENTIALS_KEY, context(userId)), Date.now()).run();
+    await c.env.HUB.getByName(userId).schedule(userId); // start watching for new mail and events
     await audit(c.env, userId, "google.connected", "ok", servicesIn(tokens.scope).join(", ") || "no services granted");
     return back(servicesIn(tokens.scope).length === SERVICES.length ? "connected" : "partial");
   })

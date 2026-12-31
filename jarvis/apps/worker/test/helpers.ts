@@ -75,7 +75,7 @@ export function script(turns: Turn[], other?: (url: URL, init: Request) => Respo
 }
 
 /** Signs a user in to a pretend Google account through the real OAuth routes. */
-export async function connectGoogle(c: Client, scopes = "openid email https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.compose https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/contacts.readonly", expiresIn = 3600) {
+export async function connectGoogle(c: Client, scopes = "openid email https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/contacts.readonly", expiresIn = 3600) {
   const { url } = await c.api("/google/connect", "POST");
   vi.stubGlobal("fetch", async (input: RequestInfo | URL) => String(input instanceof Request ? input.url : input).includes("userinfo")
     ? Response.json({ email: "tony@gmail.com" }) : Response.json({ access_token: "at-1", refresh_token: "rt-secret", expires_in: expiresIn, scope: scopes }));

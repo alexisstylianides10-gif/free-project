@@ -1,8 +1,13 @@
 import { z } from "zod";
-import { createDraft, readThread, searchEmails, sendEmail, unanswered } from "../google/gmail";
+import { command, listComputers } from "../computers";
+import { awaitingReply, createDraft, readAttachment, readThread, relabel, searchEmails, sendEmail, threadTitle, unanswered } from "../google/gmail";
 import { createEvent, deleteEvent, getEvent, listEvents, searchContacts, updateEvent } from "../google/calendar";
+import { fromBase64 } from "../lib/crypto";
+import { clock } from "../lib/db";
+import { readFile } from "../lib/files";
+import { createRoutine, getRoutine, listRoutines, updateRoutine } from "../routines";
 import { localToUtc, utcToLocal } from "../lib/time";
-import { MEMORY_CATEGORIES, PRIORITIES, TASK_STATUSES, type Settings, type Status } from "../shared";
+import { MEMORY_CATEGORIES, PRIORITIES, TASK_STATUSES, type Routine, type Settings, type Status } from "../shared";
 import * as store from "./store";
 import { tool, ToolError, type Tool, type ToolContext } from "./tool";
 
@@ -11,6 +16,20 @@ const toUtc = (value: string, ctx: ToolContext) => localToUtc(value, ctx.user.se
 const when = (value: string, ctx: ToolContext) => new Intl.DateTimeFormat("en-GB", { dateStyle: "full", timeStyle: "short", timeZone: ctx.user.settings.timezone }).format(toUtc(value, ctx));
 /** Shows task times to the model in the user's own time zone. */
 const localTask = <T extends { dueAt: number | null }>(t: T, ctx: ToolContext) => ({ ...t, dueAt: t.dueAt && utcToLocal(t.dueAt, ctx.user.settings.timezone) });
+
+/** For addresses JARVIS opens or offers. */
+const website = z.url({ protocol: /^https?$/ }).max(2000);
+const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
+const dayNumbers = (days: readonly (typeof DAY_NAMES)[number][]) => days.map((d) => DAY_NAMES.indexOf(d));
+const timing = { time: clock.describe("Local time, HH:MM"), days: z.array(z.enum(DAY_NAMES)).min(1).max(7) };
+const showRoutine = (r: Routine, ctx: ToolContext) => ({
+  id: r.id, name: r.name, kind: r.kind, instructions: r.prompt, time: r.time, days: r.days.map((d) => DAY_NAMES[d]), enabled: r.enabled,
+  next: r.nextAt && r.enabled ? utcToLocal(r.nextAt, ctx.user.settings.timezone) : null, lastRun: r.lastRunAt && utcToLocal(r.lastRunAt, ctx.user.settings.timezone), lastResult: r.lastResult,
+});
+
+const onComputer = { computer: z.string().max(60).optional().describe("Computer name. Leave out when only one is on") };
+const path = z.string().min(1).max(500).describe("Full path, as returned by search_computer_files, inside a folder the user has allowed");
+const computerLine = (name?: string) => ({ label: "Computer", value: name ?? "The one that is on" });
 
 const outgoing = z.object({
   to: z.array(z.email()).min(1).max(20), cc: z.array(z.email()).max(20).optional(),
@@ -33,13 +52,39 @@ export const TOOLS: Tool[] = [
   }),
   tool({
     name: "read_email_thread", area: "gmail", level: 1, requires: "gmail", untrusted: true, label: "Reading an email thread",
-    description: "Read the full text of an email thread by threadId.",
+    description: "Read the full text of an email thread by threadId. Each message lists its attachments by name.",
     schema: z.object({ threadId: z.string() }),
     run: (a, { env, user }) => readThread(env, user.id, a.threadId),
   }),
   tool({
+    name: "read_email_attachment", area: "gmail", level: 1, requires: "gmail", untrusted: true, label: "Reading an attachment",
+    description: "Read an email attachment: PDF, picture, Word, Excel, PowerPoint or text. Find attachments with search_emails (has:attachment), which returns messageId and attachment names.",
+    schema: z.object({ messageId: z.string(), name: z.string().max(300) }),
+    run: (a, { env, user }) => readAttachment(env, user.id, a.messageId, a.name),
+  }),
+  tool({
+    name: "find_emails_awaiting_reply", area: "gmail", level: 1, requires: "gmail", untrusted: true, label: "Looking for replies you're owed",
+    description: "Find email the user sent two or more days ago that nobody has answered, to suggest follow-ups.",
+    schema: z.object({ days: z.int().min(3).max(60).default(14) }),
+    run: (a, { env, user }) => awaitingReply(env, user.id, a.days),
+  }),
+  tool({
+    name: "organise_emails", area: "gmail", level: 2, requires: "gmail", label: "Organising your email",
+    description: "Categorise email threads with Gmail labels (created if missing), mark them read, or archive them out of the inbox. Marking read and archiving are held for approval.",
+    schema: z.object({ threadIds: z.array(z.string()).min(1).max(25), addLabels: z.array(z.string().trim().min(1).max(60)).max(5).default([]), markRead: z.boolean().default(false), archive: z.boolean().default(false) })
+      .refine((a) => a.addLabels.length || a.markRead || a.archive, "Say what to change"),
+    // Labels hide nothing. Archiving and marking read could bury a warning, which a malicious email might ask for.
+    async confirm(a, { env, user }) {
+      if (!a.markRead && !a.archive) return null;
+      const titles = await Promise.all(a.threadIds.map((id) => threadTitle(env, user.id, id)));
+      return { title: a.archive ? "Archive these emails?" : "Mark these emails as read?", details: [{ label: "Emails", value: titles.join("\n") },
+        ...(a.archive && a.markRead ? [{ label: "Also", value: "Mark as read" }] : []), ...(a.addLabels.length ? [{ label: "Labels", value: a.addLabels.join(", ") }] : [])] };
+    },
+    run: (a, { env, user }) => relabel(env, user.id, a.threadIds, a.addLabels, [...(a.markRead ? ["UNREAD"] : []), ...(a.archive ? ["INBOX"] : [])]),
+  }),
+  tool({
     name: "find_unanswered_emails", area: "gmail", level: 1, requires: "gmail", untrusted: true, label: "Looking for unanswered email",
-    description: "Find recent inbox threads where the last message is from someone else, i.e. the user has not replied.",
+    description: "Find recent inbox threads the user has not replied to.",
     schema: z.object({ days: z.int().min(1).max(60).default(7) }),
     run: (a, { env, user }) => unanswered(env, user.id, a.days),
   }),
@@ -141,16 +186,21 @@ export const TOOLS: Tool[] = [
     confirm: async (a, ctx) => ({ title: "Delete this task?", details: [{ label: "Task", value: (await store.getTask(ctx.env, ctx.user.id, a.id)).title }] }),
     async run(a, { env, user }) { await store.remove(env, user.id, "tasks", a.id); return { deleted: true }; },
   }),
-  tool({ name: "list_projects", area: "tasks", level: 1, label: "Reviewing your projects", description: "List the user's projects.", schema: z.object({}), run: (_, { env, user }) => store.listProjects(env, user.id) }),
+  tool({ name: "list_projects", area: "tasks", level: 1, label: "Reviewing your projects", description: "List the user's projects.", schema: z.object({}), run: async (_, ctx) => (await store.listProjects(ctx.env, ctx.user.id)).map((p) => localTask(p, ctx)) }),
   tool({
     name: "create_project", area: "tasks", level: 2, label: "Creating a project", description: "Create a project that tasks can belong to.",
-    schema: z.object({ name: z.string().min(1).max(120), description: z.string().max(2000).default("") }),
-    run: (a, { env, user }) => store.createProject(env, user.id, a.name, a.description),
+    schema: z.object({ name: z.string().min(1).max(120), description: z.string().max(2000).default(""), deadline: local.optional() }),
+    run: (a, ctx) => store.createProject(ctx.env, ctx.user.id, a.name, a.description, a.deadline ? toUtc(a.deadline, ctx) : null),
+  }),
+  tool({
+    name: "update_project", area: "tasks", level: 2, label: "Updating a project", description: "Rename a project, or change its description, status or deadline. Use deadline: null to remove it.",
+    schema: z.object({ id: z.string(), name: z.string().min(1).max(120).optional(), description: z.string().max(2000).optional(), status: z.enum(["active", "paused", "done"]).optional(), deadline: local.nullable().optional() }),
+    async run({ id, deadline, ...a }, ctx) { await store.updateProject(ctx.env, ctx.user.id, id, { ...a, dueAt: deadline == null ? deadline : toUtc(deadline, ctx) }); return { updated: true }; },
   }),
   tool({
     name: "create_reminder", area: "tasks", level: 2, label: "Setting a reminder", description: "Remind the user of something at a given time.",
     schema: z.object({ text: z.string().min(1).max(500), at: local }),
-    async run(a, ctx) { const r = await store.createReminder(ctx.env, ctx.user.id, a.text, toUtc(a.at, ctx)); return { id: r.id, text: r.text, at: a.at, note: "It appears inside JARVIS. It reaches the user only while a JARVIS window is open, or next time they open it." }; },
+    async run(a, ctx) { const r = await store.createReminder(ctx.env, ctx.user.id, a.text, toUtc(a.at, ctx)); return { id: r.id, text: r.text, at: a.at, note: "It appears in JARVIS, and as an alert on devices where the user has switched alerts on." }; },
   }),
   tool({
     name: "list_reminders", area: "tasks", level: 1, label: "Checking reminders", description: "List pending and recent reminders.", schema: z.object({}),
@@ -204,8 +254,99 @@ export const TOOLS: Tool[] = [
   }),
   tool({
     name: "open_page", area: "tasks", level: 1, label: "Opening a page", description: "Offer a button that opens a section of the JARVIS dashboard.",
-    schema: z.object({ page: z.enum(["home", "emails", "calendar", "contacts", "tasks", "projects", "research", "memory", "reminders", "settings"]) }),
-    async run(a, ctx) { ctx.offer({ type: "navigate", path: a.page === "home" ? "/" : `/${a.page}`, label: a.page[0]!.toUpperCase() + a.page.slice(1) }); return { status: "Button shown" }; },
+    schema: z.object({ page: z.enum(["home", "emails", "calendar", "contacts", "tasks", "projects", "research", "memory", "automation", "devices", "settings"]) }),
+    async run(a, ctx) { ctx.offer({ type: "navigate", path: a.page === "home" ? "/" : a.page === "automation" ? "/reminders" : `/${a.page}`, label: a.page[0]!.toUpperCase() + a.page.slice(1) }); return { status: "Button shown" }; },
+  }),
+  tool({
+    name: "offer_website", area: "tasks", level: 1, label: "Finding that website",
+    description: "Offer a button that opens a website on the device the user is holding, such as \"my business dashboard\" when its address is in memory. If you don't know the address, ask for it and remember it.",
+    schema: z.object({ url: website, label: z.string().min(1).max(60) }),
+    async run(a, ctx) { ctx.offer({ type: "link", url: a.url, label: a.label }); return { status: "Button shown" }; },
+  }),
+
+  // ── Automation ──────────────────────────────────────────
+  tool({
+    name: "list_routines", area: "automation", level: 1, label: "Checking your routines", description: "List the routines JARVIS runs by itself on a schedule.", schema: z.object({}),
+    run: async (_, ctx) => (await listRoutines(ctx.env, ctx.user.id)).map((r) => showRoutine(r, ctx)),
+  }),
+  tool({
+    name: "create_routine", area: "automation", level: 2, label: "Setting up a routine",
+    description: "Set up something you will do by yourself on chosen days, then alert the user with the result. Use kind \"watch\" to monitor a topic on the web and alert only when something meaningful is new; \"briefing\" for a summary of the day; \"custom\" for any other instructions. For a one-off nudge use create_reminder.",
+    schema: z.object({ name: z.string().min(1).max(80), kind: z.enum(["watch", "briefing", "custom"]), instructions: z.string().min(3).max(2000).describe("Complete instructions, written so they make sense without this conversation"), ...timing }),
+    // A routine outlives this conversation, so text from an email or web page must not be able to plant one.
+    confirm: (a, ctx) => ctx.tainted ? { title: "Set up this routine?", details: [{ label: "Name", value: a.name }, { label: "When", value: `${a.time}, ${a.days.join(", ")}` }, { label: "Instructions", value: a.instructions }] } : null,
+    run: async (a, ctx) => showRoutine(await createRoutine(ctx.env, ctx.user.id, { name: a.name, kind: a.kind, prompt: a.instructions, time: a.time, days: dayNumbers(a.days) }), ctx),
+  }),
+  tool({
+    name: "update_routine", area: "automation", level: 2, label: "Changing a routine", description: "Change a routine's name, instructions, time or days, or switch it on or off.",
+    schema: z.object({ id: z.string(), name: z.string().min(1).max(80).optional(), instructions: z.string().min(3).max(2000).optional(), time: timing.time.optional(), days: timing.days.optional(), enabled: z.boolean().optional() }),
+    async confirm(a, ctx) {
+      if (!ctx.tainted) return null;
+      const r = await getRoutine(ctx.env, ctx.user.id, a.id);
+      return { title: "Change this routine?", details: [{ label: "Routine", value: r.name }, ...Object.entries(a).filter(([k, v]) => k !== "id" && v !== undefined).map(([k, v]) => ({ label: `New ${k}`, value: String(v) }))] };
+    },
+    run: async ({ id, instructions, days, ...a }, ctx) => showRoutine(await updateRoutine(ctx.env, ctx.user.id, id, { ...a, prompt: instructions, days: days && dayNumbers(days) }), ctx),
+  }),
+  tool({
+    name: "delete_routine", area: "automation", level: 3, label: "Deleting a routine", description: "Delete a routine. Prefer switching it off. Always held for approval.", schema: z.object({ id: z.string() }),
+    confirm: async (a, ctx) => ({ title: "Delete this routine?", details: [{ label: "Routine", value: (await getRoutine(ctx.env, ctx.user.id, a.id)).name }] }),
+    async run(a, { env, user }) { await store.remove(env, user.id, "routines", a.id); return { deleted: true }; },
+  }),
+
+  // ── The user's computers ────────────────────────────────
+  tool({
+    name: "list_computers", area: "computer", level: 1, private: true, label: "Checking your computers",
+    description: "List the user's paired computers, whether each is on, and the folders, apps and workflows it lets you use.", schema: z.object({}),
+    run: async (_, { env, user }) => (await listComputers(env, user.id)).map(({ name, online, abilities }) => ({ name, online, ...abilities })),
+  }),
+  tool({
+    name: "open_on_computer", area: "computer", level: 2, label: "Opening it on your computer",
+    description: "Open an allowed app, a website, a document or a folder on the user's computer. An app can be given a folder, for example to open a project in a code editor. Give exactly one of app, website or path.",
+    schema: z.object({ ...onComputer, app: z.string().max(60).optional().describe("App name exactly as listed by list_computers"), folder: path.optional().describe("With app: the folder to open in it"), website: website.optional(), path: path.optional() })
+      .refine((a) => [a.app, a.website, a.path].filter(Boolean).length === 1, "Give exactly one of app, website or path"),
+    // An address can carry data out, so one chosen after reading other people's text is shown to the user first.
+    confirm: (a, ctx) => a.website && ctx.tainted ? { title: "Open this website on your computer?", details: [{ label: "Address", value: a.website }, computerLine(a.computer)] } : null,
+    run: ({ computer, ...a }, { env, user }) => command(env, user.id, computer, "open", a),
+  }),
+  tool({
+    name: "search_computer_files", area: "computer", level: 1, untrusted: true, private: true, label: "Searching your computer",
+    description: "Find files and folders by name in the folders the user has allowed. Every word must appear in the name; * lists everything. Set inside to look in one folder. Returns paths, sizes and dates.",
+    schema: z.object({ ...onComputer, words: z.string().min(1).max(200), inside: path.optional(), subfolders: z.boolean().default(true) }),
+    run: ({ computer, ...a }, { env, user }) => command(env, user.id, computer, "search", a),
+  }),
+  tool({
+    name: "read_computer_file", area: "computer", level: 1, untrusted: true, private: true, label: "Reading a file on your computer",
+    description: "Read a file on the user's computer: text, code, PDF, picture, Word, Excel or PowerPoint.",
+    schema: z.object({ ...onComputer, path }),
+    async run({ computer, ...a }, { env, user }) { const f = await command<{ name: string; data: string }>(env, user.id, computer, "read", a); return readFile(f.name, fromBase64(f.data)); },
+  }),
+  tool({
+    name: "organise_computer_files", area: "computer", level: 3, label: "Organising files on your computer",
+    description: "Move or rename files and folders within the allowed folders. Missing destination folders are created and nothing is ever overwritten. Put all the moves in one call. Always held for approval.",
+    schema: z.object({ ...onComputer, moves: z.array(z.object({ from: path, to: path.describe("Full new path including the file name") })).min(1).max(100) }),
+    confirm: (a) => ({ title: a.moves.length === 1 ? "Move this file?" : `Move these ${a.moves.length} files?`, details: [{ label: "Moves", value: a.moves.map((m) => `${m.from}\n   to ${m.to}`).join("\n") }, computerLine(a.computer)] }),
+    run: ({ computer, ...a }, { env, user }) => command(env, user.id, computer, "move", a),
+  }),
+  tool({
+    name: "delete_computer_files", area: "computer", level: 3, label: "Moving files to the Recycle Bin",
+    description: "Move files or folders to the Recycle Bin. Always held for approval.",
+    schema: z.object({ ...onComputer, paths: z.array(path).min(1).max(50) }),
+    confirm: (a) => ({ title: "Move to the Recycle Bin?", details: [{ label: "Files", value: a.paths.join("\n") }, computerLine(a.computer)] }),
+    run: ({ computer, ...a }, { env, user }) => command(env, user.id, computer, "recycle", a),
+  }),
+  tool({
+    name: "write_computer_file", area: "computer", level: 3, label: "Writing a file on your computer",
+    description: "Create or replace a text or code file in an allowed folder. A replaced file goes to the Recycle Bin. Programs and Windows scripts such as .exe, .bat and .ps1 are refused. Always held for approval.",
+    schema: z.object({ ...onComputer, path, content: z.string().max(200_000), replace: z.boolean().default(false).describe("True to replace a file that already exists") }),
+    confirm: (a) => ({ title: a.replace ? "Replace this file?" : "Create this file?", details: [{ label: "File", value: a.path }, computerLine(a.computer), { label: "Contents", value: a.content }] }),
+    run: ({ computer, ...a }, { env, user }) => command(env, user.id, computer, "write", a),
+  }),
+  tool({
+    name: "run_computer_workflow", area: "computer", level: 3, untrusted: true, private: true, label: "Running a workflow on your computer",
+    description: "Run one of the workflows the user has set up on their computer, such as starting a development server or running tests. You cannot define or change workflows. Always held for approval.",
+    schema: z.object({ ...onComputer, workflow: z.string().max(60) }),
+    confirm: (a) => ({ title: "Run this workflow?", details: [{ label: "Workflow", value: a.workflow }, computerLine(a.computer)] }),
+    run: ({ computer, ...a }, { env, user }) => command(env, user.id, computer, "workflow", a, 150_000),
   }),
 ];
 

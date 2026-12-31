@@ -26,6 +26,8 @@ export interface Tool<S extends z.ZodType = z.ZodType> {
   requires?: Service;
   /** Results contain text written by third parties. */
   untrusted?: boolean;
+  /** Results are private to the user. Google services always are. */
+  private?: boolean;
   /** When this returns a summary the call is held until the user approves it. */
   confirm?(args: z.infer<S>, ctx: ToolContext): Promise<Confirmation | null> | Confirmation | null;
   run(args: z.infer<S>, ctx: ToolContext): Promise<unknown>;

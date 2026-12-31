@@ -1,9 +1,10 @@
 import { fromBase64, toBase64Url } from "../lib/crypto";
 import type { EmailSummary } from "../shared";
-import { google } from "./oauth";
+import { MAX_FILE, readFile } from "../lib/files";
+import { google, GoogleError } from "./oauth";
 
 const API = "https://gmail.googleapis.com/gmail/v1/users/me";
-interface Part { mimeType?: string; filename?: string; headers?: { name: string; value: string }[]; body?: { data?: string; size?: number }; parts?: Part[] }
+interface Part { mimeType?: string; filename?: string; headers?: { name: string; value: string }[]; body?: { data?: string; size?: number; attachmentId?: string }; parts?: Part[] }
 interface GmailMessage { id: string; threadId: string; labelIds?: string[]; snippet?: string; internalDate: string; payload?: Part }
 interface Thread { id: string; messages: GmailMessage[] }
 
@@ -40,15 +41,58 @@ export async function searchEmails(env: Env, userId: string, query: string, max:
   return { unreadInInbox: inbox.messagesUnread, emails: messages.map(summary) };
 }
 
+/** Unread inbox mail from the last day that Gmail considers important, leaving out ids that `seen` recognises. */
+export async function importantUnread(env: Env, userId: string, seen: (ids: string[]) => Promise<Set<string>>) {
+  const q = new URLSearchParams({ q: "in:inbox is:unread is:important newer_than:1d", maxResults: "20" });
+  const { messages = [] } = await google<{ messages?: { id: string }[] }>(env, userId, "gmail", `${API}/messages?${q}`);
+  if (!messages.length) return [];
+  const old = await seen(messages.map((m) => m.id));
+  const fresh = await Promise.all(messages.filter((m) => !old.has(m.id)).map((m) => google<GmailMessage>(env, userId, "gmail", `${API}/messages/${m.id}?format=metadata&metadataHeaders=From&metadataHeaders=Subject`)));
+  return fresh.map((m) => ({ id: m.id, from: header(m, "From").replace(/\s*<[^>]*>$/, "").replace(/^"|"$/g, "") || "someone", subject: header(m, "Subject") || "(no subject)" }));
+}
+
+/** Adds and removes labels on whole threads. Labels the user doesn't have yet are created. */
+export async function relabel(env: Env, userId: string, threadIds: string[], add: string[], removeLabels: string[]) {
+  const { labels } = await google<{ labels: { id: string; name: string }[] }>(env, userId, "gmail", `${API}/labels`);
+  const ids: string[] = [];
+  for (const name of add) {
+    const found = labels.find((l) => l.name.toLowerCase() === name.toLowerCase());
+    ids.push((found ?? await google<{ id: string }>(env, userId, "gmail", `${API}/labels`, { method: "POST", json: { name } })).id);
+  }
+  await Promise.all(threadIds.map((id) => google(env, userId, "gmail", `${API}/threads/${encodeURIComponent(id)}/modify`, { method: "POST", json: { addLabelIds: ids, removeLabelIds: removeLabels } })));
+  return { threads: threadIds.length };
+}
+
+export const threadTitle = async (env: Env, userId: string, id: string) => {
+  const t = await google<Thread>(env, userId, "gmail", `${API}/threads/${encodeURIComponent(id)}?format=metadata&metadataHeaders=From&metadataHeaders=Subject`);
+  return `${header(t.messages[0]!, "Subject") || "(no subject)"} (${header(t.messages[0]!, "From")})`;
+};
+
 export async function readThread(env: Env, userId: string, threadId: string) {
   const thread = await google<Thread>(env, userId, "gmail", `${API}/threads/${encodeURIComponent(threadId)}?format=full`);
   return {
     threadId: thread.id, subject: header(thread.messages[0]!, "Subject") || "(no subject)",
     messages: thread.messages.slice(-12).map((m) => {
       const text = bodyText(m);
-      return { from: header(m, "From"), to: header(m, "To"), date: new Date(Number(m.internalDate)).toISOString(), attachments: attachments(m), body: text.slice(0, 6000), truncated: text.length > 6000 };
+      return { messageId: m.id, from: header(m, "From"), to: header(m, "To"), date: new Date(Number(m.internalDate)).toISOString(), attachments: attachments(m), body: text.slice(0, 6000), truncated: text.length > 6000 };
     }),
   };
+}
+
+export async function readAttachment(env: Env, userId: string, messageId: string, name: string) {
+  const at = `${API}/messages/${encodeURIComponent(messageId)}`;
+  const part = walk((await google<GmailMessage>(env, userId, "gmail", `${at}?format=full`)).payload).find((p) => p.filename === name);
+  if (!part) throw new GoogleError(`That email has no attachment called ${name}`);
+  if ((part.body?.size ?? 0) > MAX_FILE) throw new GoogleError(`${name} is too large to read`);
+  const data = part.body?.data ?? (await google<{ data: string }>(env, userId, "gmail", `${at}/attachments/${part.body?.attachmentId}`)).data;
+  return readFile(name, fromBase64(data));
+}
+
+/** Threads the user started or answered that have had no reply for two days or more. */
+export async function awaitingReply(env: Env, userId: string, days: number) {
+  const { threads = [] } = await google<{ threads?: { id: string }[] }>(env, userId, "gmail", `${API}/threads?${new URLSearchParams({ q: `in:sent older_than:2d newer_than:${days}d`, maxResults: "20" })}`);
+  const full = await Promise.all(threads.map((t) => google<Thread>(env, userId, "gmail", `${API}/threads/${t.id}?format=metadata&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Subject`)));
+  return full.map((t) => t.messages.filter((m) => !m.labelIds?.includes("DRAFT")).at(-1)).filter((m) => m?.labelIds?.includes("SENT")).map((m) => ({ ...summary(m!), to: header(m!, "To") }));
 }
 
 /** Inbox threads whose latest message was sent by someone else. */

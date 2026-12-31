@@ -1,7 +1,7 @@
 /** Types and constants shared by the Worker and the web client. No runtime dependencies. */
 
 export const VOICES = ["draco", "pandora", "hyperion", "theia", "apollo", "arcas", "atlas", "odysseus", "orion", "zeus", "athena", "luna", "thalia"] as const;
-export const AREAS = ["gmail", "calendar", "contacts", "tasks", "memory", "research"] as const;
+export const AREAS = ["gmail", "calendar", "contacts", "tasks", "memory", "research", "automation", "computer"] as const;
 export type Area = (typeof AREAS)[number];
 
 /** 0 off, 1 read, 2 prepare, 3 execute */
@@ -15,6 +15,12 @@ export interface Settings {
   addressAs: string;
   timezone: string;
   permissions: Record<Area, Level>;
+  proactive: {
+    email: boolean; events: boolean; deadlines: boolean;
+    /** Minutes of notice before an event. */
+    eventLead: number;
+    quiet: boolean; quietFrom: string; quietTo: string;
+  };
 }
 
 export interface User { id: string; email: string; name: string; settings: Settings }
@@ -26,7 +32,8 @@ export interface Citation { url: string; title: string }
 /** Something only the user's own device can do, offered as a button. */
 export type ClientAction =
   | { type: "call"; name: string; number: string }
-  | { type: "navigate"; path: string; label: string };
+  | { type: "navigate"; path: string; label: string }
+  | { type: "link"; url: string; label: string };
 
 export interface Approval {
   id: string;
@@ -46,6 +53,10 @@ export interface MessageMeta {
   approvalIds?: string[];
   actions?: ClientAction[];
   stopped?: boolean;
+  /** Name of the routine that produced this message. */
+  routine?: string;
+  /** What an approved workflow printed. Shown to the user, never replayed to the model. */
+  output?: string;
 }
 export interface Message {
   id: string;
@@ -67,14 +78,24 @@ export interface Task {
   dueAt: number | null; createdAt: number; updatedAt: number;
 }
 export interface TaskEvent { actor: "user" | "jarvis"; note: string; createdAt: number }
-export interface Project { id: string; name: string; description: string; status: "active" | "paused" | "done"; createdAt: number; openTasks: number }
+export interface Project { id: string; name: string; description: string; status: "active" | "paused" | "done"; dueAt: number | null; createdAt: number; openTasks: number }
 
 export const MEMORY_CATEGORIES = ["preference", "project", "contact", "task", "conversation", "system"] as const;
 export interface Memory { id: string; category: (typeof MEMORY_CATEGORIES)[number]; content: string; source: "user" | "jarvis"; createdAt: number; updatedAt: number }
 
 export interface Reminder { id: string; text: string; dueAt: number; status: "pending" | "fired" | "cancelled" }
-export interface Notification { id: string; title: string; body: string; readAt: number | null; createdAt: number }
+export interface Notification { id: string; title: string; body: string; path: string; readAt: number | null; createdAt: number }
 export interface Report { id: string; title: string; content: string; sources: Citation[]; createdAt: number }
+
+export interface Routine {
+  id: string; name: string; kind: "briefing" | "watch" | "custom"; prompt: string;
+  /** Local HH:MM, on these days (0 is Sunday). */
+  time: string; days: number[]; enabled: boolean;
+  nextAt: number | null; lastRunAt: number | null; lastResult: string | null; conversationId: string | null;
+}
+/** What a computer's own settings let JARVIS do there. */
+export interface Abilities { folders: string[]; apps: string[]; workflows: string[]; version: string; platform: string }
+export interface Computer { id: string; name: string; online: boolean; abilities: Partial<Abilities>; createdAt: number; lastSeenAt: number | null }
 
 export interface EmailSummary { threadId: string; messageId: string; from: string; subject: string; snippet: string; date: string; unread: boolean; important: boolean; attachments: string[] }
 export interface CalendarEvent { id: string; title: string; start: string; end: string; allDay: boolean; location: string; attendees: string[]; link: string; conflictsWith: string[] }
@@ -83,6 +104,9 @@ export interface Contact { name: string; emails: string[]; phones: string[] }
 export interface Status {
   ai: { configured: boolean; model: string };
   google: { configured: boolean; connected: boolean; expired: boolean; account: string | null; services: ("gmail" | "calendar" | "contacts")[] };
+  computers: { name: string; online: boolean }[];
+  /** Devices that receive alerts when JARVIS is closed. */
+  pushDevices: number;
   database: "ok" | "error";
 }
 
@@ -94,5 +118,5 @@ export type HubEvent =
   | { type: "run.finished"; runId: string; conversationId: string; status: "completed" | "failed" | "stopped" | "interrupted" }
   | { type: "message"; message: Message }
   | { type: "approval"; approval: Approval }
-  | { type: "notification"; notification: Notification }
-  | { type: "changed"; what: "tasks" | "projects" | "memories" | "reminders" | "reports" | "conversations" | "settings" | "integrations" };
+  | { type: "notification"; notification: Notification; /** Quiet hours: show it, but make no sound. */ quiet: boolean }
+  | { type: "changed"; what: "tasks" | "projects" | "memories" | "reminders" | "reports" | "conversations" | "settings" | "integrations" | "routines" | "computers" };

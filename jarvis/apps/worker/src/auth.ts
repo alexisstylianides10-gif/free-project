@@ -5,6 +5,7 @@ import { z } from "zod";
 import { hashPassword, randomToken, safeEqual, sha256, verifyPassword } from "./lib/crypto";
 import { allow, audit, readSettings } from "./lib/db";
 import { revokeGoogle } from "./google/oauth";
+import { createRoutine, MORNING_BRIEFING } from "./routines";
 import { body, cookieName, isHttps, MINUTE, requireUser, SESSION_MS, type App } from "./session";
 
 async function startSession(c: Context<App>, userId: string, device: string) {
@@ -39,6 +40,7 @@ export const authRoutes = new Hono<App>()
       .bind(id, input.email, input.name, await hashPassword(input.password), JSON.stringify({ timezone: settings.timezone }), Date.now()).first();
     if (!made) throw new HTTPException(409, { message: "An account with that email already exists" });
     await audit(c.env, id, "account.created", "ok");
+    await createRoutine(c.env, id, MORNING_BRIEFING);
     return c.json(await startSession(c, id, input.device), 201);
   })
   .post("/login", async (c) => {

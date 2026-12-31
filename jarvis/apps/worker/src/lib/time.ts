@@ -25,6 +25,21 @@ export function utcToLocal(utc: number, timeZone: string): string {
   return new Date(utc + offset(utc, timeZone)).toISOString().slice(0, 16);
 }
 
+/** The next time a clock in `timeZone` shows `time` on one of `days` (0 is Sunday), strictly after `after`. */
+export function nextOccurrence(time: string, days: number[], timeZone: string, after = Date.now()): number {
+  const today = Date.parse(`${utcToLocal(after, timeZone).slice(0, 10)}T00:00:00Z`);
+  for (let i = 0; i <= 8; i++) {
+    const date = new Date(today + i * 86400_000);
+    if (!days.includes(date.getUTCDay())) continue;
+    const at = localToUtc(`${date.toISOString().slice(0, 10)}T${time}`, timeZone);
+    if (at > after) return at;
+  }
+  throw new Error("No day chosen");
+}
+
+/** Whether a clock time falls in a window that may run past midnight. */
+export const inWindow = (time: string, from: string, to: string) => (from <= to ? time >= from && time < to : time >= from || time < to);
+
 export const describeNow = (timeZone: string, now = Date.now()) =>
   new Intl.DateTimeFormat("en-GB", { timeZone, dateStyle: "full", timeStyle: "short" }).format(now);
 
