@@ -35,7 +35,8 @@ export class Speaker {
   private playing = new Set<AudioBufferSourceNode>();
   private nextAt = 0;
   private pending = 0;
-  private live = new Stretcher(1);
+  private live?: Stretcher;
+  private lull?: ReturnType<typeof setTimeout>;
   speaking = false;
 
   constructor(private speed: () => number, private onChange: () => void, private onError: (message: string) => void) {
@@ -78,10 +79,12 @@ export class Speaker {
       .finally(() => { if (!signal.aborted) { this.pending--; this.update(); } });
   }
 
-  /** Sound arriving on a live line. */
+  /** Sound arriving on a live line, in small pieces. A pause in them ends the utterance. */
   sound(data: ArrayBuffer) {
-    if (!this.playing.size) this.live = new Stretcher(this.speed());
+    this.live ??= new Stretcher(this.speed());
     this.play(this.live.push(new Int16Array(data, 0, data.byteLength >> 1)));
+    clearTimeout(this.lull);
+    this.lull = setTimeout(() => { const rest = this.live?.flush(); this.live = undefined; if (rest) this.play(rest); }, 250);
   }
   /** The device's own voice, for when the good one can't be reached. */
   device(text: string): boolean {
@@ -114,6 +117,7 @@ export class Speaker {
     this.queue = Promise.resolve();
     for (const node of this.playing) { node.onended = null; node.stop(); }
     this.playing.clear();
+    clearTimeout(this.lull); this.live = undefined;
     window.speechSynthesis?.cancel();
     this.pending = 0; this.nextAt = 0;
     this.update();
