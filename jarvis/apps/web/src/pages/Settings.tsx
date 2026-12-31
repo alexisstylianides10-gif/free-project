@@ -6,7 +6,7 @@ import { jarvis, useJarvis, useResource } from "../store";
 import { ago, cx, Load, Page } from "../ui";
 
 const LEVELS = ["Off", "Read", "Prepare", "Execute"];
-const ABOUT: Record<Area, string> = { gmail: "Read mail, write drafts, send", calendar: "See events, create and change them", contacts: "Look people up, prepare calls", tasks: "Tasks, projects and reminders", memory: "Recall, remember and forget", research: "Search the web, save reports" };
+const ABOUT: Record<Area, string> = { gmail: "Read mail, label it, write drafts, send", calendar: "See events, create and change them", contacts: "Look people up, prepare calls", tasks: "Tasks, projects and reminders", memory: "Recall, remember and forget", research: "Search the web, save reports", automation: "Set up and change routines", computer: "Use your paired computers, within what each one allows" };
 const GOOGLE: Record<string, string> = { connected: "Google is connected.", partial: "Google is connected, but you left some permissions out.", declined: "Google was not connected.", failed: "Google did not complete the sign-in. Please try again.", invalid: "That sign-in link had expired. Please try again." };
 
 export function Settings() {
@@ -25,7 +25,7 @@ export function Settings() {
       <div className="setting"><div><strong>Google</strong><small>{!status ? "" : !status.google.configured ? "Not configured. Add a Google OAuth client to the server (docs/SETUP.md, step 4)." : status.google.connected ? `${status.google.account}: ${status.google.services.join(", ") || "nothing granted"}` : status.google.expired ? "Access expired" : "Not connected"}</small></div>
         {status?.google.configured && <div className="row">{(status.google.connected || status.google.expired) && <button onClick={async () => { await jarvis.attempt(api("/google/disconnect", "POST")); void jarvis.refresh(); }}>Disconnect</button>}<button className={status.google.connected ? "" : "primary"} onClick={() => void connect()}>{status.google.connected || status.google.expired ? "Reconnect" : "Connect"}</button></div>}</div>
     </section>
-    <section className="panel"><h2>Permissions</h2><p className="muted">The most JARVIS may do in each area. Even at Execute, sending, inviting, changing events and deleting always ask you first.</p>
+    <section className="panel"><h2>Permissions</h2><p className="muted">The most JARVIS may do in each area. Even at Execute, sending, inviting, changing events, deleting, and moving or writing files always ask you first.</p>
       {AREAS.map((a) => <div className="setting" key={a}><div><strong>{a[0]!.toUpperCase() + a.slice(1)}</strong><small>{ABOUT[a]}</small></div><div className="segments" role="radiogroup" aria-label={`${a} permission`}>{LEVELS.map((l, i) => <button key={l} role="radio" aria-checked={s.permissions[a] === i} onClick={() => void jarvis.saveSettings({ permissions: { [a]: i as Level } })}>{l}</button>)}</div></div>)}
     </section>
     <section className="panel"><h2>Voice and manner</h2>

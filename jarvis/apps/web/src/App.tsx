@@ -1,12 +1,15 @@
 import { Bell, BookOpen, Brain, CalendarDays, CheckSquare, Clock, FolderKanban, House, Mail, Menu, MessagesSquare, MonitorSmartphone, Settings as Cog, Users, WifiOff, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { NavLink, Route, Routes, useLocation } from "react-router-dom";
+import { NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { Automation } from "./pages/Automation";
+import { Devices } from "./pages/Devices";
 import { Home } from "./pages/Home";
 import { Conversations } from "./pages/Conversations";
 import { Calendar, Contacts, Emails } from "./pages/Google";
-import { Devices, Memories, Projects, Reminders, Research, Tasks } from "./pages/Records";
+import { Memories, Projects, Research, Tasks } from "./pages/Records";
 import { Settings } from "./pages/Settings";
 import { SignIn } from "./pages/SignIn";
+import { startWorker } from "./push";
 import { jarvis, useJarvis } from "./store";
 import { ago, cx, setZone } from "./ui";
 
@@ -19,8 +22,15 @@ const NAV = [
 export function App() {
   const { user, alert, online, notifications } = useJarvis();
   const [menu, setMenu] = useState(false), [bell, setBell] = useState(false);
-  const { pathname } = useLocation();
+  const { pathname } = useLocation(), go = useNavigate();
   useEffect(() => { void jarvis.boot(); }, []);
+  useEffect(() => {
+    if (!user) return;
+    void startWorker().catch(() => {}); // alerts are optional; the Automation page explains when they don't work
+    const tapped = (e: MessageEvent<{ path?: string }>) => { if (e.data?.path) void go(e.data.path); };
+    navigator.serviceWorker?.addEventListener("message", tapped);
+    return () => navigator.serviceWorker?.removeEventListener("message", tapped);
+  }, [user?.id]);
   useEffect(() => { setMenu(false); setBell(false); if (pathname !== "/settings") jarvis.alert(null); }, [pathname]);
   setZone(user?.settings.timezone);
   const toast = alert && <div className="toast" role="alert"><span>{alert}</span><button aria-label="Dismiss" onClick={() => jarvis.alert(null)}><X /></button></div>;
@@ -38,7 +48,7 @@ export function App() {
       {!online && <span className="offline"><WifiOff />Reconnecting…</span>}
       <div className="bell">
         <button className="ghost" aria-label={`Notifications${unread ? `, ${unread} unread` : ""}`} aria-expanded={bell} onClick={() => { setBell(!bell); if (!bell && unread) void jarvis.readNotifications(); }}><Bell />{unread > 0 && <b>{unread}</b>}</button>
-        {bell && <div className="popover">{notifications.length ? notifications.slice(0, 12).map((n) => <div key={n.id}><strong>{n.title}</strong><p>{n.body}</p><small>{ago(n.createdAt)}</small></div>) : <p className="muted">Nothing to report.</p>}</div>}
+        {bell && <div className="popover">{notifications.length ? notifications.slice(0, 12).map((n) => <button key={n.id} className="fill" onClick={() => { setBell(false); void go(n.path); }}><strong>{n.title}</strong><span>{n.body}</span><small>{ago(n.createdAt)}</small></button>) : <p className="muted">Nothing to report.</p>}</div>}
       </div>
     </header>
     <main><Routes>
@@ -50,7 +60,7 @@ export function App() {
       <Route path="/tasks" element={<Tasks />} />
       <Route path="/projects" element={<Projects />} />
       <Route path="/research" element={<Research />} />
-      <Route path="/reminders" element={<Reminders />} />
+      <Route path="/reminders" element={<Automation />} />
       <Route path="/memory" element={<Memories />} />
       <Route path="/devices" element={<Devices />} />
       <Route path="/settings" element={<Settings />} />

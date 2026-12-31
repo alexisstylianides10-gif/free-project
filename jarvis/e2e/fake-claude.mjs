@@ -20,6 +20,11 @@ function reply(messages) {
     { type: "server_tool_use", id: "srvtoolu_1", name: "web_search", input: { query: "x" } }, { type: "web_search_tool_result", tool_use_id: "srvtoolu_1", content: [] },
     text("Bansko has the most varied terrain; Borovets is closest to Sofia. The snow record is my inference from two seasons, not a published figure.", [{ type: "web_search_result_location", url: "https://example.com/bansko", title: "Bansko ski area guide", cited_text: "", encrypted_index: "" }]),
   ];
+  const files = () => [...new Set(JSON.stringify(blocks.findLast((b) => b.type === "tool_result").content).match(/\/[^"\\]*\.pdf/g))];
+  if (said.includes("bills")) return ran("organise_computer_files") ? [text("Ready to move once you approve.")]
+    : ran("search_computer_files") ? [call("organise_computer_files", { moves: files().map((from) => ({ from, to: from.replace(/([^/]+)$/, "Bills/$1") })) })]
+    : [call("search_computer_files", { words: "bill" })];
+  if (said.includes("run my tests")) return ran("run_computer_workflow") ? [text("Ready to run once you approve.")] : [call("run_computer_workflow", { workflow: "Run tests" })];
   if (said.includes("story")) return [text("Once upon a time. ".repeat(200))];
   return [text("Good evening. All systems are running smoothly, and nothing on fire for once.")];
 }

@@ -1,7 +1,7 @@
 // Drives the real Worker and the built web app in Chromium against e2e/fake-claude.mjs and fake-voice.mjs. Run: npm run e2e
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -29,7 +29,7 @@ try {
   dev = run("npx", ["wrangler", "dev", "-c", config, "-c", path.join(data, "voice.json"), "--port", "8799", "--persist-to", data, ...Object.entries(vars).flatMap(([k, v]) => ["--var", `${k}:${v}`])], worker);
   for (let i = 0; ; i++) { if (await fetch(`${URL_}/api/health`).then((r) => r.ok, () => false)) break; if (i > 80) throw new Error("Worker did not start"); await new Promise((r) => setTimeout(r, 500)); }
 
-  browser = await chromium.launch({ args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--autoplay-policy=user-gesture-required"] });
+  browser = await chromium.launch({ channel: "chromium", args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--autoplay-policy=user-gesture-required"] });
   const errors = [];
   const open = async (options) => { const ctx = await browser.newContext({ ...options, permissions: ["microphone"] }); const p = await ctx.newPage(); p.setDefaultTimeout(12_000); p.on("pageerror", (e) => errors.push(e.message)); p.on("console", (m) => m.type() === "error" && !/status of 40[013]/.test(m.text()) && errors.push(m.text())); return p; };
   const page = await open({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
@@ -138,6 +138,79 @@ try {
     await phone.waitForTimeout(400);
     await shot("phone-settings", phone);
     for (const p of [page, phone]) assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "page scrolls sideways");
+  });
+  await step("sets up a routine, runs it and links to the result", async () => {
+    await page.getByRole("link", { name: "Automation", exact: true }).click();
+    await page.getByText("Morning briefing").waitFor(); // comes with a new account
+    await page.getByRole("button", { name: "New routine" }).click();
+    await page.getByLabel("Name", { exact: true }).fill("Card prices");
+    await page.getByLabel("Time", { exact: true }).fill("07:45");
+    await page.getByLabel("Instructions").fill("Watch graphics card prices");
+    for (const d of ["Sat", "Sun"]) await page.getByRole("button", { name: d, exact: true }).click();
+    await shot("routine-form");
+    await page.getByRole("button", { name: "Save" }).click();
+    await page.getByText("Weekdays at 07:45").waitFor();
+    await page.getByRole("button", { name: "Run Card prices now" }).click();
+    const row = page.locator("li").filter({ hasText: "Card prices" });
+    await row.getByRole("link", { name: "Results" }).click();
+    await page.getByText(/^Scheduled: Card prices/).waitFor();
+    await page.locator(".thread").getByText("nothing on fire for once").waitFor();
+    await shot("routine-result");
+  });
+  await step("saves alert preferences", async () => {
+    await page.getByRole("link", { name: "Automation", exact: true }).click();
+    await page.getByLabel("Quiet from").fill("21:30");
+    await page.getByLabel("Notice before events").selectOption("60");
+    await page.waitForTimeout(500);
+    await page.reload();
+    await page.getByLabel("Quiet from").waitFor();
+    assert.equal(await page.getByLabel("Quiet from").inputValue(), "21:30");
+    assert.equal(await page.getByLabel("Notice before events").inputValue(), "60");
+    await shot("automation");
+  });
+  await step("shows an alert that arrives while it is in the background", async () => {
+    await page.context().grantPermissions(["microphone", "notifications"], { origin: URL_ });
+    const cdp = await page.context().newCDPSession(page);
+    const registered = new Promise((r) => cdp.on("ServiceWorker.workerRegistrationUpdated", (e) => e.registrations[0] && r(e.registrations[0].registrationId)));
+    await cdp.send("ServiceWorker.enable");
+    await cdp.send("ServiceWorker.deliverPushMessage", { origin: URL_, registrationId: await registered, data: JSON.stringify({ title: "Reminder", body: "Call Pepper", path: "/tasks" }) });
+    const shown = async () => page.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map((n) => [n.title, n.body, n.data.path]));
+    for (let i = 0; i < 20 && !(await shown()).length; i++) await page.waitForTimeout(100);
+    assert.deepEqual(await shown(), [["Reminder", "Call Pepper", "/tasks"]]);
+  });
+  await step("pairs a computer and works on it, only after approval", async () => {
+    // The real agent, built for this machine. Its settings are written first, as if folders had been chosen already.
+    const bin = path.join(data, "agent"), files = path.join(data, "Documents"), settings = path.join(data, "agent-home");
+    execFileSync("go", ["build", "-o", bin, "."], { cwd: path.join(root, "apps/desktop") });
+    mkdirSync(files); mkdirSync(path.join(settings, "JARVIS"), { recursive: true });
+    for (const f of ["March bill.pdf", "April bill.pdf", "notes.txt"]) writeFileSync(path.join(files, f), "x");
+    writeFileSync(path.join(settings, "JARVIS/config.json"), JSON.stringify({ folders: [files], apps: [{ name: "Editor", path: "/bin/true" }], workflows: [{ name: "Run tests", command: "echo 12 tests passed", folder: files }] }));
+    await page.getByRole("link", { name: "Devices", exact: true }).click();
+    await page.getByRole("button", { name: "Pair a computer" }).click();
+    const code = await page.locator(".code").innerText();
+    await shot("pairing");
+    const agent = run(bin, [], root, { JARVIS_HOME: settings });
+    agent.stdin.write(`${URL_}\nStudy PC\n${code}\n`);
+    await page.getByText("Finish choosing folders").waitFor();
+    await page.getByText("Connected", { exact: true }).waitFor();
+    await page.getByText("Run tests").waitFor();
+    await shot("computer");
+    await page.getByRole("link", { name: "Home", exact: true }).click();
+    await ask("Put my bills in one folder");
+    await page.getByText("Move these 2 files?").waitFor();
+    assert.ok(existsSync(path.join(files, "March bill.pdf")), "moved before approval");
+    await page.getByText("Ready to move once").waitFor();
+    await shot("computer-approval");
+    await page.getByRole("button", { name: "Approve" }).click();
+    await page.getByText("Done: Move these 2 files").waitFor();
+    assert.ok(existsSync(path.join(files, "Bills/March bill.pdf")) && existsSync(path.join(files, "Bills/April bill.pdf")));
+    await ask("Run my tests");
+    await page.getByText("Ready to run once").waitFor();
+    await page.getByRole("button", { name: "Approve" }).click();
+    await page.locator(".output").getByText("12 tests passed").waitFor();
+    await shot("workflow");
+    agent.stdin.write("4\n"); // Pause
+    await page.locator(".side li").filter({ hasText: "Study PC" }).getByText("off").waitFor();
   });
   await step("signing a device out disconnects it at once", async () => {
     await page.getByRole("link", { name: "Devices", exact: true }).click();

@@ -51,6 +51,9 @@ export function Home() {
           <li><span className={cx("dot", s.online ? "ok" : "bad")} /><span>Live connection</span><span className="when">{s.online ? "online" : "offline"}</span></li>
           <li><span className={cx("dot", s.status.ai.configured ? "ok" : "bad")} /><span>AI</span><span className="when">{s.status.ai.configured ? s.status.ai.model : "no key"}</span></li>
           <li><span className={cx("dot", s.status.google.connected ? "ok" : s.status.google.expired ? "bad" : "")} /><span>Google</span><span className="when">{s.status.google.connected ? "connected" : s.status.google.expired ? "expired" : "not connected"}</span></li>
+          <li><span className={cx("dot", s.status.database === "ok" ? "ok" : "bad")} /><span>Database</span><span className="when">{s.status.database === "ok" ? "working" : "error"}</span></li>
+          {s.status.computers.map((c) => <li key={c.name}><span className={cx("dot", c.online && "ok")} /><span>{c.name}</span><span className="when">{c.online ? "connected" : "off"}</span></li>)}
+          <li><span className={cx("dot", s.status.pushDevices > 0 && "ok")} /><span>Alerts</span><span className="when">{s.status.pushDevices ? `${s.status.pushDevices} device${s.status.pushDevices > 1 ? "s" : ""}` : "off"}</span></li>
         </ul>}
       </section>
       <section className="panel"><h2>Recent activity</h2>

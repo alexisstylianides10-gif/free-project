@@ -78,7 +78,7 @@ class Jarvis {
     if (status) this.set({ status, notifications: notifications!, approvals: { ...this.state.approvals, ...Object.fromEntries(approvals!.map((a) => [a.id, a])) } });
   };
   signOut = async () => { await this.attempt(api("/auth/logout", "POST")); localStorage.removeItem("conversation"); location.assign("/"); };
-  saveSettings = async (patch: Partial<Omit<Settings, "permissions">> & { permissions?: Partial<Settings["permissions"]> }) => {
+  saveSettings = async (patch: Partial<Omit<Settings, "permissions" | "proactive">> & { permissions?: Partial<Settings["permissions"]>; proactive?: Partial<Settings["proactive"]> }) => {
     if (await this.attempt(api("/settings", "PATCH", patch))) this.set({ user: await api<User>("/auth/me") });
   };
 
@@ -101,7 +101,7 @@ class Jarvis {
       setTimeout(() => this.connect(), Math.min(15_000, 500 * 2 ** this.retry++));
     };
   }
-  private bumpAll() { for (const w of ["tasks", "projects", "memories", "reminders", "reports", "conversations"] as const) this.bump(w); }
+  private bumpAll() { for (const w of ["tasks", "projects", "memories", "reminders", "reports", "conversations", "routines", "computers"] as const) this.bump(w); }
   private bump(what: Resource) { this.set({ versions: { ...this.state.versions, [what]: (this.state.versions[what] ?? 0) + 1 } }); }
 
   private endLive(conversationId: string) {
@@ -134,11 +134,12 @@ class Jarvis {
       case "approval": this.set({ approvals: { ...this.state.approvals, [e.approval.id]: e.approval } }); break;
       case "notification":
         this.set({ notifications: [e.notification, ...this.state.notifications] });
-        this.alert(`${e.notification.title}: ${e.notification.body}`);
-        if (this._speaker) this.narrate(`${e.notification.title}. ${e.notification.body}`);
+        this.alert(`${e.notification.title}: ${e.notification.body.slice(0, 200)}`);
+        if (this._speaker && !e.quiet) this.narrate(`${e.notification.title}. ${e.notification.body}`);
         break;
       case "changed":
         this.bump(e.what);
+        if (e.what === "computers") void this.refresh();
         if (e.what === "settings") void api<User>("/auth/me").then((user) => this.set({ user }), () => {});
     }
   }

@@ -1,11 +1,11 @@
-import { ArrowUp, Check, CircleAlert, Hourglass, Loader2, Mic, Phone, Square, X } from "lucide-react";
+import { ArrowUp, Check, CircleAlert, ExternalLink, Hourglass, Loader2, Mic, Phone, Square, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import { useNavigate } from "react-router-dom";
 import remarkGfm from "remark-gfm";
 import type { Approval, ClientAction, Message, Step } from "@shared";
 import { jarvis, useJarvis } from "./store";
-import { cx } from "./ui";
+import { cx, day, time } from "./ui";
 
 /** Images are never rendered: loading one from message text could leak data to whoever wrote it. */
 export const Prose = ({ children }: { children: string }) => (
@@ -35,14 +35,17 @@ function Action({ action }: { action: ClientAction }) {
   const go = useNavigate();
   return action.type === "call"
     ? <a className="button" href={`tel:${action.number}`}><Phone />Call {action.name}</a>
-    : <button onClick={() => go(action.path)}>Open {action.label}</button>;
+    : action.type === "link"
+      ? <a className="button" href={action.url} target="_blank" rel="noreferrer noopener" title={action.url}><ExternalLink />{action.label}<small>{new URL(action.url).hostname}</small></a>
+      : <button onClick={() => void go(action.path)}>Open {action.label}</button>;
 }
 
 function Bubble({ m }: { m: Message }) {
   const { approvals } = useJarvis();
-  const { steps, citations, approvalIds, actions, stopped } = m.meta;
+  const { steps, citations, approvalIds, actions, stopped, routine, output } = m.meta;
+  if (routine) return <p className="muted scheduled">Scheduled: {routine}, {day(m.createdAt)} {time(m.createdAt)}</p>;
   if (m.role === "user") return <div className="said">{m.content}</div>;
-  if (m.kind !== "text") return <div className={cx("record", m.kind)}>{m.kind === "error" ? <CircleAlert /> : <Check />}<span>{m.content}</span></div>;
+  if (m.kind !== "text") return <div className={cx("record", m.kind)}>{m.kind === "error" ? <CircleAlert /> : <Check />}<span>{m.content}{output && <pre className="output">{output}</pre>}</span></div>;
   return <article className="reply">
     {steps && <Steps steps={steps} />}
     {m.content && <Prose>{m.content}</Prose>}

@@ -1,17 +1,17 @@
 import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { MEMORY_CATEGORIES, PRIORITIES, TASK_STATUSES, type Memory, type Project, type Reminder, type Report, type Task, type TaskEvent } from "@shared";
+import { MEMORY_CATEGORIES, PRIORITIES, TASK_STATUSES, type Memory, type Project, type Report, type Task, type TaskEvent } from "@shared";
 import { api } from "../api";
 import { Prose } from "../Chat";
 import { jarvis, useResource } from "../store";
-import { ago, cx, day, fromInput, Load, Page, time, toInput } from "../ui";
+import { ago, cx, day, fromInput, Load, Page, toInput } from "../ui";
 
 const words = (s: string) => s[0]!.toUpperCase() + s.slice(1).replace("_", " ");
 const remove = (path: string, what: string) => { if (confirm(`Delete ${what}? This can't be undone.`)) void jarvis.attempt(api(path, "DELETE")); };
 const Options = ({ of }: { of: readonly string[] }) => of.map((o) => <option key={o} value={o}>{words(o)}</option>);
 
 /** Inline "add one" form. Clears itself once saved. */
-function Add({ onAdd, children, label = "Add" }: { onAdd: (f: Record<string, string>) => Promise<unknown>; children: React.ReactNode; label?: string }) {
+export function Add({ onAdd, children, label = "Add" }: { onAdd: (f: Record<string, string>) => Promise<unknown>; children: React.ReactNode; label?: string }) {
   return <form className="add" onSubmit={async (e) => { e.preventDefault(); const form = e.currentTarget; if (await jarvis.attempt(onAdd(Object.fromEntries(new FormData(form)) as Record<string, string>))) form.reset(); }}>{children}<button className="primary"><Plus />{label}</button></form>;
 }
 
@@ -50,10 +50,11 @@ export function Tasks() {
 export function Projects() {
   const projects = useResource<Project[]>("/projects", "projects"), tasks = useResource<Task[]>("/tasks", "tasks").data ?? [];
   return <Page title="Projects">
-    <Add onAdd={(f) => api("/projects", "POST", f)}><input name="name" required maxLength={120} aria-label="New project" placeholder="New project" /><input name="description" maxLength={2000} aria-label="Description" placeholder="What is it for?" /></Add>
+    <Add onAdd={(f) => api("/projects", "POST", { name: f.name, description: f.description, dueAt: fromInput(f.due!) })}><input name="name" required maxLength={120} aria-label="New project" placeholder="New project" /><input name="description" maxLength={2000} aria-label="Description" placeholder="What is it for?" /><input name="due" type="datetime-local" aria-label="Deadline" /></Add>
     <Load of={projects} empty="No projects yet.">{(list) => <div className="cards">{list.map((p) => { const mine = tasks.filter((t) => t.projectId === p.id), done = mine.filter((t) => t.status === "done").length; return <section key={p.id} className="panel">
       <header><h2>{p.name}</h2><select aria-label={`Status of ${p.name}`} value={p.status} onChange={(e) => void jarvis.attempt(api(`/projects/${p.id}`, "PATCH", { status: e.target.value }))}><Options of={["active", "paused", "done"]} /></select></header>
       {p.description && <p>{p.description}</p>}
+      <label className="deadline">Deadline<input type="datetime-local" defaultValue={toInput(p.dueAt)} className={cx(p.status === "active" && p.dueAt !== null && p.dueAt < Date.now() && "late")} onBlur={(e) => toInput(p.dueAt) !== e.target.value && void jarvis.attempt(api(`/projects/${p.id}`, "PATCH", { dueAt: fromInput(e.target.value) }))} /></label>
       {mine.length > 0 ? <><progress value={done} max={mine.length} /><p className="muted">{done} of {mine.length} tasks done</p></> : <p className="muted">No tasks yet</p>}
       <button className="danger" onClick={() => remove(`/projects/${p.id}`, `"${p.name}" (its tasks are kept)`)}><Trash2 />Delete</button></section>; })}</div>}</Load>
   </Page>;
@@ -70,15 +71,6 @@ export function Research() {
   </Page>;
 }
 
-export function Reminders() {
-  const list = useResource<Reminder[]>("/reminders", "reminders");
-  return <Page title="Automation">
-    <p className="muted">Reminders appear in JARVIS on any device where it is open, or the next time you open it. Phone alerts and scheduled briefings are not built yet.</p>
-    <Add label="Remind me" onAdd={(f) => api("/reminders", "POST", { text: f.text, dueAt: fromInput(f.at!) })}><input name="text" required maxLength={500} aria-label="Remind me to" placeholder="Remind me to…" /><input name="at" type="datetime-local" required aria-label="When" /></Add>
-    <Load of={list} empty="No reminders set.">{(all) => <ul className="list">{all.map((r) => <li key={r.id} className={cx(r.status !== "pending" && "finished")}><div className="fill"><strong>{r.text}</strong><small>{day(r.dueAt)}, {time(r.dueAt)}{r.status !== "pending" && ` · ${r.status === "fired" ? "delivered" : "cancelled"}`}</small></div>{r.status === "pending" && <button onClick={() => void jarvis.attempt(api(`/reminders/${r.id}`, "DELETE"))}>Cancel</button>}</li>)}</ul>}</Load>
-  </Page>;
-}
-
 export function Memories() {
   const list = useResource<Memory[]>("/memories", "memories");
   const [editing, setEditing] = useState<string | null>(null);
@@ -88,13 +80,5 @@ export function Memories() {
     <Load of={list} empty="Nothing remembered yet.">{(all) => MEMORY_CATEGORIES.map((c) => { const mine = all.filter((m) => m.category === c); return mine.length > 0 && <section key={c} className="agenda"><h2>{words(c)}</h2><ul className="list">{mine.map((m) => <li key={m.id}>{editing === m.id
       ? <form className="add fill" onSubmit={async (e) => { e.preventDefault(); if (await jarvis.attempt(api(`/memories/${m.id}`, "PUT", { ...Object.fromEntries(new FormData(e.currentTarget)), category: m.category }))) setEditing(null); }}><input name="content" defaultValue={m.content} autoFocus required minLength={3} maxLength={1000} aria-label="Memory" /><button className="primary">Save</button><button type="button" onClick={() => setEditing(null)}>Cancel</button></form>
       : <><button className="fill" title="Edit" onClick={() => setEditing(m.id)}><span>{m.content}</span><small>{m.source === "jarvis" ? "Learned in conversation" : "Added by you"}, {ago(m.updatedAt)}</small></button><button className="ghost" aria-label={`Forget: ${m.content}`} onClick={() => remove(`/memories/${m.id}`, "this memory")}><Trash2 /></button></>}</li>)}</ul></section>; })}</Load>
-  </Page>;
-}
-
-export function Devices() {
-  const list = useResource<{ id: string; device: string; createdAt: number; lastSeenAt: number; current: boolean }[]>("/auth/sessions");
-  return <Page title="Devices">
-    <p className="muted">Everywhere you're signed in. Conversations, memory and settings stay in step across all of them.</p>
-    <Load of={list} empty="">{(all) => <ul className="list">{all.map((s) => <li key={s.id}><div className="fill"><strong>{s.device}</strong><small>{s.current ? "This device" : `Last used ${ago(s.lastSeenAt)}`} · signed in {day(s.createdAt)}</small></div>{!s.current && <button onClick={async () => { await jarvis.attempt(api(`/auth/sessions/${s.id}`, "DELETE")); list.reload(); }}>Sign out</button>}</li>)}</ul>}</Load>
   </Page>;
 }

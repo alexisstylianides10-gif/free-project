@@ -1,5 +1,6 @@
 import { Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import type { Conversation } from "@shared";
 import { api } from "../api";
 import { Composer, HandsFree, Transcript } from "../Chat";
@@ -11,6 +12,8 @@ export function Conversations() {
   const list = useResource<Conversation[]>("/conversations", "conversations");
   const [reading, setReading] = useState(false); // small screens show one side at a time
   const open = (id: string | null) => { void jarvis.open(id); setReading(true); };
+  const [params, setParams] = useSearchParams(), asked = params.get("id"); // from an alert or a routine
+  useEffect(() => { if (asked) { open(asked); setParams({}, { replace: true }); } }, [asked]);
   const remove = async (c: Conversation) => {
     if (!confirm(`Delete "${c.title}"? This can't be undone.`)) return;
     if (await jarvis.attempt(api(`/conversations/${c.id}`, "DELETE")) && c.id === conversationId) void jarvis.open(null);
