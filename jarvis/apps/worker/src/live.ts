@@ -29,6 +29,7 @@ export class LiveSession<Prepared> {
   private buffer = "";
   private opened = false; // whether this reply has begun to be spoken
   private flushes: number[] = [];
+  private queue: Promise<void> = Promise.resolve();
   private clearing = 0;
   private audibleUntil = 0;
   private recent = ""; // what JARVIS said lately, to recognise its own echo
@@ -166,18 +167,41 @@ export class LiveSession<Prepared> {
       if (turn !== this.turn) return;
       for (let i = 0; i < text.length; i += 1500) v.send(JSON.stringify({ type: "Speak", text: text.slice(i, i + 1500) }));
       v.send(JSON.stringify({ type: "Flush" }));
+    }).catch(() => this.recite(text, turn));
+  }
+
+  /** The plainer way to speak: one request a sentence, fetched ahead and played in order. */
+  private recite(text: string, turn: number) {
+    const sound = this.env.AI.run(this.env.SPEECH_MODEL, { text, speaker: this.user.settings.voice, encoding: "linear16", container: "none", sample_rate: 24_000 }, { returnRawResponse: true });
+    sound.catch(() => {});
+    this.queue = this.queue.then(async () => {
+      if (turn !== this.turn) return;
+      const res = await sound;
+      if (!res.ok || !res.body) throw new Error(`Speech failed (${res.status})`);
+      let odd = new Uint8Array(0);
+      for await (const chunk of res.body as ReadableStream<Uint8Array>) {
+        if (turn !== this.turn) return;
+        const bytes = new Uint8Array(odd.length + chunk.length), even = bytes.length & ~1;
+        bytes.set(odd); bytes.set(chunk, odd.length);
+        odd = bytes.slice(even);
+        this.play(bytes.slice(0, even).buffer);
+      }
     }).catch((error: unknown) => {
       console.error(JSON.stringify({ event: "live.speech_failed", error: String(error) }));
       if (turn === this.turn) this.send({ type: "speak", text }); // the device reads it out itself
     });
   }
+  private play(sound: ArrayBuffer) {
+    this.audibleUntil = Math.max(Date.now(), this.audibleUntil) + sound.byteLength / BYTES_PER_SECOND * 1000 / this.user.settings.speed;
+    try { this.ws.send(sound); } catch { this.close(); }
+  }
 
   /** The line to the speech service, opened again if it has dropped. */
   private mouth(): Promise<WebSocket> {
     return this.voice ??= (async () => {
-      const res = await this.env.AI.run(this.env.SPEECH_MODEL, { text: "", speaker: this.user.settings.voice, encoding: "linear16", container: "none", sample_rate: 24_000 }, { websocket: true });
+      const res = await this.env.AI.run(this.env.SPEECH_MODEL, { speaker: this.user.settings.voice, encoding: "linear16", sample_rate: "24000" } as never, { websocket: true });
       const v = res.webSocket;
-      if (!v) throw new Error(`Speech failed (${res.status})`);
+      if (!v) { console.warn(JSON.stringify({ event: "live.speech_line", status: res.status, detail: (await res.text()).slice(0, 500) })); throw new Error("no line"); }
       v.binaryType = "arraybuffer";
       v.accept();
       this.clearing = 0;
@@ -192,9 +216,7 @@ export class LiveSession<Prepared> {
           return;
         }
         if (this.clearing) return; // the end of something that was interrupted
-        const sound = data as ArrayBuffer;
-        this.audibleUntil = Math.max(Date.now(), this.audibleUntil) + sound.byteLength / BYTES_PER_SECOND * 1000 / this.user.settings.speed;
-        try { this.ws.send(sound); } catch { this.close(); }
+        this.play(data as ArrayBuffer);
       });
       return v;
     })().catch((error: unknown) => { this.voice = undefined; throw error; });
