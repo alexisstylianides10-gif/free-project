@@ -75,7 +75,9 @@ While the Google app is in "Testing", Google ends access every 7 days and JARVIS
 Open **Automation → Alerts → Turn on** on each device, then **Send a test**. On an iPhone this only works in the copy on your Home Screen, not
 in Safari itself. Choose there what to be told about, and your quiet hours.
 
-## 6. Connect your Windows PC
+## 6. Connect your computer
+
+**Windows**
 
 1. In JARVIS open **Devices → Pair a computer** and download the agent on the PC.
 2. Open it. It has no paid signing certificate, so Windows warns: choose **More info → Run anyway**.
@@ -85,10 +87,13 @@ It then runs in the background and starts when you sign in to Windows. Open the 
 (such as `npm test` in a project folder), see what JARVIS did, pause it or unpair. To remove it, unpair, then delete
 `%LOCALAPPDATA%\JARVIS` and `%APPDATA%\JARVIS`.
 
+**Mac** (macOS 13 or later): choose **Mac** under **Devices → Pair a computer**, paste the line it shows into Terminal, and answer the questions.
+This has only been compiled, not tried on a Mac.
+
 ## 7. "Hey Jarvis" on iPhone
 
 **Devices → "Hey Jarvis" on iPhone** has the steps and the addresses to copy. iOS 18 and later can listen for a phrase of your choice (Settings →
 Accessibility → Vocal Shortcuts) and run a shortcut. One kind opens the Home Screen app (Open Bookmark, with **Settings →
-Listen when JARVIS opens** turned on) or Safari (Open URLs with `/?listen`), already listening. The other listens and answers aloud
-without opening anything, using a key that can only ask; it can't approve actions. A locked iPhone may want Face ID first, above all to open
+Listen when JARVIS opens** turned on) or Safari (Open URLs with `/?listen`), already listening. The other listens, answers aloud
+and opens the app, call or message JARVIS sets up, using a key that can only ask; it can't approve actions. A locked iPhone may want Face ID first, above all to open
 Safari. This has not been tried on a device.

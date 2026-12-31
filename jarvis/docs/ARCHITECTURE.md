@@ -1,13 +1,13 @@
 # Architecture
 
 ```
- Browser / iPhone web app      Windows agent (outgoing WebSocket, its own key)
+ Browser / iPhone web app      Windows or Mac agent (outgoing WebSocket, its own key)
       │  HTTPS + WebSocket            │
  Cloudflare Worker ── serves apps/web, signs users in, validates every request
       ├── D1: all durable data, with FTS5 for memory and conversation search
       ├── UserHub (Durable Object, one per user): runs the agent, syncs devices, and holds the clock
       ├── Claude: Messages API (reasoning, tools, web search)
-      ├── Workers AI: Deepgram Nova 3 (listening) and Aura 2 (speaking)
+      ├── Workers AI: Deepgram Flux and Nova 3 (listening), Aura 2 (speaking)
       ├── Web Push: alerts to phones and browsers
       └── Google: OAuth, Gmail, Calendar, People
 ```
@@ -18,10 +18,12 @@
 | `apps/worker/src/agent/run.ts` | The agent loop, and `execute()`, the only route by which a tool can run |
 | `apps/worker/src/agent/tools.ts` | Every tool: schema, permission level, when it asks for approval |
 | `apps/worker/src/google/` | OAuth and Google APIs |
-| `apps/worker/src/voice.ts` | Speech in and out |
+| `apps/worker/src/live.ts` | Live conversation: turns, interruption, speaking while Claude writes |
+| `apps/worker/src/voice.ts` | Speech in and out, one recording at a time |
+| `apps/worker/src/phone.ts` | What JARVIS may open on the iPhone, as links built on the server |
 | `apps/worker/src/proactive.ts`, `routines.ts` | What to alert about, and scheduled work |
 | `apps/worker/src/computers.ts` | Pairing and commands to computers |
-| `apps/desktop/` | The Windows agent (Go). `files.go` holds the limits on files |
+| `apps/desktop/` | The Windows and Mac agent (Go). `files.go` holds the limits on files |
 | `apps/web/src/store.ts` | Client state and the live connection |
 | `apps/web/src/voice.ts` | Microphone, playback, interruption |
 
@@ -32,6 +34,14 @@ conversation can't have two runs at once. If Cloudflare restarts the object, an 
 
 **Claude thinks; Workers AI listens and speaks.** Claude has no speech API. Deepgram's models run on the same Cloudflare account, so
 voice needs no extra key. Aura has no speed setting there, so the browser changes speed itself without altering pitch.
+
+**A live conversation is one open line.** Sound goes from the browser to the Durable Object and on to Flux, which decides when you have
+finished. `VOICE_MODEL` (a fast Claude, changeable in Settings) starts writing, and Aura speaks the first phrase while the rest is still being
+written. Speaking over JARVIS stops it; hearing its own words back does not. If a line can't be opened, the app falls back to recording one
+turn at a time, then to the device's own voice. The `live.pace` log line records how long each answer took to start.
+
+**The phone is reached through links, not control.** iOS lets a web app open a link only after a tap. A shortcut has no such limit, so
+`/api/ask?open` also returns one link for it to open. It returns none once the run has read outside content such as email.
 
 **Taking web search away mid-reply drops Claude's reasoning so far.** Claude ties its reasoning to the exact tool list and rejects it if
 the list changes. Removing search after private data is read (see below) is worth that small loss, which happens at most once per reply.

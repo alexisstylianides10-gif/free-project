@@ -46,8 +46,8 @@ main { grid-area: main; min-height: 0; overflow-y: auto; }
 .meter { display: flex; align-items: center; gap: 3px; height: 38px; } .meter i { flex: 1; height: 100%; background: var(--blue); scale: 1 .06; transition: scale .08s linear; }
 .readout { display: grid; gap: 6px; margin-top: 12px; font-size: .9rem; } .readout div { display: flex; justify-content: space-between; gap: 10px; } .readout dt { color: var(--muted); } .readout dd { margin: 0; color: var(--bright); font-variant-numeric: tabular-nums; }
 .count { float: right; color: var(--bright); font-size: .86rem; } .said.hearing { opacity: .72; border: 1px dashed var(--line-strong); background: none; }
-.stage { min-height: 0; display: flex; flex-direction: column; align-items: center; padding: 0 24px 20px; }
-.presence { display: grid; justify-items: center; flex: none; } .orb { display: block; width: min(56vh, 540px, 100%); aspect-ratio: 1; transition: width .5s cubic-bezier(.2, .8, .2, 1); }
+.stage { container-type: inline-size; min-height: 0; display: flex; flex-direction: column; align-items: center; padding: 0 24px 20px; }
+.presence { display: grid; justify-items: center; flex: none; } .orb { display: block; width: min(56vh, 540px, 100cqw); aspect-ratio: 1; transition: width .5s cubic-bezier(.2, .8, .2, 1); }
 .talking .orb { width: min(33vh, 310px); }
 .presence { width: 100%; } .state { font: 500 1.05rem var(--display); color: var(--bright); min-height: 1.5em; margin-top: 4px; } .state.error { color: var(--amber); }
 .greeting { flex: 1; display: grid; align-content: center; justify-items: center; gap: 12px; text-align: center; } .greeting h1 { font-size: clamp(1.7rem, 3.4vw, 2.5rem); font-weight: 400; } .notice { color: var(--amber); }
@@ -87,7 +87,7 @@ button.fill { display: grid; justify-content: start; justify-items: start; gap: 
 .split { height: 100%; display: grid; grid-template-columns: 310px minmax(0, 1fr); } .split > aside { border-right: 1px solid var(--line); padding: 8px 14px 14px; overflow-y: auto; display: grid; gap: 14px; align-content: start; } .split aside h1 { font-size: 1.2rem; } .thread { min-height: 0; display: flex; flex-direction: column; align-items: center; padding: 0 24px 20px; }
 
 .dim { opacity: .55; } .notice { color: var(--amber); } .panel-form { padding: 14px; border: 1px solid var(--line); border-radius: var(--r); background: var(--panel); } .list .panel-form { border: 0; background: none; padding: 12px 0; } .settings-list { display: grid; gap: 4px; } .settings-list input[type=time] { width: auto; }
-.how { display: grid; gap: 10px; list-style: decimal; padding-left: 1.3em; } .pairing { display: grid; gap: 14px; justify-items: start; } .code { display: block; margin-top: 8px; font: 600 1.8rem var(--display); letter-spacing: .14em; color: var(--bright); user-select: all; }
+.how { display: grid; gap: 10px; list-style: decimal; padding-left: 1.3em; } ul.how { list-style: disc; } .pairing { display: grid; gap: 14px; justify-items: start; } .code { display: block; margin-top: 8px; font: 600 1.8rem var(--display); letter-spacing: .14em; color: var(--bright); user-select: all; }
 .scheduled { align-self: center; } .output { margin-top: 8px; padding: 10px; border-radius: 3px; background: #04121d; color: var(--text); font-size: .82rem; white-space: pre-wrap; max-height: 300px; overflow: auto; } .deadline { display: grid; gap: 4px; font-size: .84rem; color: var(--muted); } .deadline input { color: var(--text); }
 .popover button.fill { width: 100%; min-height: 0; }
 .copy { display: flex; gap: 8px; align-items: center; margin-top: 8px; } .copy code { min-width: 0; padding: 8px 10px; border-radius: 3px; background: #04121d; overflow-wrap: anywhere; user-select: all; }

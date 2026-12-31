@@ -21,7 +21,7 @@ const localTask = <T extends { dueAt: number | null }>(t: T, ctx: ToolContext) =
 /** For addresses JARVIS opens or offers. */
 const website = z.url({ protocol: /^https?$/ }).max(2000);
 const alertPhone = z.boolean().default(false).describe("True only when the user is at a computer or asks for it on their phone: it is then also sent to the phone as an alert");
-const offered = (ctx: ToolContext, truth: string) => ({ status: ctx.opensItself ? `It opens on the phone by itself as soon as you have spoken, so don't mention a button. ${truth}` : `A button is on screen for the user to tap. ${truth}` });
+const offered = (ctx: ToolContext, truth: string) => ({ status: ctx.opensItself ? `It opens on the phone by itself as soon as you have spoken, so don't mention a button. ${truth}` : `A button is on screen. Ask the user to tap it, and don't say you are opening, calling or sending. ${truth}` });
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
 const dayNumbers = (days: readonly (typeof DAY_NAMES)[number][]) => days.map((d) => DAY_NAMES.indexOf(d));
 const timing = { time: clock.describe("Local time, HH:MM"), days: z.array(z.enum(DAY_NAMES)).min(1).max(7) };
