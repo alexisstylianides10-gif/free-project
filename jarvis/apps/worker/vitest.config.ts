@@ -5,11 +5,12 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   plugins: [
     cloudflareTest(async () => ({
+      remoteBindings: false,
       wrangler: { configPath: "./wrangler.jsonc" },
       miniflare: {
         bindings: {
           TEST_MIGRATIONS: await readD1Migrations(path.join(import.meta.dirname, "migrations")),
-          SETUP_CODE: "test-setup", CREDENTIALS_KEY: btoa("k".repeat(32)), OPENAI_API_KEY: "sk-test",
+          SETUP_CODE: "test-setup", CREDENTIALS_KEY: btoa("k".repeat(32)), ANTHROPIC_API_KEY: "sk-test",
           GOOGLE_CLIENT_ID: "client", GOOGLE_CLIENT_SECRET: "secret",
         },
       },

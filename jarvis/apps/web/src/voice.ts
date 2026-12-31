@@ -1,5 +1,5 @@
 import { speak, transcribe } from "./api";
-import { encodeWav, rms, takeSentences, Vad } from "./speech";
+import { encodeWav, rms, stretch, takeSentences, Vad } from "./speech";
 
 export type MicMode = "off" | "once" | "hold" | "handsfree";
 const OUTPUT_RATE = 24_000;
@@ -18,7 +18,7 @@ export class Speaker {
   private pending = 0;
   speaking = false;
 
-  constructor(private onChange: () => void, private onError: (message: string) => void) {
+  constructor(private speed: () => number, private onChange: () => void, private onError: (message: string) => void) {
     this.analyser.fftSize = 256;
     this.analyser.connect(this.context.destination);
   }
@@ -39,6 +39,12 @@ export class Speaker {
     response.catch(() => {});
     this.queue = this.queue.then(async () => {
       if (signal.aborted) return;
+      const speed = this.speed();
+      if (speed !== 1) {
+        const bytes = await (await response).arrayBuffer();
+        if (!signal.aborted) this.play(stretch(new Int16Array(bytes, 0, bytes.byteLength >> 1), speed));
+        return;
+      }
       const reader = (await response).body!.getReader();
       let carry = new Uint8Array(0);
       for (;;) {

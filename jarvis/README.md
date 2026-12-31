@@ -8,15 +8,15 @@ It is independent of the Next.js app in the rest of this repository.
 
 ## Status
 
-"Tested" means automated tests cover it, using stand-ins for OpenAI and Google. **Nothing here has yet been run against the
-real OpenAI or Google services**, because that needs your credentials.
+"Tested" means automated tests cover it, using stand-ins for Claude, the voice service and Google. **Nothing here has yet been run against the
+real services**, because that needs your credentials.
 
 | Phase | State | Notes |
 |---|---|---|
 | 1. Architecture, database, sign-in | Done, tested | |
 | 2. Web interface | Done, tested | Desktop and phone layouts, all 12 sections |
 | 2. Native iPhone app | **Not started** | Needs a Mac with Xcode. Until then, add the web app to the Home Screen |
-| 3. AI brain and voice | Done, tested | Streaming, tool use, push-to-talk, hands-free with interruption while the page is open |
+| 3. AI brain and voice | Done, tested | Claude for thinking, Deepgram on Cloudflare Workers AI for speech (English only). Streaming, tool use, push-to-talk, hands-free with interruption while the page is open |
 | 4. Memory | Done, tested | Keyword recall, not semantic: "coffee" will not find "espresso" |
 | 5. Gmail | Done, tested | Search, read, find unanswered, draft, send. No labelling, archiving or attachment contents |
 | 6. Calendar and contacts | Done, tested | Primary calendar only. Calls open the phone's dialler |
@@ -31,5 +31,5 @@ real OpenAI or Google services**, because that needs your credentials.
 |---|---|
 | `npm run dev` | Build the web app and run everything at http://localhost:8787 |
 | `npm run check` | Type-check, build and run the unit and integration tests |
-| `npm run e2e` | Drive the whole app in a real browser with a stand-in OpenAI (needs Playwright) |
+| `npm run e2e` | Drive the whole app in a real browser with stand-in services (needs Playwright) |
 | `npm run deploy` | Build and deploy to Cloudflare |

@@ -54,6 +54,34 @@ export class Vad {
 
 export const rms = (samples: Float32Array) => Math.sqrt(samples.reduce((s, x) => s + x * x, 0) / (samples.length || 1));
 
+/** Speeds speech up or slows it down without changing its pitch, by overlapping frames where the waveform lines up (WSOLA). */
+export function stretch(pcm: Int16Array, speed: number, half = 480, search = 240): Int16Array {
+  if (speed === 1 || pcm.length < half * 4) return pcm;
+  const out = new Float32Array(Math.ceil(pcm.length / speed) + half * 2);
+  let previous = 0, written = 0;
+  for (let k = 0; ; k++) {
+    let start = Math.round(k * half * speed);
+    if (k) {
+      const natural = previous + half; // where the last frame would have carried on
+      let best = -Infinity, at = start;
+      for (let s = Math.max(0, start - search); s <= start + search && s + half * 2 <= pcm.length; s += 4) {
+        let score = 0;
+        for (let i = 0; i < half; i += 4) score += pcm[s + i]! * pcm[natural + i]!;
+        if (score > best) { best = score; at = s; }
+      }
+      start = at;
+    }
+    if (start + half * 2 > pcm.length) break;
+    for (let i = 0; i < half * 2; i++) {
+      const weight = k === 0 && i < half ? 1 : 0.5 - 0.5 * Math.cos(Math.PI * i / half);
+      out[k * half + i]! += pcm[start + i]! * weight;
+    }
+    previous = start;
+    written = (k + 2) * half;
+  }
+  return Int16Array.from(out.subarray(0, written), (v) => Math.max(-0x8000, Math.min(0x7fff, Math.round(v))));
+}
+
 /** Mono 16-bit WAV at 16 kHz, averaging samples down from the device's rate. */
 export function encodeWav(blocks: Float32Array[], inputRate: number, rate = 16_000): Blob {
   const total = blocks.reduce((n, b) => n + b.length, 0);

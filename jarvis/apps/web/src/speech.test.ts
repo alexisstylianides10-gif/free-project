@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { encodeWav, speakable, takeSentences, Vad } from "./speech";
+import { encodeWav, speakable, stretch, takeSentences, Vad } from "./speech";
 
 describe("speakable", () => {
   it("drops markup, links and code", () => {
@@ -43,5 +43,17 @@ describe("encodeWav", () => {
     const view = new DataView(await encodeWav([new Float32Array(48_000).fill(0.5)], 48_000).arrayBuffer());
     expect([view.getUint32(24, true), view.getUint32(40, true), view.byteLength]).toEqual([16_000, 32_000, 32_044]);
     expect(view.getInt16(44, true)).toBeCloseTo(0.5 * 0x7fff, -1);
+  });
+});
+describe("stretch", () => {
+  const tone = Int16Array.from({ length: 48_000 }, (_, i) => Math.sin(i * 2 * Math.PI * 200 / 24_000) * 10_000);
+  it.each([0.8, 1.2, 1.5])("at %f× changes the length but not the pitch or loudness", (speed) => {
+    const out = stretch(tone, speed);
+    expect(Math.abs(out.length / (tone.length / speed) - 1)).toBeLessThan(0.05);
+    let crossings = 0;
+    for (let i = 1; i < out.length; i++) if (out[i - 1]! < 0 && out[i]! >= 0) crossings++;
+    expect(Math.abs(crossings / (out.length / 24_000) - 200)).toBeLessThan(4);
+    const middle = out.slice(2000, -2000);
+    expect(Math.sqrt(middle.reduce((s, v) => s + v * v, 0) / middle.length) / (10_000 / Math.SQRT2)).toBeGreaterThan(0.95);
   });
 });

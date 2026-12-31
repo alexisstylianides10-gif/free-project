@@ -17,13 +17,15 @@
       "database_id": "00000000-0000-0000-0000-000000000000"
     }
   ],
+  // Speech in and out. Always runs on your Cloudflare account, even in local development.
+  "ai": { "binding": "AI" },
   "durable_objects": { "bindings": [{ "name": "HUB", "class_name": "UserHub" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["UserHub"] }],
   "vars": {
-    "OPENAI_BASE_URL": "https://api.openai.com/v1",
-    "DEFAULT_MODEL": "gpt-5.6-terra",
-    "TRANSCRIBE_MODEL": "gpt-transcribe",
-    "SPEECH_MODEL": "gpt-realtime-2.1-mini"
+    "ANTHROPIC_BASE_URL": "https://api.anthropic.com",
+    "DEFAULT_MODEL": "claude-opus-5-6",
+    "TRANSCRIBE_MODEL": "@cf/deepgram/nova-3",
+    "SPEECH_MODEL": "@cf/deepgram/aura-2-en"
   },
   "secrets": { "required": ["SETUP_CODE", "CREDENTIALS_KEY"] }
 }

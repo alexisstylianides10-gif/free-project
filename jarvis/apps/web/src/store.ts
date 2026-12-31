@@ -36,7 +36,7 @@ class Jarvis {
 
   private _speaker?: Speaker;
   /** Created on first use, because browsers warn about audio opened before any interaction. */
-  get speaker() { return this._speaker ??= new Speaker(() => this.set({ speaking: this._speaker!.speaking }), (m) => this.alert(m)); }
+  get speaker() { return this._speaker ??= new Speaker(() => this.state.user?.settings.speed ?? 1, () => this.set({ speaking: this._speaker!.speaking }), (m) => this.alert(m)); }
   readonly mic = new Microphone({
     change: () => this.set({ mic: this.mic.mode, hearing: this.mic.hearing }),
     speechStart: () => this.hush(),

@@ -4,7 +4,7 @@ import { isTimeZone } from "./time";
 
 const level = z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]);
 export const settingsPatch = z.object({
-  model: z.string().min(1).max(80).regex(/^[\w.:-]+$/),
+  model: z.string().min(1).max(80).regex(/^claude-[\w.-]+$/),
   voice: z.enum(VOICES),
   speed: z.number().min(0.5).max(1.5),
   speakReplies: z.boolean(),
@@ -14,10 +14,13 @@ export const settingsPatch = z.object({
 }).partial().strict();
 
 export function readSettings(json: string, env: Env): Settings {
-  const saved = settingsPatch.safeParse(JSON.parse(json));
+  const raw = JSON.parse(json);
+  // Retired choices fall back alone. Failing the whole parse would also discard the user's permission limits.
+  for (const key of ["model", "voice"] as const) if (!settingsPatch.shape[key].safeParse(raw[key]).success) delete raw[key];
+  const saved = settingsPatch.safeParse(raw);
   const s = saved.success ? saved.data : {};
   return {
-    model: env.DEFAULT_MODEL, voice: "cedar", speed: 1, speakReplies: true, addressAs: "", timezone: "UTC",
+    model: env.DEFAULT_MODEL, voice: "draco", speed: 1, speakReplies: true, addressAs: "", timezone: "UTC",
     ...s,
     permissions: { gmail: 3, calendar: 3, contacts: 3, tasks: 3, memory: 3, research: 3, ...s.permissions },
   };

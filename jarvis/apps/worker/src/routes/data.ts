@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
-import { openai, publicMessage } from "../agent/run";
+import { claude, publicMessage } from "../agent/run";
 import * as store from "../agent/store";
 import { body, requireUser, type App } from "../session";
 import { listEvents, searchContacts } from "../google/calendar";
@@ -28,7 +28,7 @@ dataRoutes
   })
   .get("/status", async (c) => {
     const { id, settings } = c.get("user");
-    return c.json<Status>({ ai: { configured: Boolean(c.env.OPENAI_API_KEY), model: settings.model }, google: await googleStatus(c.env, id), database: "ok" });
+    return c.json<Status>({ ai: { configured: Boolean(c.env.ANTHROPIC_API_KEY), model: settings.model }, google: await googleStatus(c.env, id), database: "ok" });
   })
 
   // Conversations
@@ -109,8 +109,10 @@ dataRoutes
   // Settings and account
   .get("/models", async (c) => {
     try {
-      const page = await openai(c.env).models.list();
-      return c.json(page.data.map((m) => m.id).filter((id) => /^(gpt-[4-9]|o\d)/.test(id) && !/audio|realtime|transcribe|tts|image|search|instruct|live/.test(id)).sort().reverse());
+      const usable: string[] = [];
+      // Only models that take the settings run.ts sends.
+      for await (const m of claude(c.env).models.list()) if (m.capabilities?.thinking.types.adaptive.supported && m.lifecycle !== "retired") usable.push(m.id);
+      return c.json(usable);
     } catch (error) { throw new HTTPException(502, { message: publicMessage(error) }); }
   })
   .patch("/settings", async (c) => {

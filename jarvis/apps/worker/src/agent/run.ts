@@ -1,5 +1,4 @@
-import OpenAI from "openai";
-import type { FunctionTool, ResponseInputItem, ResponseOutputItem, WebSearchTool } from "openai/resources/responses/responses";
+import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { audit } from "../lib/db";
 import { googleStatus, GoogleError } from "../google/oauth";
@@ -11,6 +10,7 @@ import { ToolError, type Tool, type ToolContext } from "./tool";
 import { findTool, permitted, TOOLS } from "./tools";
 
 const MAX_STEPS = 16;
+const MAX_TOKENS = 64_000;
 const HISTORY_CHARS = 48_000;
 const APPROVAL_MS = 24 * 3600_000;
 
@@ -25,26 +25,42 @@ export interface RunHooks {
 }
 export interface RunResult { text: string; meta: MessageMeta; stopped: boolean; inputTokens: number; outputTokens: number }
 
-export function openai(env: Env): OpenAI {
-  if (!env.OPENAI_API_KEY) throw new RunError("I have no OpenAI API key, so I can't think just yet. Add OPENAI_API_KEY to the server; docs/SETUP.md shows how.");
-  return new OpenAI({ apiKey: env.OPENAI_API_KEY, baseURL: env.OPENAI_BASE_URL, maxRetries: 2 });
+export function claude(env: Env): Anthropic {
+  if (!env.ANTHROPIC_API_KEY) throw new RunError("I have no Claude API key, so I can't think just yet. Add ANTHROPIC_API_KEY to the server; docs/SETUP.md shows how.");
+  return new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, baseURL: env.ANTHROPIC_BASE_URL, maxRetries: 2 });
 }
 
-async function history(env: Env, conversationId: string): Promise<ResponseInputItem[]> {
-  const { results } = await env.DB.prepare("SELECT role, kind, content FROM messages WHERE conversation_id = ? AND kind <> 'error' ORDER BY created_at DESC, rowid DESC LIMIT 60")
+async function history(env: Env, conversationId: string): Promise<Anthropic.MessageParam[]> {
+  const { results } = await env.DB.prepare("SELECT role, kind, content FROM messages WHERE conversation_id = ? AND kind <> 'error' AND trim(content) <> '' ORDER BY created_at DESC, rowid DESC LIMIT 60")
     .bind(conversationId).all<{ role: "user" | "assistant"; kind: string; content: string }>();
-  const items: ResponseInputItem[] = [];
+  const messages: Anthropic.MessageParam[] = [];
   let size = 0;
   for (const m of results) {
     size += m.content.length;
-    if (size > HISTORY_CHARS && items.length) break;
+    if (size > HISTORY_CHARS && messages.length) break;
     // Server records are replayed with assistant authority only: they can quote text written by third parties.
-    items.unshift({ role: m.role, content: m.kind === "event" ? `[Server record] ${m.content}` : m.content });
+    messages.unshift({ role: m.role, content: m.kind === "event" ? `[Server record] ${m.content}` : m.content });
   }
-  return items;
+  // Claude requires the first message to be the user's; trimming can leave a reply at the front.
+  while (messages[0]?.role === "assistant") messages.shift();
+  return messages;
 }
 
-const toolSpec = (t: Tool): FunctionTool => ({ type: "function", name: t.name, description: t.description, parameters: z.toJSONSchema(t.schema, { io: "input" }) as Record<string, unknown>, strict: false });
+const toolSpec = (t: Tool): Anthropic.Tool => ({ name: t.name, description: t.description, input_schema: z.toJSONSchema(t.schema, { io: "input" }) as Anthropic.Tool.InputSchema });
+
+/**
+ * Prepares the conversation for web search being taken away. Claude ties its reasoning to the exact tool list it was
+ * produced under and rejects it once that list changes, so reasoning so far is dropped (all of it, which is allowed).
+ * A search that was requested but has not run is dropped too: there is no longer a tool to run it.
+ */
+export function withoutWebSearch(messages: Anthropic.MessageParam[]): Anthropic.MessageParam[] {
+  const answered = new Set(messages.flatMap((m) => typeof m.content === "string" ? [] : m.content.flatMap((b) => b.type === "web_search_tool_result" ? [b.tool_use_id] : [])));
+  return messages.flatMap((m) => {
+    if (m.role !== "assistant" || typeof m.content === "string") return [m];
+    const content = m.content.filter((b) => b.type !== "thinking" && b.type !== "redacted_thinking" && !(b.type === "server_tool_use" && !answered.has(b.id)));
+    return content.length ? [{ ...m, content }] : [];
+  });
+}
 
 /** Validates, authorises and runs one tool. The only path by which any tool executes. */
 export async function execute(t: Tool, rawArgs: unknown, ctx: ToolContext, approved: boolean): Promise<{ held: Awaited<ReturnType<NonNullable<Tool["confirm"]>>>; args: unknown } | { result: unknown }> {
@@ -71,28 +87,31 @@ export async function execute(t: Tool, rawArgs: unknown, ctx: ToolContext, appro
 
 export function publicMessage(error: unknown): string {
   if (error instanceof ToolError || error instanceof GoogleError || error instanceof RunError) return error.message;
-  if (error instanceof OpenAI.APIError) {
-    if (error.status === 401) return "OpenAI rejected the API key. Check OPENAI_API_KEY on the server.";
-    if (error.status === 429) return "OpenAI says the account is over its rate limit or out of credit.";
-    if (error.status === 404) return "OpenAI does not recognise the selected model. Choose another in Settings.";
-    return `OpenAI could not complete the request (${error.status ?? "connection failed"}).`;
+  if (error instanceof Anthropic.APIError) {
+    console.error(JSON.stringify({ event: "claude.error", status: error.status, type: error.type, error: error.message }));
+    if (error instanceof Anthropic.AuthenticationError) return "Claude rejected the API key. Check ANTHROPIC_API_KEY on the server.";
+    if (error.type === "billing_error" || /credit balance/i.test(error.message)) return "The Claude account is out of credit. Top it up in the Claude Console.";
+    if (error instanceof Anthropic.RateLimitError) return "Claude says the account is over its rate limit. Try again shortly.";
+    if (error instanceof Anthropic.NotFoundError) return "Claude does not recognise the selected model. Choose another in Settings.";
+    if (error.type === "overloaded_error") return "Claude is overloaded at the moment. Try again shortly.";
+    return `Claude could not complete the request (${error.status ?? error.type ?? "connection failed"}).`;
   }
   console.error(JSON.stringify({ event: "unexpected_error", error: error instanceof Error ? error.stack : String(error) }));
   return "Something went wrong on the server. The details are in its logs.";
 }
 
 export async function runAgent(env: Env, user: User, conversationId: string, runId: string, hooks: RunHooks, signal: AbortSignal): Promise<RunResult> {
-  const client = openai(env);
-  const input = await history(env, conversationId);
-  const lastUser = input.findLast((m) => "role" in m && m.role === "user");
+  const client = claude(env);
+  let messages = await history(env, conversationId);
+  const lastUser = messages.findLast((m) => m.role === "user")?.content;
   const [memories, google] = await Promise.all([
-    user.settings.permissions.memory ? recall(env, user.id, lastUser && "content" in lastUser ? String(lastUser.content) : "") : [],
+    user.settings.permissions.memory ? recall(env, user.id, typeof lastUser === "string" ? lastUser : "") : [],
     googleStatus(env, user.id),
   ]);
   const researchAllowed = user.settings.permissions.research > 0;
   const tools = TOOLS.filter((t) => permitted(t, user.settings, google.services));
   const model = user.settings.model;
-  const instructions = systemPrompt(user, memories, google, researchAllowed);
+  const system = systemPrompt(user, memories, google, researchAllowed);
 
   const steps: Step[] = [], citations = new Map<string, Citation>(), actions: ClientAction[] = [], approvalIds: string[] = [];
   let text = "", tainted = false, readPrivate = false, inputTokens = 0, outputTokens = 0;
@@ -103,75 +122,86 @@ export async function runAgent(env: Env, user: User, conversationId: string, run
     meta: { ...(steps.length ? { steps } : {}), ...(citations.size ? { citations: [...citations.values()] } : {}), ...(approvalIds.length ? { approvalIds } : {}), ...(actions.length ? { actions } : {}), ...(stopped ? { stopped } : {}) },
   });
 
+  // The tool definitions never vary between messages, so they are cached across them.
+  const specs: Anthropic.ToolUnion[] = tools.map(toolSpec);
+  if (specs.length) specs[specs.length - 1] = { ...specs.at(-1)!, cache_control: { type: "ephemeral" } } as Anthropic.Tool;
+  // "direct" keeps Claude from filtering results with code execution: JARVIS runs no arbitrary code, even remotely.
+  const webSearch: Anthropic.WebSearchTool20260318 = { type: "web_search_20260318", name: "web_search", allowed_callers: ["direct"], max_uses: 8, user_location: { type: "approximate", timezone: user.settings.timezone } };
+  let webAllowed = researchAllowed;
+  const searches = new Map<string, Step>(); // a search can start in one response and finish in the next
+
   for (let turn = 0; turn < MAX_STEPS; turn++) {
     if (signal.aborted) return finish(true);
     // Once private mail, events or contacts are in context, live web access is withdrawn for the rest of the run,
     // so a malicious message cannot use a search to carry that data out.
-    const webSearch: WebSearchTool[] = researchAllowed && !readPrivate ? [{ type: "web_search", user_location: { type: "approximate", timezone: user.settings.timezone } }] : [];
-    let output: ResponseOutputItem[] | undefined;
-    const searches = new Map<string, Step>();
+    if (webAllowed && readPrivate) {
+      webAllowed = false;
+      messages = withoutWebSearch(messages);
+      for (const s of searches.values()) if (s.status === "running") settle(s, "failed");
+    }
+    let response: Anthropic.Message;
     try {
-      const stream = await client.responses.create({
-        model, instructions, input, stream: true, store: false, parallel_tool_calls: true,
-        tools: [...tools.map(toolSpec), ...webSearch],
-        // Reasoning has to be handed back between steps because nothing is stored at OpenAI.
-        ...(/^(gpt-[5-9]|o\d)/.test(model) ? { include: ["reasoning.encrypted_content" as const] } : {}),
+      const stream = client.messages.stream({
+        model, system, messages, max_tokens: MAX_TOKENS,
+        thinking: { type: "adaptive" }, output_config: { effort: "medium" }, cache_control: { type: "ephemeral" },
+        tools: webAllowed ? [...specs, webSearch] : specs,
       }, { signal });
-      let started = false;
+      let apart = true; // whether something other than text came between the last words and the next
       for await (const event of stream) {
-        if (event.type === "response.output_text.delta") {
-          const lead = !started && text ? "\n\n" : "";
-          started = true;
-          text += lead + event.delta;
-          hooks.delta(lead + event.delta);
-        } else if (event.type === "response.output_item.added" && event.item.type === "web_search_call") {
-          searches.set(event.item.id, step({ tool: "web_search", label: "Searching the web", status: "running" }));
-        } else if (event.type === "response.output_item.done" && event.item.type === "web_search_call") {
-          tainted = true;
-          const s = searches.get(event.item.id);
-          if (s) settle(s, event.item.status === "failed" ? "failed" : "done");
-        } else if (event.type === "response.completed") {
-          output = event.response.output;
-          inputTokens += event.response.usage?.input_tokens ?? 0;
-          outputTokens += event.response.usage?.output_tokens ?? 0;
-        } else if (event.type === "response.failed") {
-          throw new RunError(`OpenAI could not finish the reply: ${event.response.error?.message ?? "no reason given"}`);
-        } else if (event.type === "response.incomplete") {
-          throw new RunError(`The reply was cut short by OpenAI (${event.response.incomplete_details?.reason ?? "unknown reason"}).`);
-        } else if (event.type === "error") {
-          throw new RunError(`OpenAI reported an error: ${event.message}`);
+        if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
+          const lead = apart && text ? "\n\n" : "";
+          apart = false;
+          text += lead + event.delta.text;
+          hooks.delta(lead + event.delta.text);
+        } else if (event.type === "content_block_start") {
+          const block = event.content_block;
+          if (block.type !== "text") apart = true;
+          if (block.type === "server_tool_use") searches.set(block.id, step({ tool: "web_search", label: "Searching the web", status: "running" }));
+          else if (block.type === "web_search_tool_result") {
+            tainted = true;
+            const s = searches.get(block.tool_use_id);
+            if (s) settle(s, Array.isArray(block.content) ? "done" : "failed");
+          }
         }
       }
+      response = await stream.finalMessage();
     } catch (error) {
       if (signal.aborted) return finish(true);
       throw error;
     }
     if (signal.aborted) return finish(true);
-    if (!output) throw new RunError("The connection to OpenAI closed before the reply was finished.");
 
-    for (const item of output) {
-      if (item.type !== "message") continue;
-      for (const part of item.content) {
-        if (part.type === "refusal") { text += part.refusal; hooks.delta(part.refusal); continue; }
-        for (const a of part.annotations) if (a.type === "url_citation") citations.set(a.url, { url: a.url, title: a.title });
-      }
+    const { usage } = response;
+    inputTokens += usage.input_tokens + (usage.cache_creation_input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0);
+    outputTokens += usage.output_tokens;
+    for (const block of response.content) {
+      if (block.type !== "text") continue;
+      for (const c of block.citations ?? []) if (c.type === "web_search_result_location") citations.set(c.url, { url: c.url, title: c.title ?? c.url });
     }
-    const calls = output.filter((i) => i.type === "function_call");
-    if (!calls.length) return finish(false);
-    input.push(...(output as ResponseInputItem[]));
+    // Tools run only on "tool_use": any other ending can leave a call half-written.
+    switch (response.stop_reason) {
+      case "end_turn": case "stop_sequence": return finish(false);
+      case "tool_use": case "pause_turn": break;
+      case "refusal": throw new RunError("Claude declined that request under its safety rules. Rephrasing it may help.");
+      case "max_tokens": case "model_context_window_exceeded": throw new RunError("The reply was cut short because it grew too long.");
+      default: throw new RunError(`Claude stopped unexpectedly (${response.stop_reason ?? "no reason given"}).`);
+    }
+    // Everything goes back unchanged, including reasoning, which Claude needs between steps.
+    messages.push({ role: "assistant", content: response.content });
+    if (response.stop_reason === "pause_turn") continue;
+    const calls = response.content.filter((b) => b.type === "tool_use");
+    const results: Anthropic.ToolResultBlockParam[] = [];
 
     // Sequential on purpose: an earlier call may taint the run and so change what a later one needs approval for.
     for (const call of calls) {
       const t = findTool(call.name);
       const s = step({ tool: call.name, label: t?.label ?? call.name, status: "running" });
-      let reply: unknown;
+      let reply: unknown, failed = false;
       try {
         if (signal.aborted) throw new ToolError("Stopped by the user before this ran");
         if (!t) throw new ToolError("There is no such tool");
-        let args: unknown;
-        try { args = JSON.parse(call.arguments || "{}"); } catch { throw new ToolError("Arguments were not valid JSON"); }
         const ctx: ToolContext = { env, user, conversationId, tainted, citations: [...citations.values()], offer: (a) => actions.push(a) };
-        const outcome = await execute(t, args, ctx, false);
+        const outcome = await execute(t, call.input, ctx, false);
         if ("held" in outcome) {
           const now = Date.now(), id = crypto.randomUUID();
           await hooks.approval({ id, conversationId, tool: t.name, title: outcome.held!.title, details: outcome.held!.details, createdAt: now, expiresAt: now + APPROVAL_MS, args: JSON.stringify(outcome.args) });
@@ -187,10 +217,12 @@ export async function runAgent(env: Env, user: User, conversationId: string, run
         }
       } catch (error) {
         settle(s, "failed");
+        failed = true;
         reply = { error: publicMessage(error) };
       }
-      input.push({ type: "function_call_output", call_id: call.call_id, output: JSON.stringify(reply ?? null).slice(0, 80_000) });
+      results.push({ type: "tool_result", tool_use_id: call.id, content: JSON.stringify(reply ?? null).slice(0, 80_000), ...(failed ? { is_error: true } : {}) });
     }
+    messages.push({ role: "user", content: results });
   }
   const note = `${text ? "\n\n" : ""}I've reached the limit of ${MAX_STEPS} steps for one request, so I have stopped here. Ask me to continue if you'd like me to carry on.`;
   text += note;

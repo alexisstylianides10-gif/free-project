@@ -31,20 +31,36 @@ export async function signUp(): Promise<Client> {
   return c;
 }
 
-type Item = Record<string, unknown>;
-export const say = (text: string, citations: { url: string; title: string }[] = []): Item => ({ type: "message", id: "m", role: "assistant", status: "completed", content: [{ type: "output_text", text, annotations: citations.map((c) => ({ type: "url_citation", start_index: 0, end_index: 1, ...c })) }] });
-export const call = (name: string, args: unknown): Item => ({ type: "function_call", id: `fc_${name}`, call_id: `call_${crypto.randomUUID()}`, name, arguments: JSON.stringify(args), status: "completed" });
-export const webSearch = (): Item => ({ type: "web_search_call", id: "ws_1", status: "completed", action: { type: "search", query: "q" } });
+type Block = Record<string, unknown>;
+export const say = (text: string, sources: { url: string; title: string }[] = []): Block => ({ type: "text", text, citations: sources.length ? sources.map((c) => ({ type: "web_search_result_location", cited_text: "x", encrypted_index: "x", ...c })) : null });
+export const call = (name: string, args: unknown): Block => ({ type: "tool_use", id: `toolu_${crypto.randomUUID()}`, name, input: args });
+export const think = (): Block => ({ type: "thinking", thinking: "", signature: "sig" });
+export const webSearch = (id = "srvtoolu_1"): Block[] => [{ type: "server_tool_use", id, name: "web_search", input: { query: "q" } }, { type: "web_search_tool_result", tool_use_id: id, content: [] }];
 
-export interface ModelRequest { instructions: string; input: { type?: string; role?: string; content?: string; output?: string }[]; tools: { type: string; name?: string }[] }
+export interface ModelRequest { system: string; messages: { role: string; content: string | (Block & { type: string })[] }[]; tools: { type?: string; name: string }[]; [key: string]: unknown }
 
-/** Plays OpenAI: each model request receives the next scripted list of output items. */
-export function script(turns: (Item[] | ((r: ModelRequest) => Item[]))[], other?: (url: URL, init: Request) => Response | Promise<Response>) {
+/** The event stream Claude would send for these content blocks. */
+export function sse(blocks: Block[], stop?: string): Response {
+  const events: Block[] = [{ type: "message_start", message: { id: "msg", type: "message", role: "assistant", model: "m", content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 0 } } }];
+  blocks.forEach((b, index) => {
+    const deltas: Block[] = b.type === "text" ? [{ type: "text_delta", text: b.text }, ...((b.citations as Block[] | null) ?? []).map((citation) => ({ type: "citations_delta", citation }))]
+      : b.type === "tool_use" || b.type === "server_tool_use" ? [{ type: "input_json_delta", partial_json: JSON.stringify(b.input) }]
+      : b.type === "thinking" ? [{ type: "signature_delta", signature: b.signature }] : [];
+    const empty = b.type === "text" ? { text: "", citations: null } : "input" in b ? { input: {} } : b.type === "thinking" ? { signature: "" } : {};
+    events.push({ type: "content_block_start", index, content_block: { ...b, ...empty } }, ...deltas.map((delta) => ({ type: "content_block_delta", index, delta })), { type: "content_block_stop", index });
+  });
+  events.push({ type: "message_delta", delta: { stop_reason: stop ?? (blocks.some((b) => b.type === "tool_use") ? "tool_use" : "end_turn"), stop_sequence: null }, usage: { output_tokens: 5 } }, { type: "message_stop" });
+  return new Response(events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join(""), { headers: { "Content-Type": "text/event-stream" } });
+}
+
+type Turn = Block[] | ((r: ModelRequest) => Block[] | Response);
+/** Plays Claude: each model request receives the next scripted reply. */
+export function script(turns: Turn[], other?: (url: URL, init: Request) => Response | Promise<Response>) {
   const requests: ModelRequest[] = [];
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init);
     const url = new URL(request.url);
-    if (url.pathname !== "/v1/responses") {
+    if (url.pathname !== "/v1/messages") {
       if (other) return other(url, request);
       throw new Error(`Unexpected request to ${url}`);
     }
@@ -52,12 +68,8 @@ export function script(turns: (Item[] | ((r: ModelRequest) => Item[]))[], other?
     requests.push(body);
     const turn = turns.shift();
     if (!turn) throw new Error("Model was called more often than scripted");
-    const output = typeof turn === "function" ? turn(body) : turn;
-    const events: Item[] = output.flatMap((item): Item[] =>
-      item.type === "message" ? [{ type: "response.output_text.delta", delta: (item.content as { text: string }[])[0]!.text }]
-      : item.type === "web_search_call" ? [{ type: "response.output_item.added", item }, { type: "response.output_item.done", item }] : []);
-    events.push({ type: "response.completed", response: { output, usage: { input_tokens: 10, output_tokens: 5 } } });
-    return new Response(events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join(""), { headers: { "Content-Type": "text/event-stream" } });
+    const reply = typeof turn === "function" ? turn(body) : turn;
+    return reply instanceof Response ? reply : sse(reply);
   });
   return requests;
 }

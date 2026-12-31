@@ -1,6 +1,6 @@
 /** Types and constants shared by the Worker and the web client. No runtime dependencies. */
 
-export const VOICES = ["cedar", "ballad", "ash", "echo", "verse", "marin", "sage", "coral", "alloy", "shimmer"] as const;
+export const VOICES = ["draco", "pandora", "hyperion", "theia", "apollo", "arcas", "atlas", "odysseus", "orion", "zeus", "athena", "luna", "thalia"] as const;
 export const AREAS = ["gmail", "calendar", "contacts", "tasks", "memory", "research"] as const;
 export type Area = (typeof AREAS)[number];
 

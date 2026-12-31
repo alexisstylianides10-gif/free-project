@@ -113,7 +113,7 @@ describe("calendar", () => {
     const requests = script([[call("create_event", event)], [say("Booked, though it clashes.")]], google);
     await c.say("Gym at ten");
     expect(posts[0]!.start).toEqual({ dateTime: "2030-07-01T10:00:00", timeZone: "Europe/London" });
-    expect(requests[1]!.input.at(-1)!.output).toContain('"conflictsWith":["Dentist"]');
+    expect(JSON.stringify(requests[1]!.messages.at(-1)!.content).replaceAll("\\", "")).toContain('"conflictsWith":["Dentist"]');
 
     script([[call("create_event", { ...event, attendees: ["rhodey@stark.com"] })], [say("Awaiting approval.")]], google);
     await c.say("Invite Rhodey");

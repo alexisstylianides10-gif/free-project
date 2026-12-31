@@ -1,7 +1,7 @@
-// Drives the real Worker and the built web app in Chromium against e2e/fake-openai.mjs. Run: npm run e2e
+// Drives the real Worker and the built web app in Chromium against e2e/fake-claude.mjs and fake-voice.mjs. Run: npm run e2e
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtempSync, mkdirSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -10,6 +10,7 @@ const { chromium, devices } = createRequire(import.meta.url)("playwright");
 const root = path.resolve(import.meta.dirname, ".."), worker = path.join(root, "apps/worker");
 const data = mkdtempSync(path.join(tmpdir(), "jarvis-e2e-")), shots = process.env.SHOTS;
 if (shots) mkdirSync(shots, { recursive: true });
+const config = path.join(worker, ".wrangler.e2e.jsonc"); // beside the real one, so its relative paths hold
 const URL_ = "http://localhost:8799", procs = [];
 const run = (cmd, args, cwd, env = {}) => { const p = spawn(cmd, args, { cwd, env: { ...process.env, ...env, CI: "1" }, detached: true }); p.log = ""; for (const s of [p.stdout, p.stderr]) s.on("data", (d) => { p.log += d; }); procs.push(p); return p; };
 const step = async (name, fn) => { const t = Date.now(); await fn(); console.log(`✓ ${name} (${Date.now() - t} ms)`); };
@@ -17,9 +18,15 @@ const step = async (name, fn) => { const t = Date.now(); await fn(); console.log
 let browser, dev;
 try {
   await new Promise((r, j) => run("npx", ["wrangler", "d1", "migrations", "apply", "jarvis", "--local", "--persist-to", data], worker).on("exit", (c) => (c ? j(new Error("migrations failed")) : r())));
-  run("node", ["e2e/fake-openai.mjs"], root, { PORT: "9099" });
-  const vars = { OPENAI_BASE_URL: "http://localhost:9099/v1", OPENAI_API_KEY: "sk-fake", SETUP_CODE: "e2e-code", CREDENTIALS_KEY: Buffer.alloc(32, 7).toString("base64") };
-  dev = run("npx", ["wrangler", "dev", "--port", "8799", "--persist-to", data, ...Object.entries(vars).flatMap(([k, v]) => ["--var", `${k}:${v}`])], worker);
+  run("node", ["e2e/fake-claude.mjs"], root, { PORT: "9099" });
+  const vars = { ANTHROPIC_BASE_URL: "http://localhost:9099", ANTHROPIC_API_KEY: "sk-fake", SETUP_CODE: "e2e-code", CREDENTIALS_KEY: Buffer.alloc(32, 7).toString("base64") };
+  // The real configuration, with the voice service swapped for the stand-in: Workers AI needs a Cloudflare login.
+  const real = readFileSync(path.join(worker, "wrangler.jsonc"), "utf8");
+  const swapped = real.replace(/"ai": \{[^}]*\}/, '"services": [{ "binding": "AI", "service": "fake-voice" }]');
+  assert.notEqual(swapped, real);
+  writeFileSync(config, swapped);
+  writeFileSync(path.join(data, "voice.json"), JSON.stringify({ name: "fake-voice", main: path.join(root, "e2e/fake-voice.mjs"), compatibility_date: "2026-12-15" }));
+  dev = run("npx", ["wrangler", "dev", "-c", config, "-c", path.join(data, "voice.json"), "--port", "8799", "--persist-to", data, ...Object.entries(vars).flatMap(([k, v]) => ["--var", `${k}:${v}`])], worker);
   for (let i = 0; ; i++) { if (await fetch(`${URL_}/api/health`).then((r) => r.ok, () => false)) break; if (i > 80) throw new Error("Worker did not start"); await new Promise((r) => setTimeout(r, 500)); }
 
   browser = await chromium.launch({ args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--autoplay-policy=user-gesture-required"] });
@@ -47,6 +54,16 @@ try {
     await page.locator(".state.speaking").waitFor();
     await page.getByText("nothing on fire for once").waitFor();
     await shot("speaking");
+    await page.locator(".state.idle").waitFor();
+  });
+  await step("speaks faster when asked", async () => {
+    await page.getByRole("link", { name: "Settings", exact: true }).click();
+    await page.getByLabel("Speed").selectOption("1.5");
+    await page.waitForTimeout(400);
+    await page.getByLabel("AI model").locator("option", { hasText: "claude-sonnet-5-6" }).waitFor({ state: "attached" });
+    await page.getByRole("button", { name: "Hear the voice" }).click();
+    await page.getByRole("link", { name: "Home", exact: true }).click(); // where the orb shows that it is speaking
+    await page.locator(".state.speaking").waitFor();
     await page.locator(".state.idle").waitFor();
   });
   await step("runs a multi-step task and updates the dashboard live", async () => {
@@ -135,5 +152,6 @@ try {
 } finally {
   await browser?.close();
   for (const p of procs) try { process.kill(-p.pid); } catch { /* already gone */ }
+  rmSync(config, { force: true });
   rmSync(data, { recursive: true, force: true });
 }

@@ -27,7 +27,7 @@ export function Home() {
       </div>
       {talking ? <Transcript /> : <div className="greeting">
         <h1>Good {hour < 5 ? "evening" : hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening"}, {s.user!.settings.addressAs || s.user!.name.split(" ")[0]}.</h1>
-        {s.status && !s.status.ai.configured && <p className="notice">JARVIS has no OpenAI key yet, so it can't reply. <Link to="/settings">See what's needed</Link></p>}
+        {s.status && !s.status.ai.configured && <p className="notice">JARVIS has no Claude key yet, so it can't reply. <Link to="/settings">See what's needed</Link></p>}
       </div>}
       <div className="dock">
         <div className="chips">

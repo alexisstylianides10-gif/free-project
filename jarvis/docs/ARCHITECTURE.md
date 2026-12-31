@@ -6,7 +6,8 @@
  Cloudflare Worker ── serves apps/web, signs users in, validates every request
       ├── D1: all durable data, with FTS5 for memory and conversation search
       ├── UserHub (Durable Object, one per user): runs the agent, syncs devices, fires reminders
-      ├── OpenAI: Responses API (reasoning, tools, web search), transcription, Realtime (speech)
+      ├── Claude: Messages API (reasoning, tools, web search)
+      ├── Workers AI: Deepgram Nova 3 (listening) and Aura 2 (speaking)
       └── Google: OAuth, Gmail, Calendar, People
 ```
 
@@ -25,9 +26,13 @@
 **The agent runs in a Durable Object.** Every device sees the same reply stream, closing the laptop doesn't cancel the work, and a
 conversation can't have two runs at once. If Cloudflare restarts the object, an alarm marks the lost run as interrupted.
 
-**Speech uses the Realtime API.** OpenAI is shutting down its `/audio/speech` models on 6 January 2027. The Realtime model is only used
-to read finished text aloud, so all decisions stay behind one set of permission checks. It is a language model asked to read
-verbatim, so it could occasionally vary a word. The text on screen is authoritative.
+**Claude thinks; Workers AI listens and speaks.** Claude has no speech API. Deepgram's models run on the same Cloudflare account, so
+voice needs no extra key. Aura has no speed setting there, so the browser changes speed itself without altering pitch.
+
+**Taking web search away mid-reply drops Claude's reasoning so far.** Claude ties its reasoning to the exact tool list and rejects it if
+the list changes. Removing search after private data is read (see below) is worth that small loss, which happens at most once per reply.
+
+**Web search does not use code execution.** Claude's newer search can filter results by running code. That is switched off.
 
 **Queues and R2 are not configured,** because nothing uses them yet. Queues belong with background jobs (phases 7 and 9), R2 with files.
 
