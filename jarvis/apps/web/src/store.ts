@@ -199,7 +199,7 @@ class Jarvis {
   };
   listen = (mode: Exclude<MicMode, "off">) => { if (this.state.user?.settings.speakReplies) this.speaker.unlock(); if (mode !== "handsfree") this.hush(); void this.mic.start(mode); };
 
-  /** Opened by voice, through /?listen: start listening without waiting for a tap, if the browser lets us. */
+  /** Opened by voice: start listening without waiting for a tap, if the browser lets us. */
   wake = async () => {
     await this.mic.start("handsfree");
     if (this.mic.mode === "off") return;
@@ -207,6 +207,8 @@ class Jarvis {
     await new Promise((r) => setTimeout(r, 600));
     this.set({ needsTap: this.mic.blocked || this.speaker.context.state === "suspended" });
   };
+  /** Left the screen: a phone cuts the microphone off anyway, and nobody expects to be heard. */
+  rest = () => { this.mic.close(); this.set({ needsTap: false }); };
   tapped = () => { this.mic.unlock(); this.speaker.unlock(); this.set({ needsTap: false }); };
 
   decide = async (id: string, approve: boolean) => {

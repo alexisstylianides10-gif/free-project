@@ -49,11 +49,12 @@ function HeyJarvis() {
     <div className="cards">
       <section className="panel pairing"><h2>JARVIS opens and listens</h2>
         <ol className="how">
-          <li>Sign in to JARVIS once in Safari on your iPhone. The Home Screen app has a separate sign-in.</li>
-          <li>In the Shortcuts app tap +, add the action Open URLs, and give it this address: <Copy label="address" text={`${location.origin}/?listen`} /></li>
+          <li>In Safari open JARVIS, tap Share, then Add to Home Screen. Open it from the Home Screen and sign in there.</li>
+          <li>In that app go to Settings and turn on Listen when JARVIS opens.</li>
+          <li>In the Shortcuts app tap +, and add the action Open Bookmark with JARVIS as the bookmark. If your iPhone doesn&rsquo;t offer it, use Open URLs with this address, which opens Safari with its own sign-in: <Copy label="address" text={`${location.origin}/?listen`} /></li>
           <li>Name the shortcut Jarvis.</li>
           <li>In the Settings app go to Accessibility, Vocal Shortcuts, Add Action. Choose the Jarvis shortcut, type Hey Jarvis, and say it three times.</li>
-          <li>Say &ldquo;Hey Jarvis&rdquo; and allow the microphone. To stop Safari asking each time, open its page menu, then the website settings, and set Microphone to Allow.</li>
+          <li>Say &ldquo;Hey Jarvis&rdquo; and allow the microphone.</li>
         </ol>
       </section>
       <section className="panel pairing"><h2>Or: answers aloud, nothing opens</h2>

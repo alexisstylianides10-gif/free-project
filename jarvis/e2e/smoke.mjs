@@ -207,6 +207,21 @@ try {
       assert.equal(new URL(siri.url()).search, "");
       await siri.close();
     }
+    // The Home Screen app is opened without an address of ours, and is often only brought back from the background.
+    const app = await page.context().newPage();
+    await app.goto(`${URL_}/settings`);
+    await app.getByLabel("Listen when JARVIS opens").check();
+    await app.goto(URL_);
+    const listening = app.getByRole("button", { name: "End hands-free" });
+    await listening.waitFor();
+    const turn = (hidden) => app.evaluate((h) => { Object.defineProperty(document, "hidden", { configurable: true, get: () => h }); document.dispatchEvent(new Event("visibilitychange")); }, hidden);
+    await turn(true);
+    await app.getByRole("button", { name: "Hands-free", exact: true }).waitFor();
+    await turn(false);
+    await listening.waitFor();
+    await app.goto(`${URL_}/settings`);
+    await app.getByLabel("Listen when JARVIS opens").uncheck();
+    await app.close();
     await phone.getByLabel("Menu").click();
     await phone.getByRole("link", { name: "Devices" }).click();
     await phone.getByRole("button", { name: "Make a key" }).click();

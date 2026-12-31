@@ -1,4 +1,5 @@
 import { Bell, BookOpen, Brain, CalendarDays, CheckSquare, Clock, FolderKanban, House, Mail, Menu, MessagesSquare, MonitorSmartphone, Settings as Cog, Users, WifiOff, X } from "lucide-react";
+import { listensOnOpen } from "./voice";
 import { useEffect, useState } from "react";
 import { NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { Automation } from "./pages/Automation";
@@ -33,9 +34,14 @@ export function App() {
   }, [user?.id]);
   useEffect(() => { setMenu(false); setBell(false); if (pathname !== "/settings") jarvis.alert(null); }, [pathname]);
   useEffect(() => {
-    if (!user || !new URLSearchParams(location.search).has("listen")) return;
-    void go("/", { replace: true }); // so a reload doesn't start listening again
-    void jarvis.wake();
+    if (!user) return;
+    const called = new URLSearchParams(location.search).has("listen");
+    if (called) void go("/", { replace: true }); // so a reload doesn't start listening again
+    if (called || (listensOnOpen() && !document.hidden)) void jarvis.wake();
+    // A Home Screen app usually comes back from the background instead of loading again.
+    const seen = () => { if (listensOnOpen()) { if (document.hidden) jarvis.rest(); else void jarvis.wake(); } };
+    document.addEventListener("visibilitychange", seen);
+    return () => document.removeEventListener("visibilitychange", seen);
   }, [user?.id]);
   setZone(user?.settings.timezone);
   const toast = alert && <div className="toast" role="alert"><span>{alert}</span><button aria-label="Dismiss" onClick={() => jarvis.alert(null)}><X /></button></div>;

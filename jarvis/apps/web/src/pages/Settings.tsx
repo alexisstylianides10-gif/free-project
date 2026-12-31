@@ -4,7 +4,7 @@ import { AREAS, VOICES, type Area, type Level } from "@shared";
 import { api } from "../api";
 import { jarvis, useJarvis, useResource } from "../store";
 import { ago, cx, Load, Page } from "../ui";
-import { chooseMic, chosenMic, Microphone } from "../voice";
+import { chooseMic, chosenMic, listensOnOpen, Microphone, setListensOnOpen } from "../voice";
 
 const LEVELS = ["Off", "Read", "Prepare", "Execute"];
 const ABOUT: Record<Area, string> = { gmail: "Read mail, label it, write drafts, send", calendar: "See events, create and change them", contacts: "Look people up, prepare calls", tasks: "Tasks, projects and reminders", memory: "Recall, remember and forget", research: "Search the web, save reports", automation: "Set up and change routines", computer: "Use your paired computers, within what each one allows" };
@@ -58,6 +58,7 @@ export function Settings() {
       <label className="setting"><strong>Voice</strong><select aria-label="Voice" value={s.voice} onChange={(e) => void jarvis.saveSettings({ voice: e.target.value as (typeof VOICES)[number] })}>{VOICES.map((v) => <option key={v} value={v}>{v[0]!.toUpperCase() + v.slice(1)}{(v === "draco" || v === "pandora") && " (British)"}</option>)}</select></label>
       <label className="setting"><strong>Speed</strong><select value={s.speed} onChange={(e) => void jarvis.saveSettings({ speed: Number(e.target.value) })}>{[0.8, 0.9, 1, 1.1, 1.2, 1.35, 1.5].map((v) => <option key={v} value={v}>{v}×</option>)}</select></label>
       <MicrophoneTest />
+      <label className="setting"><div><strong>Listen when JARVIS opens</strong><small>On this device. Starts hands-free each time JARVIS comes up, and stops when you leave it.</small></div><input type="checkbox" defaultChecked={listensOnOpen()} onChange={(e) => setListensOnOpen(e.target.checked)} /></label>
       <div className="setting"><strong>Try the voice</strong><button onClick={() => { jarvis.speaker.unlock(); jarvis.hush(); jarvis.speaker.say("Good evening. All systems are at your disposal."); }}>Hear the voice</button></div>
       <label className="setting"><div><strong>Call me</strong><small>How JARVIS addresses you</small></div><input key={s.addressAs} defaultValue={s.addressAs} maxLength={40} placeholder={user!.name} onBlur={(e) => e.target.value !== s.addressAs && void jarvis.saveSettings({ addressAs: e.target.value })} /></label>
       <label className="setting"><strong>Time zone</strong><select value={s.timezone} onChange={(e) => void jarvis.saveSettings({ timezone: e.target.value })}>{[...new Set([s.timezone, "UTC", ...Intl.supportedValuesOf("timeZone")])].map((z) => <option key={z}>{z}</option>)}</select></label>

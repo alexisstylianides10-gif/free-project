@@ -88,6 +88,7 @@ It then runs in the background and starts when you sign in to Windows. Open the 
 ## 7. "Hey Jarvis" on iPhone
 
 **Devices → "Hey Jarvis" on iPhone** has the steps and the addresses to copy. iOS 18 and later can listen for a phrase of your choice (Settings →
-Accessibility → Vocal Shortcuts) and run a shortcut. One kind opens JARVIS in Safari, already listening. The other listens and answers aloud
+Accessibility → Vocal Shortcuts) and run a shortcut. One kind opens the Home Screen app (Open Bookmark, with **Settings →
+Listen when JARVIS opens** turned on) or Safari (Open URLs with `/?listen`), already listening. The other listens and answers aloud
 without opening anything, using a key that can only ask; it can't approve actions. A locked iPhone may want Face ID first, above all to open
 Safari. This has not been tried on a device.

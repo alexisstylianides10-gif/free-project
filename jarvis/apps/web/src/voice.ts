@@ -9,6 +9,9 @@ const DEAD_MS = 2500;
 const MIC = "microphone"; // which one to use is remembered on this device only
 export const chosenMic = () => localStorage.getItem(MIC) ?? "";
 export const chooseMic = (id: string) => (id ? localStorage.setItem(MIC, id) : localStorage.removeItem(MIC));
+const WAKE = "listen-on-open"; // also this device only
+export const listensOnOpen = () => localStorage.getItem(WAKE) === "1";
+export const setListensOnOpen = (on: boolean) => (on ? localStorage.setItem(WAKE, "1") : localStorage.removeItem(WAKE));
 const REASONS: Record<string, string> = {
   NotAllowedError: "The microphone is blocked. Click the icon beside the address bar and allow it. On Windows also check Settings, Privacy & security, Microphone.",
   NotFoundError: "I can't find a microphone. Plug one in, or turn it on in your system settings.",
