@@ -1,13 +1,14 @@
 # Architecture
 
 ```
- Browser / iPhone web app          (later: iOS app, Windows agent, using bearer tokens)
-      │  HTTPS + WebSocket, one origin
+ Browser / iPhone web app      Windows agent (outgoing WebSocket, its own key)
+      │  HTTPS + WebSocket            │
  Cloudflare Worker ── serves apps/web, signs users in, validates every request
       ├── D1: all durable data, with FTS5 for memory and conversation search
-      ├── UserHub (Durable Object, one per user): runs the agent, syncs devices, fires reminders
+      ├── UserHub (Durable Object, one per user): runs the agent, syncs devices, and holds the clock
       ├── Claude: Messages API (reasoning, tools, web search)
       ├── Workers AI: Deepgram Nova 3 (listening) and Aura 2 (speaking)
+      ├── Web Push: alerts to phones and browsers
       └── Google: OAuth, Gmail, Calendar, People
 ```
 
@@ -18,6 +19,9 @@
 | `apps/worker/src/agent/tools.ts` | Every tool: schema, permission level, when it asks for approval |
 | `apps/worker/src/google/` | OAuth and Google APIs |
 | `apps/worker/src/voice.ts` | Speech in and out |
+| `apps/worker/src/proactive.ts`, `routines.ts` | What to alert about, and scheduled work |
+| `apps/worker/src/computers.ts` | Pairing and commands to computers |
+| `apps/desktop/` | The Windows agent (Go). `files.go` holds the limits on files |
 | `apps/web/src/store.ts` | Client state and the live connection |
 | `apps/web/src/voice.ts` | Microphone, playback, interruption |
 
@@ -34,15 +38,19 @@ the list changes. Removing search after private data is read (see below) is wort
 
 **Web search does not use code execution.** Claude's newer search can filter results by running code. That is switched off.
 
-**Queues and R2 are not configured,** because nothing uses them yet. Queues belong with background jobs (phases 7 and 9), R2 with files.
+**One alarm per user is the clock.** Reminders, routines, deadlines and Google checks are all due times in the database; the user's hub sets one
+alarm for the earliest. Queues and R2 are not configured, because nothing needs them.
+
+**The agent enforces its own limits.** The folders, apps and workflows are chosen on the PC and stored there, so neither the model nor a
+break-in on the server can widen them. It connects outwards and opens no port. It has no action that runs a command of the model's choosing.
 
 ## Security model
 
 The model is treated as untrusted: it proposes, the server decides.
 
 1. **Permission ceiling.** Each area is set to Off, Read, Prepare or Execute. It is checked when tools are offered, when they run, and
-   again when an approval is carried out.
-2. **Approvals.** Sending, inviting, changing or cancelling events and deleting are held. The exact arguments are stored, shown, and run
+   again when an approval is carried out. Routines run under the same rules.
+2. **Approvals.** Sending, inviting, changing or cancelling events, deleting, and moving or writing files on a computer are held. The exact arguments are stored, shown, and run
    once. The model has no tool to approve. Saying "confirm" is matched by fixed rules, only when the latest reply asked for one thing.
 3. **Prompt injection.** Emails, web pages, events and contacts are labelled as untrusted. After any are read, saving a memory or creating
    an event also needs approval, and once private Google data is read, web search is removed for the rest of that run so it can't be used
@@ -50,4 +58,8 @@ The model is treated as untrusted: it proposes, the server decides.
 4. **Secrets.** API keys stay on the server. Google tokens are AES-256-GCM encrypted and bound to their owner. Session tokens are stored
    only as hashes. Text resembling a credential is refused by memory, on a best-effort basis. It is still kept in conversation history.
 5. **Browser.** HttpOnly cookies, same-origin checks (WebSockets included), a strict Content-Security-Policy, and no images in messages.
-6. **Accountability.** Every tool call is logged, including refusals. Data can be exported, and deleting an account erases it.
+6. **Computers.** Files are reached through handles confined to the allowed folders, so links can't lead out. Hidden files, `.env` and key
+   files are left alone, nothing is overwritten by a move, and deleted or replaced files go to the Recycle Bin. The computer's key is
+   encrypted by Windows for that user, only works for receiving commands, and stops working when the computer is removed.
+   A workflow is a real command: whoever can edit the files it runs decides what it does.
+7. **Accountability.** Every tool call is logged, including refusals. Data can be exported, and deleting an account erases it.

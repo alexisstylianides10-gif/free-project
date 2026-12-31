@@ -1,6 +1,6 @@
 # Setting up JARVIS
 
-Run every command from the `jarvis/` folder unless told otherwise. You need Node 22+, a Cloudflare account and a Claude Console
+Run every command from the `jarvis/` folder unless told otherwise. You need Node 22+, Go 1.26+, a Cloudflare account and a Claude Console
 account with credit (separate from a claude.ai subscription). Google is optional. The Workers Paid plan is recommended: password hashing
 can exceed the free plan's CPU limit, and the free daily Workers AI allowance covers only a few minutes of speech.
 
@@ -63,10 +63,26 @@ At https://console.cloud.google.com, in a new project:
    - `http://localhost:8787/api/google/callback`
    - `https://<your JARVIS address>/api/google/callback`
 4. Store the client ID and secret as `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, the same way as the Claude key.
-5. In JARVIS: **Settings → Connect**. Google warns that the app is unverified, which is expected for your own app.
+5. In JARVIS: **Settings → Connect**. Google warns that the app is unverified, which is expected for your own app. It asks to read, write
+   and send mail (`gmail.modify`) so that JARVIS can label and archive; it can't delete mail for good.
 
 While the Google app is in "Testing", Google ends access every 7 days and JARVIS asks you to reconnect. Moving the app to
 "In production" avoids that, still with the warning.
+
+## 5. Get alerts when JARVIS is closed
+
+Open **Automation → Alerts → Turn on** on each device, then **Send a test**. On an iPhone this only works in the copy on your Home Screen, not
+in Safari itself. Choose there what to be told about, and your quiet hours.
+
+## 6. Connect your Windows PC
+
+1. In JARVIS open **Devices → Pair a computer** and download the agent on the PC.
+2. Open it. It has no paid signing certificate, so Windows warns: choose **More info → Run anyway**.
+3. Type the pairing code, then choose which folders and apps JARVIS may use.
+
+It then runs in the background and starts when you sign in to Windows. Open the program again to change folders and apps, add workflows
+(such as `npm test` in a project folder), see what JARVIS did, pause it or unpair. To remove it, unpair, then delete
+`%LOCALAPPDATA%\JARVIS` and `%APPDATA%\JARVIS`.
 
 ## Siri, until there is an iPhone app
 
