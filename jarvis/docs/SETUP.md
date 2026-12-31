@@ -23,6 +23,12 @@ Open http://localhost:8787 and create your account using the setup code. Without
 
 ## 2. Put it online
 
+It is deployed at https://jarvis.alexis-stylianides10.workers.dev. Cloudflare rebuilds it, runs the tests, updates the database and
+publishes on every push to `claude/jarvis-development-1g7q0v` that changes `jarvis/`. To change a secret, open the `jarvis` Worker in the
+Cloudflare dashboard, then **Settings → Variables and Secrets**.
+
+To deploy to a different account instead:
+
 ```sh
 cd apps/worker
 npx wrangler d1 create jarvis          # copy the database_id it prints into wrangler.jsonc
@@ -41,7 +47,7 @@ Keep `CREDENTIALS_KEY` safe. If you change it, Google has to be connected again.
 Create a key at https://platform.claude.com/settings/keys and set a monthly spend limit while you are there.
 
 - Locally: `ANTHROPIC_API_KEY` in `.dev.vars`
-- Online: `cd apps/worker && npx wrangler secret put ANTHROPIC_API_KEY`
+- Online: add it as a secret named `ANTHROPIC_API_KEY` in the dashboard, or `cd apps/worker && npx wrangler secret put ANTHROPIC_API_KEY`
 
 Choose the model in Settings; the list comes from your own account. The default is `DEFAULT_MODEL` in `wrangler.jsonc`.
 If your account doesn't have it, JARVIS says so and you can pick another. The default, Opus 5.6, requires Anthropic to keep requests

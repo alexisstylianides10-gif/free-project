@@ -13,8 +13,7 @@
     {
       "binding": "DB",
       "database_name": "jarvis",
-      // Replaced by the id `wrangler d1 create jarvis` prints. See docs/SETUP.md.
-      "database_id": "00000000-0000-0000-0000-000000000000"
+      "database_id": "47d69d14-3263-47a7-9f17-2bc39b264b0f"
     }
   ],
   // Speech in and out. Always runs on your Cloudflare account, even in local development.
