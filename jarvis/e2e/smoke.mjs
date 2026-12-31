@@ -60,7 +60,7 @@ try {
     await page.getByLabel("Setup code").fill("e2e-code");
     await page.getByRole("button", { name: "Create account" }).click();
     await page.getByRole("heading", { name: /Good .*, Tony/ }).waitFor();
-    await page.waitForTimeout(700);
+    await page.waitForTimeout(2200);
     await shot("home");
   });
   await step("streams a reply and speaks it", async () => {
@@ -74,7 +74,7 @@ try {
     await page.getByRole("link", { name: "Settings", exact: true }).click();
     await page.getByLabel("Speed").selectOption("1.5");
     await page.waitForTimeout(400);
-    await page.getByLabel("AI model").locator("option", { hasText: "claude-sonnet-5-6" }).waitFor({ state: "attached" });
+    await page.getByLabel("AI model when typing").locator("option", { hasText: "claude-sonnet-5-6" }).waitFor({ state: "attached" });
     await page.getByRole("button", { name: "Hear the voice" }).click();
     await page.getByRole("link", { name: "Home", exact: true }).click(); // where the orb shows that it is speaking
     await page.locator(".state.speaking").waitFor();
@@ -82,7 +82,7 @@ try {
   });
   await step("runs a multi-step task and updates the dashboard live", async () => {
     await ask("Start a robotics project and add ordering servos");
-    await page.locator(".side").getByText("Order servos").waitFor();
+    await page.locator(".side.right").getByText("Order servos").waitFor();
     await page.getByText("Shall I add anything else").waitFor();
     await shot("steps");
   });
@@ -106,7 +106,7 @@ try {
     await phone.getByRole("button", { name: "Approve" }).waitFor();
     await page.getByText("Approve below").waitFor();
     await shot("approval"); await shot("phone-approval", phone);
-    assert.equal(await page.locator(".side").getByText("Order servos").count(), 1);
+    assert.equal(await page.locator(".side.right").getByText("Order servos").count(), 1);
     await ask("confirm");
     await page.getByText("Done: Delete this task").waitFor();
     await phone.getByText("Approved and done").waitFor();
@@ -181,7 +181,7 @@ try {
     const muted = await page.context().newPage();
     await muted.addInitScript(() => { navigator.mediaDevices.getUserMedia = async () => new AudioContext().createMediaStreamDestination().stream; });
     await muted.goto(URL_);
-    await muted.getByRole("button", { name: "Hands-free" }).click();
+    await muted.getByRole("button", { name: "Start talking" }).click();
     await muted.getByRole("alert").getByText("No sound at all").waitFor();
     await muted.close();
   });
@@ -200,7 +200,7 @@ try {
       const siri = await page.context().newPage(); // nothing has been tapped in it, as when a shortcut opens it
       if (strict) await siri.addInitScript(() => Object.defineProperty(AudioContext.prototype, "state", { get: () => "suspended" }));
       await siri.goto(`${URL_}/?listen`);
-      await siri.getByRole("button", { name: "End hands-free" }).waitFor();
+      await siri.getByRole("button", { name: "End conversation" }).waitFor();
       const tap = siri.getByRole("button", { name: "Tap to talk to JARVIS" });
       if (strict) await tap.click(); else await siri.getByText("Good evening, JARVIS.", { exact: true }).last().waitFor(); // it hears a sentence and sends it by itself
       assert.equal(await tap.count(), 0);
@@ -212,11 +212,11 @@ try {
     await app.goto(`${URL_}/settings`);
     await app.getByLabel("Listen when JARVIS opens").check();
     await app.goto(URL_);
-    const listening = app.getByRole("button", { name: "End hands-free" });
+    const listening = app.getByRole("button", { name: "End conversation" });
     await listening.waitFor();
     const turn = (hidden) => app.evaluate((h) => { Object.defineProperty(document, "hidden", { configurable: true, get: () => h }); document.dispatchEvent(new Event("visibilitychange")); }, hidden);
     await turn(true);
-    await app.getByRole("button", { name: "Hands-free", exact: true }).waitFor();
+    await app.getByRole("button", { name: "Start talking", exact: true }).waitFor();
     await turn(false);
     await listening.waitFor();
     await app.goto(`${URL_}/settings`);
@@ -226,7 +226,7 @@ try {
     await phone.getByRole("link", { name: "Devices" }).click();
     await phone.getByRole("button", { name: "Make a key" }).click();
     const key = await phone.locator(".copy code").filter({ hasText: "Bearer" }).innerText();
-    await phone.locator("h2", { hasText: "on iPhone" }).scrollIntoViewIfNeeded();
+    await phone.locator("h2", { hasText: "Hey Jarvis" }).scrollIntoViewIfNeeded();
     await shot("hey-jarvis", phone);
     const res = await fetch(`${URL_}/api/ask`, { method: "POST", headers: { Authorization: key, "Content-Type": "application/json" }, body: JSON.stringify({ text: "Good evening" }) });
     assert.match(await res.text(), /^Good evening\. All systems/);
@@ -262,10 +262,14 @@ try {
     writeFileSync(path.join(settings, "JARVIS/config.json"), JSON.stringify({ folders: [files], apps: [{ name: "Editor", path: "/bin/true" }], workflows: [{ name: "Run tests", command: "echo 12 tests passed", folder: files }] }));
     await page.getByRole("link", { name: "Devices", exact: true }).click();
     await page.getByRole("button", { name: "Pair a computer" }).click();
+    await page.getByRole("radio", { name: "Mac" }).click();
+    await page.getByText(/mac\.sh \| sh -s -- http:\/\/localhost:8799 \S+/).waitFor();
+    await shot("pairing-mac");
+    await page.getByRole("radio", { name: "Windows" }).click();
     const code = await page.locator(".code").innerText();
     await shot("pairing");
-    const agent = run(bin, [], root, { JARVIS_HOME: settings });
-    agent.stdin.write(`${URL_}\nStudy PC\n${code}\n`);
+    const agent = run(bin, ["pair", code, URL_], root, { JARVIS_HOME: settings }); // as the Mac installer starts it
+    agent.stdin.write("Study PC\n");
     await page.getByText("Finish choosing folders").waitFor();
     await page.getByText("Connected", { exact: true }).waitFor();
     await page.getByText("Run tests").waitFor();

@@ -33,7 +33,9 @@ export interface Step { tool: string; label: string; status: "running" | "done" 
 export interface Citation { url: string; title: string }
 /** Something only the user's own device can do, offered as a button. */
 export type ClientAction =
-  | { type: "call"; name: string; number: string }
+  | { type: "call"; name: string; number: string; alert?: boolean }
+  /** An app, message, FaceTime call, route or shortcut on the phone. `alert`: also send it to the phone as an alert. */
+  | { type: "phone"; url: string; label: string; alert?: boolean }
   | { type: "navigate"; path: string; label: string }
   | { type: "link"; url: string; label: string };
 

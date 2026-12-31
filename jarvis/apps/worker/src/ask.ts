@@ -28,7 +28,12 @@ export const askRoutes = new Hono<App>()
     const conversationId = recent ? key.conversation_id! : crypto.randomUUID();
     if (!recent) await c.env.DB.prepare("INSERT INTO conversations (id, user_id, title, created_at, updated_at) VALUES (?,?,?,?,?)").bind(conversationId, userId, input.data.text.replace(/\s+/g, " ").slice(0, 70), now, now).run();
     await c.env.DB.prepare("UPDATE ask_keys SET conversation_id = ?, last_used_at = ? WHERE user_id = ?").bind(conversationId, now, userId).run();
-    try { return c.text(speakable(await c.env.HUB.getByName(userId).ask(userId, conversationId, input.data.text, WAIT_MS)) || "Done."); } catch (error) {
+    const opens = c.req.query("open") !== undefined; // this kind of shortcut also opens what JARVIS sets up
+    try {
+      const { say, open } = await c.env.HUB.getByName(userId).ask(userId, conversationId, input.data.text, WAIT_MS, opens);
+      const words = speakable(say) || "Done.";
+      return opens ? c.json({ say: words, open }) : c.text(words);
+    } catch (error) {
       console.error(JSON.stringify({ event: "ask.failed", error: String(error) }));
       return c.text("Something went wrong on the server.", 500);
     }

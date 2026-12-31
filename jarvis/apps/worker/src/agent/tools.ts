@@ -5,6 +5,7 @@ import { createEvent, deleteEvent, getEvent, listEvents, searchContacts, updateE
 import { fromBase64 } from "../lib/crypto";
 import { clock } from "../lib/db";
 import { readFile } from "../lib/files";
+import { PHONE_APPS, phoneLink, type PhoneApp } from "../phone";
 import { createRoutine, getRoutine, listRoutines, updateRoutine } from "../routines";
 import { localToUtc, utcToLocal } from "../lib/time";
 import { MEMORY_CATEGORIES, PRIORITIES, TASK_STATUSES, type Routine, type Settings, type Status } from "../shared";
@@ -19,6 +20,8 @@ const localTask = <T extends { dueAt: number | null }>(t: T, ctx: ToolContext) =
 
 /** For addresses JARVIS opens or offers. */
 const website = z.url({ protocol: /^https?$/ }).max(2000);
+const alertPhone = z.boolean().default(false).describe("True only when the user is at a computer or asks for it on their phone: it is then also sent to the phone as an alert");
+const offered = (ctx: ToolContext, truth: string) => ({ status: ctx.opensItself ? `It opens on the phone by itself as soon as you have spoken, so don't mention a button. ${truth}` : `A button is on screen for the user to tap. ${truth}` });
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
 const dayNumbers = (days: readonly (typeof DAY_NAMES)[number][]) => days.map((d) => DAY_NAMES.indexOf(d));
 const timing = { time: clock.describe("Local time, HH:MM"), days: z.array(z.enum(DAY_NAMES)).min(1).max(7) };
@@ -159,9 +162,21 @@ export const TOOLS: Tool[] = [
   }),
   tool({
     name: "prepare_call", area: "contacts", level: 2, label: "Preparing a call",
-    description: "Offer a call button that opens the phone's own dialler. You cannot place calls: the user must tap it. Look the number up first; if several match, ask which.",
-    schema: z.object({ name: z.string().max(100), number: z.string().regex(/^\+?[\d\s().-]{3,25}$/) }),
-    async run(a, ctx) { ctx.offer({ type: "call", name: a.name, number: a.number.replace(/[^\d+]/g, "") }); return { status: "Call button shown. The call has not been placed." }; },
+    description: "Set up a phone call for the user, who starts it with one tap. Look the number up in contacts or memory first; if several match, ask which. If you don't have the number, ask for it and remember it.",
+    schema: z.object({ name: z.string().max(100), number: z.string().regex(/^\+?[\d\s().-]{3,25}$/), alert: alertPhone }),
+    async run(a, ctx) { ctx.offer({ type: "call", name: a.name, number: a.number.replace(/[^\d+]/g, ""), alert: a.alert }); return offered(ctx, "The call has not been placed."); },
+  }),
+  tool({
+    name: "use_phone", area: "contacts", level: 2, label: "Setting that up on your phone",
+    description: "Do something on the user's iPhone, which they start with one tap: open an app; write a text or WhatsApp message (they press send); start a FaceTime call; get directions; run one of their own Shortcuts by name, which is how to reach things such as alarms, timers, lights, focus modes, or apps not on the list.",
+    schema: z.object({ request: z.discriminatedUnion("do", [
+      z.object({ do: z.literal("open_app"), app: z.enum(Object.keys(PHONE_APPS) as [PhoneApp, ...PhoneApp[]]) }),
+      z.object({ do: z.literal("message"), name: z.string().max(100), to: z.string().regex(/^\+?[\d\s().-]{3,25}$/).describe("Phone number; for WhatsApp with the country code"), text: z.string().max(2000), with: z.enum(["Messages", "WhatsApp"]).default("Messages") }),
+      z.object({ do: z.literal("facetime"), name: z.string().max(100), to: z.union([z.email(), z.string().regex(/^\+?[\d\s().-]{3,25}$/)]).describe("Phone number or Apple account email"), audio: z.boolean().default(false).describe("True for sound only") }),
+      z.object({ do: z.literal("directions"), destination: z.string().min(1).max(300) }),
+      z.object({ do: z.literal("shortcut"), shortcut: z.string().min(1).max(100).describe("Its exact name in the Shortcuts app"), input: z.string().max(1000).optional() }),
+    ]), alert: alertPhone }),
+    async run(a, ctx) { ctx.offer({ type: "phone", ...phoneLink(a.request), alert: a.alert }); return offered(ctx, "Nothing has been opened, sent or started, and you will not hear whether it worked."); },
   }),
 
   // ── Tasks, projects, reminders ──────────────────────────

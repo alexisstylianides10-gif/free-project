@@ -1,4 +1,4 @@
-// The JARVIS agent lets JARVIS do a short list of things on this Windows computer, within limits set here and enforced here.
+// The JARVIS agent lets JARVIS do a short list of things on this computer, within limits set here and enforced here.
 package main
 
 import (
@@ -19,10 +19,12 @@ import (
 	"time"
 )
 
+const maxApps = 250
+
 var defaultServer = "https://jarvis.alexis-stylianides10.workers.dev"
 
 func main() {
-	args := append(os.Args[1:], "", "")
+	args := append(os.Args[1:], "", "", "")
 	switch args[0] {
 	case "run": // the background process
 		run(args[1])
@@ -31,7 +33,11 @@ func main() {
 			restart(&c)
 		}
 	default:
-		if err := menu(bufio.NewReader(os.Stdin)); err != nil && !errors.Is(err, io.EOF) {
+		var code, address string
+		if args[0] == "pair" { // the Mac installer passes these on
+			code, address = args[1], args[2]
+		}
+		if err := menu(bufio.NewReader(os.Stdin), code, address); err != nil && !errors.Is(err, io.EOF) {
 			fmt.Println("\nSomething went wrong:", err)
 			fmt.Println("Press Enter to close.")
 			bufio.NewReader(os.Stdin).ReadString('\n')
@@ -45,7 +51,7 @@ func restart(c *Config) error {
 	if err != nil {
 		return err
 	}
-	exe := filepath.Join(installDir(), "jarvis-agent.exe")
+	exe := filepath.Join(installDir(), agentFile)
 	if !strings.EqualFold(self, exe) {
 		if err := os.MkdirAll(installDir(), 0o755); err != nil {
 			return err
@@ -68,6 +74,25 @@ func restart(c *Config) error {
 		return err
 	}
 	return startAtSignIn(exe)
+}
+
+// typedPath reads a path as people give it: in quotes, or dragged into a Mac's Terminal, which puts a backslash before each space.
+func typedPath(s string) string {
+	s = strings.TrimSpace(s)
+	if len(s) > 1 && (s[0] == '"' || s[0] == '\'') && s[len(s)-1] == s[0] {
+		return s[1 : len(s)-1]
+	}
+	if filepath.Separator == '\\' {
+		return s
+	}
+	var out strings.Builder
+	for i := 0; i < len(s); i++ {
+		if s[i] == '\\' && i+1 < len(s) {
+			i++
+		}
+		out.WriteByte(s[i])
+	}
+	return out.String()
 }
 
 func ask(in *bufio.Reader, prompt string) (string, error) {
@@ -113,15 +138,21 @@ func checkServer(s string) (string, error) {
 	return u.Scheme + "://" + u.Host, nil
 }
 
-func pair(in *bufio.Reader, c *Config) error {
+func pair(in *bufio.Reader, c *Config, code, address string) error {
 	fmt.Println("\nThis connects this computer to JARVIS. You choose which folders and apps it may use.")
 	fmt.Println("Nothing outside them can be touched, and moving, deleting, writing and running always wait for your approval.")
-	fmt.Println("\nIn JARVIS open Devices, choose \"Pair a computer\", and type the code here.")
+	if code == "" {
+		fmt.Println("\nIn JARVIS open Devices, choose \"Pair a computer\", and type the code here.")
+	}
 	for c.Token == "" {
-		server, err := ask(in, "\nJARVIS address ["+defaultServer+"]: ")
-		if err != nil {
-			return err
+		server, given := address, code
+		var err error
+		if code == "" {
+			if server, err = ask(in, "\nJARVIS address ["+defaultServer+"]: "); err != nil {
+				return err
+			}
 		}
+		code, address = "", "" // if they don't work, the next try asks
 		if server, err = checkServer(cmpOr(server, defaultServer)); err != nil {
 			fmt.Println(err)
 			continue
@@ -131,11 +162,12 @@ func pair(in *bufio.Reader, c *Config) error {
 		if err != nil {
 			return err
 		}
-		code, err := ask(in, "Pairing code: ")
-		if err != nil {
-			return err
+		if given == "" {
+			if given, err = ask(in, "Pairing code: "); err != nil {
+				return err
+			}
 		}
-		token, err := claim(server, code, cmpOr(name, cmpOr(host, "My computer")))
+		token, err := claim(server, given, cmpOr(name, cmpOr(host, "My computer")))
 		if err != nil {
 			fmt.Println(err)
 			continue
@@ -155,10 +187,10 @@ func pair(in *bufio.Reader, c *Config) error {
 		}
 	}
 	if len(c.Apps) == 0 {
-		fmt.Println("\nWhich apps may JARVIS open? You can add any app from the Start menu later.")
-		common := []string{"notepad", "calculator", "google chrome", "microsoft edge", "firefox", "word", "excel", "powerpoint", "outlook", "visual studio code", "spotify"}
-		for _, a := range startMenu() {
-			if slices.Contains(common, strings.ToLower(a.Name)) && !c.hasApp(a.Name) && yes(in, "  "+a.Name) {
+		fmt.Println("\nWhich apps may JARVIS open? It can only open them, not work inside them. You can change this later.")
+		all := yes(in, "  Every app in the "+appList)
+		for _, a := range installedApps() {
+			if len(c.Apps) < maxApps && !c.hasApp(a.Name) && (all || slices.Contains(commonApps, strings.ToLower(a.Name)) && yes(in, "  "+a.Name)) {
 				c.Apps = append(c.Apps, a)
 			}
 		}
@@ -196,17 +228,17 @@ func edit[T any](in *bufio.Reader, title string, list []T, show func(T) string, 
 	}
 }
 
-func menu(in *bufio.Reader) error {
+func menu(in *bufio.Reader, code, address string) error {
 	c, err := loadConfig()
 	if err != nil {
 		return err
 	}
 	fmt.Println("JARVIS agent " + version)
 	if c.Token == "" {
-		if err := pair(in, &c); err != nil {
+		if err := pair(in, &c, code, address); err != nil {
 			return err
 		}
-		fmt.Println("\nDone. JARVIS runs quietly in the background and starts when you sign in to Windows.")
+		fmt.Println("\nDone. JARVIS runs quietly in the background and starts when you sign in to " + system + ".")
 	} else if c.Instance != "" {
 		if err := restart(&c); err != nil { // a newer download takes over from the old one
 			return err
@@ -228,7 +260,7 @@ func menu(in *bufio.Reader) error {
 		// The background process may have found that it was unpaired.
 		if now, err := loadConfig(); err == nil && now.Token == "" {
 			fmt.Println(errUnpaired)
-			return menu(in)
+			return menu(in, "", "")
 		}
 		switch choice {
 		case "1":
@@ -274,13 +306,13 @@ func menu(in *bufio.Reader) error {
 }
 
 func chooseApp(in *bufio.Reader, c Config) (App, error) {
-	text, err := ask(in, "App name, or the full path of an .exe: ")
+	text, err := ask(in, appExample)
 	if err != nil || text == "" {
 		return App{}, errors.New("Nothing added")
 	}
-	text = strings.Trim(text, `"`)
+	text = typedPath(text)
 	if filepath.IsAbs(text) {
-		if info, err := os.Stat(text); err != nil || info.IsDir() || ext(text) != ".exe" && ext(text) != ".lnk" {
+		if info, err := os.Stat(text); err != nil || info.IsDir() != (appKind == ".app") || ext(text) != appKind && ext(text) != ".lnk" {
 			return App{}, errors.New("That is not an app")
 		}
 		name := strings.TrimSuffix(filepath.Base(text), filepath.Ext(text))
@@ -290,13 +322,13 @@ func chooseApp(in *bufio.Reader, c Config) (App, error) {
 		return App{name, text}, nil
 	}
 	var fits []App
-	for _, a := range startMenu() {
+	for _, a := range installedApps() {
 		if strings.Contains(strings.ToLower(a.Name), strings.ToLower(text)) && !c.hasApp(a.Name) && len(fits) < 15 {
 			fits = append(fits, a)
 		}
 	}
 	if len(fits) == 0 {
-		return App{}, errors.New("The Start menu has no such app")
+		return App{}, errors.New("The " + appList + " has no such app")
 	}
 	for i, a := range fits {
 		fmt.Printf("  %d. %s\n", i+1, a.Name)
@@ -323,7 +355,7 @@ func newWorkflow(in *bufio.Reader, c Config) (Workflow, error) {
 	if w.Folder, err = ask(in, "Folder to run it in: "); err != nil {
 		return w, err
 	}
-	w.Folder = strings.Trim(w.Folder, `"`)
+	w.Folder = typedPath(w.Folder)
 	if info, err := os.Stat(w.Folder); err != nil || !info.IsDir() || !filepath.IsAbs(w.Folder) {
 		return w, errors.New("There is no such folder")
 	}

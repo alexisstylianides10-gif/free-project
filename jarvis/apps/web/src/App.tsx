@@ -9,6 +9,7 @@ import { Conversations } from "./pages/Conversations";
 import { Calendar, Contacts, Emails } from "./pages/Google";
 import { Memories, Projects, Research, Tasks } from "./pages/Records";
 import { Settings } from "./pages/Settings";
+import { Orb } from "./Orb";
 import { SignIn } from "./pages/SignIn";
 import { startWorker } from "./push";
 import { jarvis, useJarvis } from "./store";
@@ -45,7 +46,7 @@ export function App() {
   }, [user?.id]);
   setZone(user?.settings.timezone);
   const toast = alert && <div className="toast" role="alert"><span>{alert}</span><button aria-label="Dismiss" onClick={() => jarvis.alert(null)}><X /></button></div>;
-  if (user === undefined) return <div className="boot"><img src="/icon.svg" alt="" />{toast}</div>;
+  if (user === undefined) return <div className="boot"><Orb state="thinking" />{toast}</div>;
   if (!user) return <><SignIn />{toast}</>;
   const unread = notifications.filter((n) => !n.readAt).length;
   return <div className="shell">

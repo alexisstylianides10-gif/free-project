@@ -16,6 +16,17 @@ import (
 	"golang.org/x/sys/windows/registry"
 )
 
+const (
+	system     = "Windows"
+	agentFile  = "jarvis-agent.exe"
+	appKind    = ".exe"
+	appExample = "App name, or the full path of an .exe: "
+	appList    = "Start menu"
+	folderLike = "C:\\Users\\you\\Documents"
+)
+
+var commonApps = []string{"notepad", "calculator", "google chrome", "microsoft edge", "firefox", "word", "excel", "powerpoint", "outlook", "visual studio code", "spotify"}
+
 const runKey = `Software\Microsoft\Windows\CurrentVersion\Run`
 
 func settingsRoot() string { return os.Getenv("APPDATA") }
@@ -34,8 +45,8 @@ func suggestedFolders() []string {
 	return out
 }
 
-// startMenu lists what the Start menu offers, by name.
-func startMenu() []App {
+// installedApps lists what the Start menu offers, by name.
+func installedApps() []App {
 	out := []App{}
 	for _, root := range []string{os.Getenv("APPDATA"), os.Getenv("ProgramData")} {
 		filepath.WalkDir(filepath.Join(root, `Microsoft\Windows\Start Menu\Programs`), func(path string, d os.DirEntry, err error) error {

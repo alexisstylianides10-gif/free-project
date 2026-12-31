@@ -12,6 +12,8 @@ export interface ToolContext {
   citations: Citation[];
   /** Offers something for the user to tap on their own device. */
   offer(action: ClientAction): void;
+  /** Whether what is offered opens without a tap: the user spoke to their iPhone, and its shortcut opens it. */
+  opensItself?: boolean;
 }
 
 export interface Tool<S extends z.ZodType = z.ZodType> {

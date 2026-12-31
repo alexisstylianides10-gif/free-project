@@ -11,7 +11,7 @@ import { push } from "./lib/push";
 import { nextOccurrence } from "./lib/time";
 import { checkGoogle, deadlines, gather, isQuiet, nextDeadline, unsaid, watching } from "./proactive";
 import { getRoutine, NOTHING_NEW, planRoutines, routinePrompt } from "./routines";
-import type { HubEvent, Message, MessageMeta, Notification, Routine, Step, User } from "./shared";
+import type { ClientAction, HubEvent, Message, MessageMeta, Notification, Routine, Step, User } from "./shared";
 
 const WATCHDOG_MS = 20_000;
 /** Deliberately narrow: a bare "yes" may be answering a different question. */
@@ -20,7 +20,7 @@ const REJECT = /^(jarvis[, ]+)?(no[, ]+)?(cancel( that| it)|reject( it| that)?|d
 
 /** Longer than this with nobody watching, and the user is told when the answer is ready. */
 const LONG_RUN_MS = 20_000;
-const names = z.array(z.string().max(260)).max(100);
+const names = z.array(z.string().max(260)).max(300);
 const fromComputer = z.union([
   z.object({ type: z.literal("hello"), abilities: z.object({ folders: names, apps: names, workflows: names, version: z.string().max(40), platform: z.string().max(80) }) }),
   z.object({ type: z.literal("result"), id: z.string(), ok: z.boolean(), data: z.unknown().optional(), error: z.string().max(1000).optional() }),
@@ -31,7 +31,8 @@ interface ActiveRun { id: string; abort: AbortController; done: Promise<unknown>
 /** What a spoken turn needs, gathered while the user is still talking. */
 interface Prepared { user: User; context: RunContext; allowed: boolean; exists: boolean }
 /** `say` hears the reply as it is written. `saved` is whatever must be in the database before the run can be. */
-interface How { routine?: Routine; voice?: boolean; context?: Promise<RunContext>; saved?: Promise<unknown>; say?: (delta: string) => void }
+/** `offered`, when given, collects what a phone shortcut should open. */
+interface How { offered?: ClientAction[]; routine?: Routine; voice?: boolean; context?: Promise<RunContext>; saved?: Promise<unknown>; say?: (delta: string) => void }
 export interface ChatResult { runId: string; reply: string }
 
 /**
@@ -229,13 +230,16 @@ export class UserHub extends DurableObject<Env> {
    * A question by voice from a phone that may be locked. It can't approve anything: whoever is near the phone could say "confirm".
    * If the answer takes longer than `waitMs` the work goes on, and the usual alert says when it is ready.
    */
-  async ask(userId: string, conversationId: string, text: string, waitMs: number): Promise<string> {
-    if (CONFIRM.test(text.trim()) && await this.solePending(userId, conversationId)) return "For that I need you to open JARVIS and approve it there.";
+  async ask(userId: string, conversationId: string, text: string, waitMs: number, opens: boolean): Promise<{ say: string; open: string }> {
+    if (CONFIRM.test(text.trim()) && await this.solePending(userId, conversationId)) return { say: "For that I need you to open JARVIS and approve it there.", open: "" };
     await this.stop(conversationId);
     const [user] = await Promise.all([this.user(userId), this.addMessage(userId, conversationId, "user", "text", text)]);
     this.broadcast({ type: "changed", what: "conversations" });
-    const { reply } = await this.start(user, conversationId, { voice: true, context: loadContext(this.env, user, conversationId, text) });
-    return Promise.race([reply, new Promise<string>((r) => setTimeout(r, waitMs, "I'm still working on that. The answer will be in JARVIS."))]);
+    const offered: ClientAction[] = [];
+    const { reply } = await this.start(user, conversationId, { voice: true, context: loadContext(this.env, user, conversationId, text), ...(opens && { offered }) });
+    const say = await Promise.race([reply, new Promise<string>((r) => setTimeout(r, waitMs, "I'm still working on that. The answer will be in JARVIS."))]);
+    const first = offered.find((a) => a.type !== "navigate");
+    return { say, open: !first ? "" : first.type === "call" ? `tel:${first.number}` : first.url };
   }
 
   private async start(user: User, conversationId: string, how: How = {}) {
@@ -254,7 +258,7 @@ export class UserHub extends DurableObject<Env> {
     return { id, reply };
   }
 
-  private async drive(user: User, conversationId: string, runId: string, signal: AbortSignal, { routine, voice, context, saved, say }: How): Promise<string> {
+  private async drive(user: User, conversationId: string, runId: string, signal: AbortSignal, { routine, voice, context, saved, say, offered }: How): Promise<string> {
     const started = Date.now();
     let held = 0;
     let steps: Step[] = [], status: "completed" | "failed" | "stopped" = "completed", error: string | null = null, reply = "", tokens = [0, 0];
@@ -270,7 +274,9 @@ export class UserHub extends DurableObject<Env> {
             .bind(a.id, user.id, conversationId, runId, a.tool, args, a.title, JSON.stringify(a.details), a.createdAt, a.expiresAt).run();
           this.broadcast({ type: "approval", approval: { ...a, status: "pending", result: null } });
         },
-      }, signal, { voice, context: await context });
+      }, signal, { voice, context: await context, opensItself: Boolean(offered) });
+      if (!result.tainted) offered?.push(...result.meta.actions ?? []);
+      for (const a of result.meta.actions ?? []) if (a.type !== "navigate" && a.type !== "link" && a.alert) await this.notify(user, { title: a.type === "call" ? `Call ${a.name}` : a.label, body: "Tap, then press the button.", path: `/conversations?id=${conversationId}` }, true);
       await saved;
       status = result.stopped ? "stopped" : "completed";
       tokens = [result.inputTokens, result.outputTokens];

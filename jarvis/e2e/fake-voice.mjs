@@ -2,7 +2,9 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
 
 export default class extends WorkerEntrypoint {
-  async run(model, input) {
+  async run(model, input, options) {
+    // An open line cannot cross between Workers, so here the app falls back to its slower way. test/live.test.ts covers the live one.
+    if (options?.websocket) return new Response("no live line", { status: 501 });
     if (model.includes("nova")) {
       const bytes = (await new Response(input.audio.body).arrayBuffer()).byteLength;
       return { results: { channels: [{ alternatives: [{ transcript: bytes > 1000 ? "Good evening, JARVIS." : "" }] }] } };

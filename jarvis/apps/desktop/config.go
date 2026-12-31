@@ -5,11 +5,10 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 )
 
-const version = "1.0"
+const version = "1.1"
 
 type App struct {
 	Name string `json:"name"`
@@ -28,7 +27,7 @@ type Workflow struct {
 type Config struct {
 	Server    string     `json:"server"`
 	Name      string     `json:"name"`
-	Token     string     `json:"token"` // encrypted for this Windows user
+	Token     string     `json:"token"` // encrypted for this Windows user; on a Mac it is in the keychain
 	Folders   []string   `json:"folders"`
 	Apps      []App      `json:"apps"`
 	Workflows []Workflow `json:"workflows"`
@@ -81,9 +80,9 @@ func inside(folder, path string) bool {
 
 // checkFolder decides whether a folder may be opened up to JARVIS at all.
 func checkFolder(path string) (string, error) {
-	path = filepath.Clean(strings.Trim(strings.TrimSpace(path), `"`))
+	path = filepath.Clean(typedPath(path))
 	if !filepath.IsAbs(path) {
-		return "", errors.New("Give the full path, like C:\\Users\\you\\Documents")
+		return "", errors.New("Give the full path, like " + folderLike)
 	}
 	real, err := filepath.EvalSymlinks(path)
 	if err != nil {

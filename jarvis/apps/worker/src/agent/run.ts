@@ -25,7 +25,7 @@ export interface RunHooks {
   approval(approval: Omit<Approval, "status" | "result"> & { args: string }): Promise<void>;
   changed(t: Tool): void;
 }
-export interface RunResult { text: string; meta: MessageMeta; stopped: boolean; inputTokens: number; outputTokens: number }
+export interface RunResult { text: string; meta: MessageMeta; stopped: boolean; tainted: boolean; inputTokens: number; outputTokens: number }
 
 export async function claude(env: Env, apiKey?: string): Promise<Anthropic> {
   apiKey ??= await claudeKey(env);
@@ -133,7 +133,7 @@ export function publicMessage(error: unknown): string {
   return "Something went wrong on the server. The details are in its logs.";
 }
 
-export async function runAgent(env: Env, user: User, conversationId: string, runId: string, hooks: RunHooks, signal: AbortSignal, { voice = false, context }: { voice?: boolean; context?: RunContext } = {}): Promise<RunResult> {
+export async function runAgent(env: Env, user: User, conversationId: string, runId: string, hooks: RunHooks, signal: AbortSignal, { voice = false, context, opensItself }: { voice?: boolean; context?: RunContext; opensItself?: boolean } = {}): Promise<RunResult> {
   const { client, memories, google, messages: before } = context ?? await loadContext(env, user, conversationId);
   let messages = [...before];
   const researchAllowed = user.settings.permissions.research > 0;
@@ -147,7 +147,7 @@ export async function runAgent(env: Env, user: User, conversationId: string, run
   const step = (s: Step) => { steps.push(s); hooks.steps(steps); return s; };
   const settle = (s: Step, status: Step["status"]) => { s.status = status; hooks.steps(steps); };
   const finish = (stopped: boolean): RunResult => ({
-    text: text.trim(), stopped, inputTokens, outputTokens,
+    text: text.trim(), stopped, tainted, inputTokens, outputTokens,
     meta: { ...(steps.length ? { steps } : {}), ...(citations.size ? { citations: [...citations.values()] } : {}), ...(approvalIds.length ? { approvalIds } : {}), ...(actions.length ? { actions } : {}), ...(stopped ? { stopped } : {}) },
   });
 
@@ -237,7 +237,7 @@ export async function runAgent(env: Env, user: User, conversationId: string, run
       try {
         if (signal.aborted) throw new ToolError("Stopped by the user before this ran");
         if (!t) throw new ToolError("There is no such tool");
-        const ctx: ToolContext = { env, user, conversationId, tainted, citations: [...citations.values()], offer: (a) => actions.push(a) };
+        const ctx: ToolContext = { env, user, conversationId, tainted, citations: [...citations.values()], offer: (a) => actions.push(a), opensItself: opensItself && !tainted };
         const outcome = await execute(t, call.input, ctx, false);
         if ("held" in outcome) {
           const now = Date.now(), id = crypto.randomUUID();

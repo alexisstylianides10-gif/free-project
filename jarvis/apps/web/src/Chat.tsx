@@ -1,4 +1,4 @@
-import { ArrowUp, Check, CircleAlert, ExternalLink, Hourglass, Loader2, Mic, Phone, Square, X } from "lucide-react";
+import { ArrowUp, Check, CircleAlert, ExternalLink, Hourglass, Loader2, Mic, Phone, Smartphone, Square, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import { useNavigate } from "react-router-dom";
@@ -34,7 +34,9 @@ export function ApprovalCard({ approval: a }: { approval: Approval }) {
 function Action({ action }: { action: ClientAction }) {
   const go = useNavigate();
   return action.type === "call"
-    ? <a className="button" href={`tel:${action.number}`}><Phone />Call {action.name}</a>
+    ? <a className="button primary" href={`tel:${action.number}`}><Phone />Call {action.name}</a>
+    : action.type === "phone"
+    ? <a className="button primary" href={action.url}><Smartphone />{action.label}{!/iPhone|iPad/.test(navigator.userAgent) && <small>on your iPhone</small>}</a>
     : action.type === "link"
       ? <a className="button" href={action.url} target="_blank" rel="noreferrer noopener" title={action.url}><ExternalLink />{action.label}<small>{new URL(action.url).hostname}</small></a>
       : <button onClick={() => void go(action.path)}>Open {action.label}</button>;
@@ -57,14 +59,15 @@ function Bubble({ m }: { m: Message }) {
 }
 
 export function Transcript() {
-  const { messages, live, conversationId, sending } = useJarvis();
+  const { messages, live, conversationId, sending, heard } = useJarvis();
   const run = conversationId ? live[conversationId] : undefined;
   const end = useRef<HTMLDivElement>(null), stick = useRef(true);
   const onScroll = (e: React.UIEvent<HTMLDivElement>) => { const t = e.currentTarget; stick.current = t.scrollHeight - t.scrollTop - t.clientHeight < 80; };
   useEffect(() => { stick.current = true; }, [conversationId]);
-  useEffect(() => { if (stick.current) end.current?.scrollIntoView({ block: "end" }); }, [messages, run?.text, run?.steps]);
+  useEffect(() => { if (stick.current) end.current?.scrollIntoView({ block: "end" }); }, [messages, run?.text, run?.steps, heard]);
   return <div className="transcript" onScroll={onScroll} role="log" aria-label="Conversation">
     {messages.map((m) => <Bubble key={m.id} m={m} />)}
+    {heard && <div className="said hearing">{heard}</div>}
     {(run || sending) && <article className="reply live">
       {run?.steps.length ? <Steps steps={run.steps} /> : null}
       {run?.text ? <Prose>{run.text}</Prose> : !run?.steps.length && <span className="dots" aria-label="Thinking"><i /><i /><i /></span>}
@@ -100,8 +103,9 @@ export function Composer({ autoFocus }: { autoFocus?: boolean }) {
   </form>;
 }
 
-export const HandsFree = () => {
+/** Starts and ends a live conversation. */
+export const Talk = () => {
   const { mic } = useJarvis();
   const on = mic === "handsfree";
-  return <button className={cx("chip", on && "on")} aria-pressed={on} title="Keeps listening while this page is open" onClick={() => (on ? jarvis.mic.close() : jarvis.listen("handsfree"))}>{on ? <X /> : <Mic />}{on ? "End hands-free" : "Hands-free"}</button>;
+  return <button className={cx("chip", on && "on")} aria-pressed={on} title="Just talk. Interrupt whenever you like, and say goodbye to hang up." onClick={() => (on ? jarvis.mic.close() : jarvis.listen("handsfree"))}>{on ? <X /> : <Mic />}{on ? "End conversation" : "Start talking"}</button>;
 };

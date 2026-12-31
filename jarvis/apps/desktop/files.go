@@ -29,9 +29,9 @@ func set(words string) map[string]bool {
 }
 
 var (
-	// Kinds that only ever open in a viewer or editor. Anything Windows would run is left out.
+	// Kinds that only ever open in a viewer or editor. Anything the system would run is left out.
 	documents = set(".txt .md .csv .json .log .pdf .doc .docx .xls .xlsx .ppt .pptx .odt .ods .odp .rtf .png .jpg .jpeg .gif .webp .bmp .svg .heic .mp3 .wav .m4a .flac .mp4 .mov .mkv .avi .webm .htm .html")
-	programs  = set(".exe .dll .com .scr .pif .cpl .sys .bat .cmd .ps1 .psm1 .psd1 .vbs .vbe .jse .wsf .wsh .hta .msi .msp .msix .appx .reg .lnk .url .scf .inf .jar .iso .img .vhd .vhdx .library-ms .search-ms .settingcontent-ms .application .appref-ms .docm .xlsm .pptm .dotm .xltm .xlam")
+	programs  = set(".exe .dll .com .scr .pif .cpl .sys .bat .cmd .ps1 .psm1 .psd1 .vbs .vbe .jse .wsf .wsh .hta .msi .msp .msix .appx .reg .lnk .url .scf .inf .jar .iso .img .vhd .vhdx .library-ms .search-ms .settingcontent-ms .application .appref-ms .docm .xlsm .pptm .dotm .xltm .xlam .app .command .tool .sh .zsh .bash .scpt .scptd .applescript .workflow .action .plist .pkg .mpkg .dmg .terminal .webloc .inetloc .fileloc .mobileconfig")
 	secrets   = set(".pem .key .pfx .p12 .ppk .kdbx .jks .keystore .ovpn .rdp")
 )
 
@@ -90,7 +90,7 @@ func plain(err error) error {
 	case errors.Is(err, fs.ErrExist):
 		return errors.New("Something with that name is already there")
 	case errors.Is(err, fs.ErrPermission):
-		return errors.New("Windows did not allow it. The file may be open in another program")
+		return errors.New(system + " did not allow it. The file may be open in another program")
 	}
 	var pe *fs.PathError
 	if errors.As(err, &pe) {
@@ -194,7 +194,7 @@ func (c Config) write(path, content string, replace bool) (any, error) {
 	}
 	defer p.root.Close()
 	if programs[ext(path)] {
-		return nil, errors.New("I don't write programs or Windows scripts")
+		return nil, errors.New("I don't write programs or scripts")
 	}
 	if info, err := p.root.Stat(p.rel); err == nil {
 		if !replace {

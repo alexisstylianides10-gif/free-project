@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import type { Conversation } from "@shared";
 import { api } from "../api";
-import { Composer, HandsFree, Transcript } from "../Chat";
+import { Composer, Talk, Transcript } from "../Chat";
 import { jarvis, useJarvis, useResource } from "../store";
 import { ago, cx, Load } from "../ui";
 
@@ -29,7 +29,7 @@ export function Conversations() {
     <section className="thread">
       <button className="link only-small" onClick={() => setReading(false)}>All conversations</button>
       {messages.length || conversationId ? <Transcript /> : <div className="empty grow">Start by typing or speaking below.</div>}
-      <div className="dock"><div className="chips"><HandsFree /></div><Composer /></div>
+      <div className="dock"><div className="chips"><Talk /></div><Composer /></div>
     </section>
   </div>;
 }

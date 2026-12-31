@@ -32,6 +32,7 @@ function MicrophoneTest() {
   </>;
 }
 
+const ABOUT_VOICE: Partial<Record<(typeof VOICES)[number], string>> = { draco: "British man", pandora: "British woman", hyperion: "Australian man", theia: "Australian woman" };
 export function Settings() {
   const { user, status } = useJarvis(), s = user!.settings;
   const [params, setParams] = useSearchParams();
@@ -55,14 +56,15 @@ export function Settings() {
     </section>
     <section className="panel"><h2>Voice and manner</h2>
       <label className="setting"><strong>Speak replies aloud</strong><input type="checkbox" checked={s.speakReplies} onChange={(e) => { if (!e.target.checked) jarvis.hush(); void jarvis.saveSettings({ speakReplies: e.target.checked }); }} /></label>
-      <label className="setting"><strong>Voice</strong><select aria-label="Voice" value={s.voice} onChange={(e) => void jarvis.saveSettings({ voice: e.target.value as (typeof VOICES)[number] })}>{VOICES.map((v) => <option key={v} value={v}>{v[0]!.toUpperCase() + v.slice(1)}{(v === "draco" || v === "pandora") && " (British)"}</option>)}</select></label>
-      <label className="setting"><strong>Speed</strong><select value={s.speed} onChange={(e) => void jarvis.saveSettings({ speed: Number(e.target.value) })}>{[0.8, 0.9, 1, 1.1, 1.2, 1.35, 1.5].map((v) => <option key={v} value={v}>{v}×</option>)}</select></label>
+      <label className="setting"><strong>Voice</strong><select aria-label="Voice" value={s.voice} onChange={(e) => void jarvis.saveSettings({ voice: e.target.value as (typeof VOICES)[number] })}>{VOICES.map((v) => <option key={v} value={v}>{v[0]!.toUpperCase() + v.slice(1)}{ABOUT_VOICE[v] && `, ${ABOUT_VOICE[v]}`}</option>)}</select></label>
+      <label className="setting"><strong>Speed</strong><select value={s.speed} onChange={(e) => void jarvis.saveSettings({ speed: Number(e.target.value) })}>{[...new Set([0.9, 1, 1.15, 1.25, 1.35, 1.5, s.speed])].sort().map((v) => <option key={v} value={v}>{v}×</option>)}</select></label>
       <MicrophoneTest />
-      <label className="setting"><div><strong>Listen when JARVIS opens</strong><small>On this device. Starts hands-free each time JARVIS comes up, and stops when you leave it.</small></div><input type="checkbox" defaultChecked={listensOnOpen()} onChange={(e) => setListensOnOpen(e.target.checked)} /></label>
-      <div className="setting"><strong>Try the voice</strong><button onClick={() => { jarvis.speaker.unlock(); jarvis.hush(); jarvis.speaker.say("Good evening. All systems are at your disposal."); }}>Hear the voice</button></div>
+      <label className="setting"><div><strong>Listen when JARVIS opens</strong><small>On this device. Starts a conversation each time JARVIS comes up, and stops when you leave it.</small></div><input type="checkbox" defaultChecked={listensOnOpen()} onChange={(e) => setListensOnOpen(e.target.checked)} /></label>
+      <div className="setting"><strong>Try the voice</strong><button onClick={() => { jarvis.speaker.unlock(); jarvis.hush(); jarvis.speaker.say("Right, everything's running and nothing is on fire. What are we building today?"); }}>Hear the voice</button></div>
       <label className="setting"><div><strong>Call me</strong><small>How JARVIS addresses you</small></div><input key={s.addressAs} defaultValue={s.addressAs} maxLength={40} placeholder={user!.name} onBlur={(e) => e.target.value !== s.addressAs && void jarvis.saveSettings({ addressAs: e.target.value })} /></label>
       <label className="setting"><strong>Time zone</strong><select value={s.timezone} onChange={(e) => void jarvis.saveSettings({ timezone: e.target.value })}>{[...new Set([s.timezone, "UTC", ...Intl.supportedValuesOf("timeZone")])].map((z) => <option key={z}>{z}</option>)}</select></label>
-      <label className="setting"><div><strong>AI model</strong><small>{models.error ?? "Larger models reason better, cost more and answer slower"}</small></div><select value={s.model} onChange={(e) => void jarvis.saveSettings({ model: e.target.value })}>{[...new Set([s.model, ...(models.data ?? [])])].map((m) => <option key={m}>{m}</option>)}</select></label>
+      <label className="setting"><div><strong>AI model when talking</strong><small>{models.error ?? "Haiku answers fastest, so live conversation uses it"}</small></div><select value={s.voiceModel} onChange={(e) => void jarvis.saveSettings({ voiceModel: e.target.value })}>{[...new Set([s.voiceModel, ...(models.data ?? [])])].map((m) => <option key={m}>{m}</option>)}</select></label>
+      <label className="setting"><div><strong>AI model when typing</strong><small>{models.error ?? "Larger models reason better, cost more and answer slower"}</small></div><select value={s.model} onChange={(e) => void jarvis.saveSettings({ model: e.target.value })}>{[...new Set([s.model, ...(models.data ?? [])])].map((m) => <option key={m}>{m}</option>)}</select></label>
     </section>
     <section className="panel"><h2>Activity log</h2><p className="muted">Every action JARVIS took or was refused.</p>
       <Load of={activity} empty="Nothing yet.">{(list) => <ul className="lines scroll">{list.map((a, i) => <li key={i}><span className={cx("dot", a.outcome === "ok" ? "ok" : a.outcome === "failed" ? "bad" : "")} /><span>{a.action.replace(/[._]/g, " ")} <small>{a.outcome}{a.detail && `: ${a.detail}`}</small></span><span className="when">{ago(a.createdAt)}</span></li>)}</ul>}</Load>

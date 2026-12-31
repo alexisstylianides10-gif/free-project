@@ -47,7 +47,7 @@ export class LiveSession<Prepared> {
     this.rest();
     void this.mouth().catch(() => {}); // ready before it is needed
     try {
-      const res = await this.env.AI.run(this.env.LISTEN_MODEL, { encoding: "linear16", sample_rate: "16000", eot_threshold: "0.7", eot_timeout_ms: "1800", keyterm: "JARVIS" }, { websocket: true });
+      const res = await this.env.AI.run(this.env.LISTEN_MODEL, { encoding: "linear16", sample_rate: "16000", eot_threshold: "0.6", eot_timeout_ms: "1800", keyterm: "JARVIS" }, { websocket: true });
       const ears = res.webSocket;
       if (!ears) throw new Error(`Listening failed (${res.status})`);
       if (this.closed) { ears.accept(); ears.close(); return; }

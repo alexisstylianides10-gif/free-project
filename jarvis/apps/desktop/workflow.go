@@ -35,7 +35,7 @@ func runWorkflow(w Workflow, limit time.Duration) (any, error) {
 	cmd := shellCommand(w)
 	if w.Stays {
 		if err := cmd.Start(); err != nil {
-			return nil, errors.New("Windows could not start it")
+			return nil, errors.New(system + " could not start it")
 		}
 		go cmd.Wait()
 		return map[string]any{"started": w.Name}, nil
@@ -44,7 +44,7 @@ func runWorkflow(w Workflow, limit time.Duration) (any, error) {
 	cmd.Stdout, cmd.Stderr = &out, &out
 	cmd.WaitDelay = 2 * time.Second // don't wait for ever on something it left running
 	if err := cmd.Start(); err != nil {
-		return nil, errors.New("Windows could not start it")
+		return nil, errors.New(system + " could not start it")
 	}
 	late := time.AfterFunc(limit, func() { killTree(cmd) })
 	err := cmd.Wait()

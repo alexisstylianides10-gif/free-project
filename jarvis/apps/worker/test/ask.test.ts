@@ -48,3 +48,20 @@ it("checks a Claude key, stores it encrypted, prefers it and never returns it", 
 });
 
 it("turns markdown into words", () => expect(speakable("# Hi\n1. `one`\n> two")).toBe("Hi\none\ntwo"));
+
+it("sets up phone actions behind a tap, and hands them to a shortcut that opens them", async () => {
+  const c = await signUp(), { key } = await c.api("/ask/key", "POST");
+  const open = call("use_phone", { request: { do: "open_app", app: "Spotify" } });
+  const ring = call("prepare_call", { name: "Pepper", number: "+357 99 123456" });
+  const text = call("use_phone", { request: { do: "message", name: "Pepper", to: "+357 99 123456", text: "Late & sorry" } });
+  const requests = script([[open], [say("Spotify, coming up.")], [ring], [say("Calling Pepper.")], [text], [say("Ready.")]]);
+  const ask = async (path: string, text: string) => c.raw(path, "POST", { text }, { Authorization: `Bearer ${key}` });
+  expect(await (await ask("/ask?open", "Open Spotify")).json()).toEqual({ say: "Spotify, coming up.", open: "spotify://" });
+  expect(JSON.stringify(requests[1]!.messages)).toContain("by itself");
+  expect(await (await ask("/ask?open", "Call Pepper")).json()).toEqual({ say: "Calling Pepper.", open: "tel:+35799123456" });
+  // The plain kind of shortcut only gets words; the button waits in JARVIS.
+  expect(await (await ask("/ask", "Text Pepper")).text()).toBe("Ready.");
+  const [conversation] = await c.api("/conversations");
+  const { messages } = await c.api(`/conversations/${conversation.id}`);
+  expect(messages.at(-1).meta.actions).toEqual([{ type: "phone", url: "sms:+35799123456&body=Late%20%26%20sorry", label: "Text Pepper", alert: false }]);
+});
