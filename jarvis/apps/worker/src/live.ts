@@ -36,6 +36,7 @@ export class LiveSession<Prepared> {
   private taking = false; // the user has the floor
   private idle?: ReturnType<typeof setTimeout>;
   private closed = false;
+  private pace = { from: 0, words: 0, sound: 0 }; // how quickly the present answer began
 
   constructor(private ws: WebSocket, private env: Env, private user: User, private conversationId: string, private host: LiveHost<Prepared>, private onClose: () => void) {}
 
@@ -125,6 +126,7 @@ export class LiveSession<Prepared> {
       return;
     }
     this.send({ type: "said", text });
+    this.pace = { from: Date.now(), words: 0, sound: 0 };
     this.buffer = ""; this.opened = false;
     try {
       await this.host.converse(this.conversationId, text, await ready, (delta, final) => { if (turn === this.turn) this.speak(delta, final); });
@@ -151,13 +153,16 @@ export class LiveSession<Prepared> {
   private speak(delta: string, final: boolean) {
     if (!this.user.settings.speakReplies) return;
     this.buffer += delta;
-    // The opening sentence goes out however short it is: that is what makes the answer feel immediate.
+    // The opening goes out at the first pause, however short it is: that is what makes the answer feel immediate.
     const now = Date.now();
     this.flushes = this.flushes.filter((t) => now - t < 60_000);
     const least = !this.opened ? 2 : this.flushes.length < 6 ? 60 : this.flushes.length < FLUSHES_PER_MINUTE ? 180 : Infinity;
-    const { ready, rest } = takeSentences(this.buffer, final, least);
+    let { ready, rest } = takeSentences(this.buffer, final, least);
+    const pause = !this.opened && !ready.length && /^[\s\S]{10,}?[a-z][,:;](?=\s)/i.exec(this.buffer);
+    if (pause) { ready = [pause[0]]; rest = this.buffer.slice(pause[0].length); }
     this.buffer = rest;
     if (!ready.length) return;
+    if (!this.opened) this.pace.words = now - this.pace.from;
     this.opened = true;
     this.flushes.push(now);
     const text = ready.map(speakable).join(" ");
@@ -192,6 +197,7 @@ export class LiveSession<Prepared> {
     });
   }
   private play(sound: ArrayBuffer) {
+    if (!this.pace.sound) { this.pace.sound = Date.now() - this.pace.from; console.log(JSON.stringify({ event: "live.pace", words: this.pace.words, sound: this.pace.sound })); }
     this.audibleUntil = Math.max(Date.now(), this.audibleUntil) + sound.byteLength / BYTES_PER_SECOND * 1000 / this.user.settings.speed;
     try { this.ws.send(sound); } catch { this.close(); }
   }
