@@ -21,10 +21,16 @@ const REASONS: Record<string, string> = {
   NotFoundError: "I can't find a microphone. Plug one in, or turn it on in your system settings.",
   NotReadableError: "Another program is using the microphone, or it isn't responding.",
 };
+const BLOCKED_ON_PHONE = "The microphone is blocked. Close JARVIS completely, open it again, tap the core and choose Allow. If it doesn't ask, open the iPhone's Settings, Apps, Safari, Microphone, and choose Ask or Allow.";
 const MAX_BLOCKS = 5000; // about 3.5 minutes
 
-/** Tells an iPhone what the sound is for: heard with the mute switch on, and through the loudspeaker while the microphone is open. */
-const session = (type: "playback" | "play-and-record") => { const { audioSession } = navigator as { audioSession?: { type: string } }; if (audioSession && (type !== "playback" || audioSession.type !== "play-and-record")) audioSession.type = type; };
+const phone = () => /iPhone|iPad/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
+/**
+ * Tells an iPhone what the sound is for. "playback" is heard with the mute switch on, but refuses the microphone, so
+ * "play-and-record" must be set before asking for it and kept until it is closed.
+ */
+const session = (type: "playback" | "play-and-record" | "auto") => { const { audioSession } = navigator as { audioSession?: { type: string } }; if (audioSession) audioSession.type = type; };
+let recording = false;
 
 /** Plays JARVIS's speech as it streams in, and can be cut off instantly. */
 export class Speaker {
@@ -44,7 +50,7 @@ export class Speaker {
     this.analyser.connect(this.context.destination);
   }
   /** Browsers only allow sound after a tap or key press, so call this from one. */
-  unlock() { session("playback"); if (this.context.state === "suspended") void this.context.resume(); }
+  unlock() { if (!recording) session("playback"); if (this.context.state === "suspended") void this.context.resume(); }
 
   private update() {
     const speaking = this.pending > 0 || this.playing.size > 0;
@@ -194,11 +200,13 @@ export class Microphone {
     if (!navigator.mediaDevices?.getUserMedia) { this.on.error("This browser can't use the microphone here. Open JARVIS over HTTPS."); return; }
     this.mode = mode;
     this.on.change();
+    recording = true;
+    session("play-and-record");
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1, ...(chosenMic() && { deviceId: chosenMic() }) } });
+      const open = () => navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1, ...(chosenMic() && { deviceId: chosenMic() }) } });
+      const stream = await open().catch((e: Error) => { if (e.name !== "InvalidStateError") throw e; session("auto"); return open(); });
       if ((this.mode as MicMode) === "off") { stream.getTracks().forEach((t) => t.stop()); return; } // released while the permission prompt was open
       this.stream = stream;
-      session("play-and-record");
       const context = this.context = new AudioContext();
       void context.resume(); // opened by voice there was no tap; browsers may allow it anyway while the microphone is on
       await context.audioWorklet.addModule("/capture-worklet.js");
@@ -209,7 +217,8 @@ export class Microphone {
       this.dial();
     } catch (e) {
       this.close();
-      this.on.error(REASONS[(e as Error).name] ?? "I couldn't open the microphone.");
+      const { name } = e as Error;
+      this.on.error(name === "NotAllowedError" && phone() ? BLOCKED_ON_PHONE : REASONS[name] ?? `I couldn't open the microphone (${name}).`);
     }
   }
 
@@ -265,10 +274,10 @@ export class Microphone {
   close() {
     this.mode = "off"; this.hearing = false; this.level = 0; this.blocks = [];
     this.line?.close(); this.line = undefined;
-    const { audioSession } = navigator as { audioSession?: { type: string } };
-    if (audioSession) audioSession.type = "playback";
     this.stream?.getTracks().forEach((t) => t.stop());
     void this.context?.close();
+    recording = false;
+    session("playback");
     this.stream = this.context = undefined;
     this.on.change();
   }
