@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { AREAS, VOICES, type Area, type Level } from "@shared";
+import { AREAS, VOICE_ABOUT, VOICES, type Area, type Level, type Voice } from "@shared";
 import { api } from "../api";
 import { jarvis, useJarvis, useResource } from "../store";
 import { ago, cx, Load, Page } from "../ui";
@@ -32,7 +32,14 @@ function MicrophoneTest() {
   </>;
 }
 
-const ABOUT_VOICE: Partial<Record<(typeof VOICES)[number], string>> = { draco: "British man", pandora: "British woman", hyperion: "Australian man", theia: "Australian woman" };
+const SAMPLE = "Right, everything's running and nothing is on fire. What are we building today?";
+/** Tapping a voice switches to it and lets it introduce itself. */
+function VoicePicker({ voice }: { voice: Voice }) {
+  const choose = (v: Voice) => { jarvis.speaker.unlock(); jarvis.hush(); jarvis.speaker.say(SAMPLE, v); if (v !== voice) void jarvis.saveSettings({ voice: v }); };
+  return <section className="panel" id="voice"><h2>JARVIS's voice</h2><p className="muted">Tap one to hear it and use it. You can also just tell JARVIS: &ldquo;change your voice&rdquo; or &ldquo;talk faster&rdquo;.</p>
+    <div className="voices" role="radiogroup" aria-label="Voice">{VOICES.map((v) => <button key={v} role="radio" aria-checked={v === voice} onClick={() => choose(v)}><strong>{v[0]!.toUpperCase() + v.slice(1)}</strong><small>{VOICE_ABOUT[v]}</small></button>)}</div>
+  </section>;
+}
 export function Settings() {
   const { user, status } = useJarvis(), s = user!.settings;
   const [params, setParams] = useSearchParams();
@@ -45,6 +52,7 @@ export function Settings() {
   const password = async (e: React.FormEvent<HTMLFormElement>) => { e.preventDefault(); const f = e.currentTarget; if (await jarvis.attempt(api("/auth/password", "POST", Object.fromEntries(new FormData(f))))) { f.reset(); jarvis.alert("Password changed. Other devices have been signed out."); } };
   const erase = async (e: React.FormEvent<HTMLFormElement>) => { e.preventDefault(); const body = Object.fromEntries(new FormData(e.currentTarget)); if (confirm("Delete your account and everything JARVIS knows? This can't be undone.") && await jarvis.attempt(api("/auth/delete-account", "POST", body))) { localStorage.clear(); location.assign("/"); } };
   return <Page title="Settings" actions={<button onClick={() => void jarvis.signOut()}>Sign out</button>}><div className="settings">
+    <VoicePicker voice={s.voice} />
     <section className="panel"><h2>Connections</h2>
       <div className="setting"><div><strong>Claude</strong><small>{status?.ai.configured ? "Connected." : "JARVIS can't think without a Claude key."} Make one in the <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noreferrer noopener">Claude Console</a>, and set a spending limit there.</small></div><span className={cx("dot", status?.ai.configured ? "ok" : "bad")} /></div>
       <form className="add" onSubmit={claudeKey}><input name="key" type="password" required autoComplete="off" aria-label="Claude key" placeholder={status?.ai.configured ? "Paste a new key to replace it" : "Paste your key: sk-ant-…"} /><button className={status?.ai.configured ? "" : "primary"}>Check and save</button></form>
@@ -56,11 +64,9 @@ export function Settings() {
     </section>
     <section className="panel"><h2>Voice and manner</h2>
       <label className="setting"><strong>Speak replies aloud</strong><input type="checkbox" checked={s.speakReplies} onChange={(e) => { if (!e.target.checked) jarvis.hush(); void jarvis.saveSettings({ speakReplies: e.target.checked }); }} /></label>
-      <label className="setting"><strong>Voice</strong><select aria-label="Voice" value={s.voice} onChange={(e) => void jarvis.saveSettings({ voice: e.target.value as (typeof VOICES)[number] })}>{VOICES.map((v) => <option key={v} value={v}>{v[0]!.toUpperCase() + v.slice(1)}{ABOUT_VOICE[v] && `, ${ABOUT_VOICE[v]}`}</option>)}</select></label>
       <label className="setting"><strong>Speed</strong><select value={s.speed} onChange={(e) => void jarvis.saveSettings({ speed: Number(e.target.value) })}>{[...new Set([0.9, 1, 1.15, 1.25, 1.35, 1.5, s.speed])].sort().map((v) => <option key={v} value={v}>{v}×</option>)}</select></label>
       <MicrophoneTest />
       <label className="setting"><div><strong>Listen when JARVIS opens</strong><small>On this device. Starts a conversation each time JARVIS comes up, and stops when you leave it.</small></div><input type="checkbox" defaultChecked={listensOnOpen()} onChange={(e) => setListensOnOpen(e.target.checked)} /></label>
-      <div className="setting"><strong>Try the voice</strong><button onClick={() => { jarvis.speaker.unlock(); jarvis.hush(); jarvis.speaker.say("Right, everything's running and nothing is on fire. What are we building today?"); }}>Hear the voice</button></div>
       <label className="setting"><div><strong>Call me</strong><small>How JARVIS addresses you</small></div><input key={s.addressAs} defaultValue={s.addressAs} maxLength={40} placeholder={user!.name} onBlur={(e) => e.target.value !== s.addressAs && void jarvis.saveSettings({ addressAs: e.target.value })} /></label>
       <label className="setting"><strong>Time zone</strong><select value={s.timezone} onChange={(e) => void jarvis.saveSettings({ timezone: e.target.value })}>{[...new Set([s.timezone, "UTC", ...Intl.supportedValuesOf("timeZone")])].map((z) => <option key={z}>{z}</option>)}</select></label>
       <label className="setting"><div><strong>AI model when talking</strong><small>{models.error ?? "Haiku answers fastest, so live conversation uses it"}</small></div><select value={s.voiceModel} onChange={(e) => void jarvis.saveSettings({ voiceModel: e.target.value })}>{[...new Set([s.voiceModel, ...(models.data ?? [])])].map((m) => <option key={m}>{m}</option>)}</select></label>

@@ -3,14 +3,14 @@ import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { asDevice, body, requireUser, type App } from "./session";
 import { allow } from "./lib/db";
-import type { User } from "./shared";
+import { VOICES, type Voice } from "./shared";
 
 const MAX_AUDIO = 15 * 1024 * 1024;
 const HOUR = 3600_000;
 
 /** Speaks `text` with Deepgram's Aura on Workers AI, streamed as raw PCM16 mono 24 kHz. Speed is applied by the player. */
-async function speech(env: Env, user: User, text: string): Promise<ReadableStream> {
-  const res = await env.AI.run(env.SPEECH_MODEL, { text, speaker: user.settings.voice, encoding: "linear16", container: "none", sample_rate: 24_000 }, { returnRawResponse: true });
+async function speech(env: Env, speaker: Voice, text: string): Promise<ReadableStream> {
+  const res = await env.AI.run(env.SPEECH_MODEL, { text, speaker, encoding: "linear16", container: "none", sample_rate: 24_000 }, { returnRawResponse: true });
   if (!res.ok || !res.body) throw new Error(`Speech failed (${res.status}): ${(await res.text()).slice(0, 300)}`);
   return res.body;
 }
@@ -46,8 +46,8 @@ export const voiceRoutes = new Hono<App>()
   })
   .post("/speak", async (c) => {
     if (!(await allow(c.env, `tts:${c.get("user").id}`, 1500, HOUR))) throw new HTTPException(429, { message: "Voice limit reached for this hour" });
-    const { text } = await body(c, z.object({ text: z.string().trim().min(1).max(2000) }));
+    const { text, voice } = await body(c, z.object({ text: z.string().trim().min(1).max(2000), voice: z.enum(VOICES).optional() })); // `voice`: to hear one before choosing it
     try {
-      return new Response(await speech(c.env, c.get("user"), text), { headers: { "Content-Type": "application/octet-stream", "Cache-Control": "no-store" } });
+      return new Response(await speech(c.env, voice ?? c.get("user").settings.voice, text), { headers: { "Content-Type": "application/octet-stream", "Cache-Control": "no-store" } });
     } catch (error) { failed(error); }
   });

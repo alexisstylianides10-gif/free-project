@@ -133,15 +133,34 @@ export function publicMessage(error: unknown): string {
   return "Something went wrong on the server. The details are in its logs.";
 }
 
-export async function runAgent(env: Env, user: User, conversationId: string, runId: string, hooks: RunHooks, signal: AbortSignal, { voice = false, context, opensItself }: { voice?: boolean; context?: RunContext; opensItself?: boolean } = {}): Promise<RunResult> {
-  const { client, memories, google, messages: before } = context ?? await loadContext(env, user, conversationId);
-  let messages = [...before];
+/** What Claude is sent at the start of a run. */
+function opening(user: User, { memories, google, messages }: RunContext, voice: boolean) {
   const researchAllowed = user.settings.permissions.research > 0;
-  const tools = TOOLS.filter((t) => permitted(t, user.settings, google.services));
   const model = voice ? user.settings.voiceModel : user.settings.model;
   // The clock comes last and alone, so that what precedes it can be reused from one message to the next.
   const system: Anthropic.TextBlockParam[] = [{ type: "text", text: systemPrompt(user, memories, google, researchAllowed, voice), cache_control: { type: "ephemeral" } }, { type: "text", text: clockPrompt(user) }];
+  // The tool definitions never vary between messages, so they are cached across them.
+  const specs: Anthropic.ToolUnion[] = TOOLS.filter((t) => permitted(t, user.settings, google.services)).map(toolSpec);
+  if (specs.length) specs[specs.length - 1] = { ...specs.at(-1)!, cache_control: { type: "ephemeral" } } as Anthropic.Tool;
+  // "direct" keeps Claude from filtering results with code execution: JARVIS runs no arbitrary code, even remotely.
+  const webSearch: Anthropic.WebSearchTool20260318 = { type: "web_search_20260318", name: "web_search", allowed_callers: ["direct"], max_uses: 8, user_location: { type: "approximate", timezone: user.settings.timezone } };
+  // Claude can only open addresses that already appear in the conversation, which is what stops it from composing one.
+  const webFetch: Anthropic.WebFetchTool20260318 = { type: "web_fetch_20260318", name: "web_fetch", allowed_callers: ["direct"], max_uses: 8, max_content_tokens: 30_000, citations: { enabled: true } };
+  return { specs, researchAllowed, request: { model, system, messages, ...manner(model, voice), cache_control: { type: "ephemeral" }, tools: researchAllowed ? [...specs, webSearch, webFetch] : specs } satisfies Anthropic.MessageStreamParams };
+}
 
+/** Claude's reply to words the user has probably finished saying. It only writes: no tool runs until a run takes it over. */
+export interface HeadStart { events: AsyncIterator<Anthropic.MessageStreamEvent>; message(): Promise<Anthropic.Message>; drop(): void }
+export function headStart(user: User, context: RunContext): HeadStart {
+  const stream = context.client.messages.stream(opening(user, context, true).request);
+  stream.done().catch(() => {}); // reported by whoever takes it over
+  return { events: stream[Symbol.asyncIterator](), message: () => stream.finalMessage(), drop: () => stream.abort() };
+}
+
+export async function runAgent(env: Env, user: User, conversationId: string, runId: string, hooks: RunHooks, signal: AbortSignal, { voice = false, context, opensItself, early }: { voice?: boolean; context?: RunContext; opensItself?: boolean; early?: HeadStart } = {}): Promise<RunResult> {
+  context ??= await loadContext(env, user, conversationId);
+  const { client } = context, { specs, researchAllowed, request } = opening(user, context, voice);
+  let messages = [...context.messages];
   const steps: Step[] = [], citations = new Map<string, Citation>(), actions: ClientAction[] = [], approvalIds: string[] = [];
   let text = "", tainted = false, readPrivate = false, inputTokens = 0, outputTokens = 0;
   const step = (s: Step) => { steps.push(s); hooks.steps(steps); return s; };
@@ -151,13 +170,6 @@ export async function runAgent(env: Env, user: User, conversationId: string, run
     meta: { ...(steps.length ? { steps } : {}), ...(citations.size ? { citations: [...citations.values()] } : {}), ...(approvalIds.length ? { approvalIds } : {}), ...(actions.length ? { actions } : {}), ...(stopped ? { stopped } : {}) },
   });
 
-  // The tool definitions never vary between messages, so they are cached across them.
-  const specs: Anthropic.ToolUnion[] = tools.map(toolSpec);
-  if (specs.length) specs[specs.length - 1] = { ...specs.at(-1)!, cache_control: { type: "ephemeral" } } as Anthropic.Tool;
-  // "direct" keeps Claude from filtering results with code execution: JARVIS runs no arbitrary code, even remotely.
-  const webSearch: Anthropic.WebSearchTool20260318 = { type: "web_search_20260318", name: "web_search", allowed_callers: ["direct"], max_uses: 8, user_location: { type: "approximate", timezone: user.settings.timezone } };
-  // Claude can only open addresses that already appear in the conversation, which is what stops it from composing one.
-  const webFetch: Anthropic.WebFetchTool20260318 = { type: "web_fetch_20260318", name: "web_fetch", allowed_callers: ["direct"], max_uses: 8, max_content_tokens: 30_000, citations: { enabled: true } };
   let webAllowed = researchAllowed;
   const pages: Citation[] = []; // opened with web_fetch
   const searches = new Map<string, Step>(); // a search can start in one response and finish in the next
@@ -173,12 +185,12 @@ export async function runAgent(env: Env, user: User, conversationId: string, run
     }
     let response: Anthropic.Message;
     try {
-      const stream = client.messages.stream({
-        model, system, messages, ...manner(model, voice), cache_control: { type: "ephemeral" },
-        tools: webAllowed ? [...specs, webSearch, webFetch] : specs,
-      }, { signal });
+      const begun = turn === 0 ? early : undefined;
+      if (begun) signal.addEventListener("abort", () => begun.drop());
+      const stream = begun ? null : client.messages.stream({ ...request, messages, tools: webAllowed ? request.tools : specs }, { signal });
+      const events = begun ? { [Symbol.asyncIterator]: () => begun.events } : stream!;
       let apart = true; // whether something other than text came between the last words and the next
-      for await (const event of stream) {
+      for await (const event of events) {
         if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
           const lead = apart && text ? "\n\n" : "";
           apart = false;
@@ -196,7 +208,7 @@ export async function runAgent(env: Env, user: User, conversationId: string, run
           }
         }
       }
-      response = await stream.finalMessage();
+      response = await (begun ? begun.message() : stream!.finalMessage());
     } catch (error) {
       if (signal.aborted) return finish(true);
       throw error;

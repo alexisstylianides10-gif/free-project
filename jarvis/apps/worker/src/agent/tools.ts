@@ -8,7 +8,7 @@ import { readFile } from "../lib/files";
 import { PHONE_APPS, phoneLink, type PhoneApp } from "../phone";
 import { createRoutine, getRoutine, listRoutines, updateRoutine } from "../routines";
 import { localToUtc, utcToLocal } from "../lib/time";
-import { MEMORY_CATEGORIES, PRIORITIES, TASK_STATUSES, type Routine, type Settings, type Status } from "../shared";
+import { MEMORY_CATEGORIES, PRIORITIES, TASK_STATUSES, VOICE_ABOUT, VOICES, type Routine, type Settings, type Status } from "../shared";
 import * as store from "./store";
 import { tool, ToolError, type Tool, type ToolContext } from "./tool";
 
@@ -176,7 +176,13 @@ export const TOOLS: Tool[] = [
       z.object({ do: z.literal("directions"), destination: z.string().min(1).max(300) }),
       z.object({ do: z.literal("shortcut"), shortcut: z.string().min(1).max(100).describe("Its exact name in the Shortcuts app"), input: z.string().max(1000).optional() }),
     ]), alert: alertPhone }),
-    async run(a, ctx) { ctx.offer({ type: "phone", ...phoneLink(a.request), alert: a.alert }); return offered(ctx, "Nothing has been opened, sent or started, and you will not hear whether it worked."); },
+    async run({ request, alert }, ctx) {
+      // An app, a route or an unsent message does no harm by opening. Calls and shortcuts take effect, so they wait for a tap.
+      const auto = !ctx.tainted && !alert && ["open_app", "directions", "message"].includes(request.do);
+      ctx.offer({ type: "phone", ...phoneLink(request), alert, ...(auto && { auto }) });
+      if (!auto || ctx.opensItself) return offered(ctx, "Nothing has been opened, sent or started, and you will not hear whether it worked.");
+      return { status: `If the user is on their iPhone it tries to open by itself once you stop speaking; there is also a button. Say it's on its way, and to tap the button if nothing happens. You will not hear whether it worked.${request.do === "message" ? " The message is written but not sent: the user presses send." : ""}` };
+    },
   }),
 
   // ── Tasks, projects, reminders ──────────────────────────
@@ -271,6 +277,17 @@ export const TOOLS: Tool[] = [
     name: "open_page", area: "tasks", level: 1, label: "Opening a page", description: "Offer a button that opens a section of the JARVIS dashboard.",
     schema: z.object({ page: z.enum(["home", "emails", "calendar", "contacts", "tasks", "projects", "research", "memory", "automation", "devices", "settings"]) }),
     async run(a, ctx) { ctx.offer({ type: "navigate", path: a.page === "home" ? "/" : a.page === "automation" ? "/reminders" : `/${a.page}`, label: a.page[0]!.toUpperCase() + a.page.slice(1) }); return { status: "Button shown" }; },
+  }),
+  tool({
+    name: "change_voice", area: "tasks", level: 1, label: "Changing my voice",
+    description: `Change how you sound: your voice, how fast you talk, or both. Voices: ${VOICES.map((v) => `${v} (${VOICE_ABOUT[v]})`).join("; ")}. If the user only dislikes the present one, pick a clearly different one and offer to try another.`,
+    schema: z.object({ voice: z.enum(VOICES).optional(), speed: z.number().min(0.8).max(1.5).optional().describe("1 is natural; now and then the user says faster or slower: move by about 0.15") }),
+    async run(a, ctx) {
+      const { voice, speed } = { ...ctx.user.settings, ...a };
+      await ctx.env.DB.prepare("UPDATE users SET settings = json_set(settings, '$.voice', ?, '$.speed', ?) WHERE id = ?").bind(voice, speed, ctx.user.id).run();
+      await ctx.env.HUB.getByName(ctx.user.id).broadcast({ type: "changed", what: "settings" });
+      return { voice, about: VOICE_ABOUT[voice], speed, note: "What you say next is in this voice." };
+    },
   }),
   tool({
     name: "offer_website", area: "tasks", level: 1, label: "Finding that website",

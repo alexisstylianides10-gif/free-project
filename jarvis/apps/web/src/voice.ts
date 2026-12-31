@@ -57,12 +57,12 @@ export class Speaker {
     if (speaking !== this.speaking) { this.speaking = speaking; this.onChange(); }
   }
 
-  say(text: string) {
+  say(text: string, voice?: string) {
     const { signal } = this.abort;
     this.pending++;
     this.update();
     // Fetch immediately but play in order, so the next sentence is ready when this one ends.
-    const response = speak(text, signal);
+    const response = speak(text, signal, voice);
     response.catch(() => {});
     this.queue = this.queue.then(async () => {
       if (signal.aborted) return;

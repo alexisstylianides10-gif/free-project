@@ -1,4 +1,4 @@
-/** What an iPhone lets a web page open, once the user taps. Addresses are always built here, never taken from the model. */
+/** What an iPhone lets a web page open. Addresses are always built here, never taken from the model. */
 export const PHONE_APPS = {
   "Phone": "tel:", "Messages": "sms:", "FaceTime": "facetime:", "Mail": "message://", "Calendar": "calshow://", "Reminders": "x-apple-reminderkit://", "Notes": "mobilenotes://", "Photos": "photos-redirect://",
   "Music": "music://", "Podcasts": "podcasts://", "Maps": "maps://", "Files": "shareddocuments://", "Shortcuts": "shortcuts://", "App Store": "itms-apps://apps.apple.com", "Find My": "findmy://", "Wallet": "shoebox://", "Health": "x-apple-health://", "Clock": "clock-alarm://", "TV": "videos://", "Books": "ibooks://",
@@ -21,10 +21,10 @@ export function phoneLink(r: PhoneRequest): { url: string; label: string } {
   switch (r.do) {
     case "open_app": return { url: PHONE_APPS[r.app], label: `Open ${r.app}` };
     case "message": return r.with === "WhatsApp"
-      ? { url: `https://wa.me/${dial(r.to).replace("+", "")}?text=${q(r.text)}`, label: `WhatsApp ${r.name}` }
+      ? { url: `whatsapp://send?phone=${dial(r.to).replace("+", "")}&text=${q(r.text)}`, label: `WhatsApp ${r.name}` }
       : { url: `sms:${dial(r.to)}&body=${q(r.text)}`, label: `Text ${r.name}` };
     case "facetime": return { url: `facetime${r.audio ? "-audio" : ""}:${r.to.includes("@") ? q(r.to) : dial(r.to)}`, label: `FaceTime ${r.name}` };
-    case "directions": return { url: `https://maps.apple.com/?daddr=${q(r.destination)}`, label: `Directions to ${r.destination}` };
+    case "directions": return { url: `maps://?daddr=${q(r.destination)}`, label: `Directions to ${r.destination}` };
     case "shortcut": return { url: `shortcuts://run-shortcut?name=${q(r.shortcut)}${r.input ? `&input=text&text=${q(r.input)}` : ""}`, label: `Run ${r.shortcut}` };
   }
 }

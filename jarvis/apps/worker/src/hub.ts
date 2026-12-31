@@ -1,7 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { allow, audit, readSettings, toApproval, toMessage, type ApprovalRow } from "./lib/db";
 import { claudeKey } from "./agent/key";
-import { executeApproved, loadContext, publicMessage, runAgent, type RunContext } from "./agent/run";
+import { executeApproved, headStart, loadContext, publicMessage, runAgent, type HeadStart, type RunContext } from "./agent/run";
 import { LiveSession, type LiveHost } from "./live";
 import type { Tool } from "./agent/tool";
 import { findTool } from "./agent/tools";
@@ -29,10 +29,10 @@ export type CommandResult = { ok: true; data: unknown } | { ok: false; error: st
 
 interface ActiveRun { id: string; abort: AbortController; done: Promise<unknown> }
 /** What a spoken turn needs, gathered while the user is still talking. */
-interface Prepared { user: User; context: RunContext; allowed: boolean; exists: boolean }
+interface Prepared { user: User; context: RunContext; allowed: boolean; exists: boolean; early?: HeadStart }
 /** `say` hears the reply as it is written. `saved` is whatever must be in the database before the run can be. */
 /** `offered`, when given, collects what a phone shortcut should open. */
-interface How { offered?: ClientAction[]; routine?: Routine; voice?: boolean; context?: Promise<RunContext>; saved?: Promise<unknown>; say?: (delta: string) => void }
+interface How { early?: HeadStart; offered?: ClientAction[]; routine?: Routine; voice?: boolean; context?: Promise<RunContext>; saved?: Promise<unknown>; say?: (delta: string) => void }
 export interface ChatResult { runId: string; reply: string }
 
 /**
@@ -118,6 +118,7 @@ export class UserHub extends DurableObject<Env> {
   }
 
   broadcast(event: HubEvent) {
+    if (event.type === "changed" && event.what === "settings") for (const session of this.live.keys()) this.ctx.waitUntil(this.user(session.user.id).then((user) => session.use(user), () => {}));
     const data = JSON.stringify(event);
     for (const ws of this.ctx.getWebSockets("device")) try { ws.send(data); } catch { /* already closing */ }
   }
@@ -169,12 +170,16 @@ export class UserHub extends DurableObject<Env> {
       ]);
       return { user, context, allowed, exists: Boolean(exists) };
     },
+    // A bare yes or no may be about an approval, which is not Claude's to answer.
+    anticipate: (text, ready) => !ready.allowed || CONFIRM.test(text) || REJECT.test(text) ? ready
+      : { ...ready, early: headStart(ready.user, { ...ready.context, messages: [...ready.context.messages, { role: "user", content: text }] }) },
+    drop: (ready) => ready.early?.drop(),
     converse: (id, text, ready, say) => this.converse(userId, id, text, ready, say),
   });
 
   /** The spoken counterpart of `chat`: it starts Claude first and does the bookkeeping meanwhile. */
   private async converse(userId: string, conversationId: string, text: string, ready: Prepared | null, say: (delta: string, final: boolean) => void) {
-    if (this.runs.has(conversationId)) { await this.stop(conversationId); ready = null; }
+    if (this.runs.has(conversationId)) { ready?.early?.drop(); await this.stop(conversationId); ready = null; }
     const verdict = CONFIRM.test(text.trim()) ? true : REJECT.test(text.trim()) ? false : null;
     const pending = verdict === null ? null : await this.solePending(userId, conversationId);
     if (verdict !== null && pending) {
@@ -195,7 +200,7 @@ export class UserHub extends DurableObject<Env> {
       DB.prepare("UPDATE conversations SET updated_at = ? WHERE id = ?").bind(now, conversationId),
     ]).then(() => this.broadcast({ type: "changed", what: "conversations" }));
     let spoken = "";
-    const { reply } = await this.start(user, conversationId, { voice: true, saved, context: Promise.resolve({ ...context, messages: [...context.messages, { role: "user", content: text }] }), say: (d) => { spoken += d; say(d, false); } });
+    const { reply } = await this.start(user, conversationId, { voice: true, saved, early: ready.early, context: Promise.resolve({ ...context, messages: [...context.messages, { role: "user", content: text }] }), say: (d) => { spoken += d; say(d, false); } });
     const whole = await reply;
     say(spoken ? "" : whole, true); // a failure is only known at the end
   }
@@ -258,7 +263,7 @@ export class UserHub extends DurableObject<Env> {
     return { id, reply };
   }
 
-  private async drive(user: User, conversationId: string, runId: string, signal: AbortSignal, { routine, voice, context, saved, say, offered }: How): Promise<string> {
+  private async drive(user: User, conversationId: string, runId: string, signal: AbortSignal, { routine, voice, context, saved, say, offered, early }: How): Promise<string> {
     const started = Date.now();
     let held = 0;
     let steps: Step[] = [], status: "completed" | "failed" | "stopped" = "completed", error: string | null = null, reply = "", tokens = [0, 0];
@@ -274,7 +279,7 @@ export class UserHub extends DurableObject<Env> {
             .bind(a.id, user.id, conversationId, runId, a.tool, args, a.title, JSON.stringify(a.details), a.createdAt, a.expiresAt).run();
           this.broadcast({ type: "approval", approval: { ...a, status: "pending", result: null } });
         },
-      }, signal, { voice, context: await context, opensItself: Boolean(offered) });
+      }, signal, { voice, context: await context, opensItself: Boolean(offered), early });
       if (!result.tainted) offered?.push(...result.meta.actions ?? []);
       for (const a of result.meta.actions ?? []) if (a.type !== "navigate" && a.type !== "link" && a.alert) await this.notify(user, { title: a.type === "call" ? `Call ${a.name}` : a.label, body: "Tap, then press the button.", path: `/conversations?id=${conversationId}` }, true);
       await saved;

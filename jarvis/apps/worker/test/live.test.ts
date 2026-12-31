@@ -25,9 +25,9 @@ async function begin({ voice = true, ears = true } = {}) {
     if (model === "flux") return ears ? { webSocket: flux.near } : new Response("no", { status: 400 });
     return how.websocket && voice ? { webSocket: aura.near } : how.websocket ? new Response("no", { status: 400 }) : new Response(new Uint8Array(9600));
   } } } as unknown as Env;
-  const stopped: string[] = [];
+  const stopped: string[] = [], thought: string[] = [], dropped: string[] = [];
   const host: LiveHost<string> = {
-    prepare: async () => "ready", busy: () => false, stop: async (id) => { stopped.push(id); },
+    prepare: async () => "ready", anticipate: (text) => { thought.push(text); return "early"; }, drop: (p) => { if (p === "early") dropped.push(p); }, busy: () => false, stop: async (id) => { stopped.push(id); },
     async converse(_, text, ready, say) {
       asked.push(`${ready}:${text}`);
       say("You have three meetings tomorrow. ", false);
@@ -38,7 +38,7 @@ async function begin({ voice = true, ears = true } = {}) {
   session = new LiveSession(device.near, env, { settings } as User, "c1", host, () => {});
   await session.open();
   const flow = (event: string, transcript = "") => flux.far.send(JSON.stringify({ event, transcript }));
-  return { events, asked, toAura, sound, flow, stopped, closed: () => closed, finish: () => finish(), types: () => events.map((e) => e.type) };
+  return { events, asked, toAura, sound, flow, stopped, thought, dropped, closed: () => closed, finish: () => finish(), types: () => events.map((e) => e.type) };
 }
 const turn = (s: Awaited<ReturnType<typeof begin>>, text: string) => { s.flow("StartOfTurn", text.split(" ")[0]); s.flow("Update", text); s.flow("EndOfTurn", text); };
 
@@ -89,4 +89,21 @@ it("still speaks without the speech line, and says so when it can't listen at al
   const deaf = await begin({ ears: false });
   await until(() => deaf.closed());
   expect(deaf.closed()).toBe(4002);
+});
+
+it("starts thinking before it is sure the user has finished, and thinks again if they had not", async () => {
+  const s = await begin();
+  s.flow("StartOfTurn", "Open"); s.flow("EagerEndOfTurn", "Open Spotify");
+  await until(() => s.thought.length === 1);
+  s.flow("TurnResumed", "Open Spotify and"); s.flow("Update", "Open Spotify and play jazz");
+  await until(() => s.dropped.length === 1);
+  s.flow("EagerEndOfTurn", "Open Spotify and play jazz"); s.flow("EndOfTurn", "Open Spotify, and play jazz.");
+  await until(() => s.asked.length === 1);
+  expect(s.asked).toEqual(["early:Open Spotify, and play jazz."]);
+  expect([s.thought.length, s.dropped.length]).toEqual([2, 1]);
+  // Words that changed at the last moment are answered afresh.
+  s.flow("StartOfTurn", "Call"); s.flow("EagerEndOfTurn", "Call Anna"); s.flow("EndOfTurn", "Call Hannah");
+  await until(() => s.asked.length === 2);
+  expect(s.asked[1]).toBe("ready:Call Hannah");
+  expect(s.dropped).toHaveLength(2);
 });

@@ -63,5 +63,24 @@ it("sets up phone actions behind a tap, and hands them to a shortcut that opens 
   expect(await (await ask("/ask", "Text Pepper")).text()).toBe("Ready.");
   const [conversation] = await c.api("/conversations");
   const { messages } = await c.api(`/conversations/${conversation.id}`);
-  expect(messages.at(-1).meta.actions).toEqual([{ type: "phone", url: "sms:+35799123456&body=Late%20%26%20sorry", label: "Text Pepper", alert: false }]);
+  expect(messages.at(-1).meta.actions).toEqual([{ type: "phone", url: "sms:+35799123456&body=Late%20%26%20sorry", label: "Text Pepper", alert: false, auto: true }]);
+});
+
+it("lets apps and drafts open by themselves in the app, but not calls or shortcuts", async () => {
+  const c = await signUp();
+  const use = (request: object) => call("use_phone", { request });
+  script([[use({ do: "open_app", app: "Spotify" }), use({ do: "facetime", name: "Pepper", to: "+35799123456" }), use({ do: "shortcut", shortcut: "Lights" }), use({ do: "message", name: "Pepper", to: "+35799123456", text: "Hi", with: "WhatsApp" })].flat(), [say("On its way.")]]);
+  const { conversationId } = await c.api("/chat", "POST", { text: "Do all that", wait: true });
+  const { messages } = await c.api(`/conversations/${conversationId}`);
+  expect(messages.at(-1).meta.actions.map((a: { url: string; auto?: boolean }) => [a.url, Boolean(a.auto)])).toEqual([
+    ["spotify://", true], ["facetime:+35799123456", false], ["shortcuts://run-shortcut?name=Lights", false], ["whatsapp://send?phone=35799123456&text=Hi", true]]);
+});
+
+it("changes its own voice when asked, and leaves other settings alone", async () => {
+  const c = await signUp();
+  await c.api("/settings", "PATCH", { addressAs: "Boss" });
+  script([[call("change_voice", { voice: "hermes", speed: 1.3 })], [say("Better?")]]);
+  await c.api("/chat", "POST", { text: "I don't like your voice", wait: true });
+  const { settings } = await c.api("/auth/me");
+  expect(settings).toMatchObject({ voice: "hermes", speed: 1.3, addressAs: "Boss" });
 });

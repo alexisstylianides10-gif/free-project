@@ -13,7 +13,7 @@ export async function api<T>(path: string, method: "GET" | "POST" | "PUT" | "PAT
   } catch { throw new ApiError("I can't reach the server. Check your connection.", 0); }
   return (await check(res)).json() as Promise<T>;
 }
-export const speak = async (text: string, signal: AbortSignal) =>
-  check(await fetch("/api/voice/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }), signal }));
+export const speak = async (text: string, signal: AbortSignal, voice?: string) =>
+  check(await fetch("/api/voice/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, voice }), signal }));
 export const transcribe = async (wav: Blob) =>
   ((await check(await fetch("/api/voice/transcribe", { method: "POST", headers: { "Content-Type": "audio/wav" }, body: wav }))).json() as Promise<{ text: string }>);

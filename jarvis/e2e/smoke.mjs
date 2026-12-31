@@ -75,7 +75,7 @@ try {
     await page.getByLabel("Speed").selectOption("1.5");
     await page.waitForTimeout(400);
     await page.getByLabel("AI model when typing").locator("option", { hasText: "claude-sonnet-5-6" }).waitFor({ state: "attached" });
-    await page.getByRole("button", { name: "Hear the voice" }).click();
+    await page.getByRole("radio", { name: /Draco/ }).click();
     await page.getByRole("link", { name: "Home", exact: true }).click(); // where the orb shows that it is speaking
     await page.locator(".state.speaking").waitFor();
     await page.locator(".state.idle").waitFor();

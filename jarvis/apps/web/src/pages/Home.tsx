@@ -60,6 +60,7 @@ export function Home() {
         <div className="chips">
           <Talk />
           {talking ? <button className="chip" onClick={() => void jarvis.open(null)}>New conversation</button> : COMMANDS.map((c) => <button key={c} className="chip" onClick={() => void jarvis.send(c)}>{c}</button>)}
+          <Link className="chip" to="/settings">Change voice</Link>
         </div>
         <Composer />
       </div>

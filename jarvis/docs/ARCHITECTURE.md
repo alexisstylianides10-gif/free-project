@@ -37,10 +37,13 @@ voice needs no extra key. Aura has no speed setting there, so the browser change
 
 **A live conversation is one open line.** Sound goes from the browser to the Durable Object and on to Flux, which decides when you have
 finished. `VOICE_MODEL` (a fast Claude, changeable in Settings) starts writing, and Aura speaks the first phrase while the rest is still being
-written. Speaking over JARVIS stops it; hearing its own words back does not. If a line can't be opened, the app falls back to recording one
+written. Flux also says when you have
+*probably* finished: Claude starts on an answer then, and it is thrown away if you go on. No tool runs until the turn is certain.
+Speaking over JARVIS stops it; hearing its own words back does not. If a line can't be opened, the app falls back to recording one
 turn at a time, then to the device's own voice. The `live.pace` log line records how long each answer took to start.
 
-**The phone is reached through links, not control.** iOS lets a web app open a link only after a tap. A shortcut has no such limit, so
+**The phone is reached through links, not control.** Apps, routes and unsent messages try to open by themselves on the iPhone that asked, and
+stay as a button in case iOS refuses. Calls and shortcuts always wait for a tap. A shortcut has no such limit, so
 `/api/ask?open` also returns one link for it to open. It returns none once the run has read outside content such as email.
 
 **Taking web search away mid-reply drops Claude's reasoning so far.** Claude ties its reasoning to the exact tool list and rejects it if

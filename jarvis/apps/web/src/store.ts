@@ -56,6 +56,7 @@ class Jarvis {
       sound: (pcm) => { if (this.asked) { this.set({ latency: Math.round(performance.now() - this.asked) }); this.asked = 0; } this.speaker.sound(pcm); },
     },
   });
+  private asking = false; // whether the reply being waited for was asked for on this device
   private asked = 0; // when the user last finished speaking
   /** A conversation this device has named but not yet said anything in. */
   private draft: string | null = null;
@@ -70,7 +71,7 @@ class Jarvis {
     switch (e.type) {
       case "hush": this.narrators.clear(); this._speaker?.stop(); break;
       case "heard": this.set({ heard: e.text }); break;
-      case "said": this.asked = performance.now(); this.set({ heard: e.text, sending: true, alert: null }); break;
+      case "said": this.asking = true; this.asked = performance.now(); this.set({ heard: e.text, sending: true, alert: null }); break;
       case "quiet": this.set({ heard: "" }); break;
       case "speak": this.asked = 0; this.speaker.device(e.text); break;
       case "error": this.set({ sending: false, heard: "" }); this.alert(e.message);
@@ -162,6 +163,11 @@ class Jarvis {
         if (e.message.conversationId === this.draft) { localStorage.setItem("conversation", this.draft); this.draft = null; }
         if (e.message.conversationId === this.state.conversationId) this.set({ heard: "", ...(e.message.role === "assistant" && { sending: false }) });
         if (e.message.conversationId === this.state.conversationId && !this.state.messages.some((m) => m.id === e.message.id)) this.set({ messages: [...this.state.messages, e.message] });
+        if (e.message.role === "assistant" && e.message.conversationId === this.state.conversationId && this.asking) {
+          this.asking = false;
+          const action = e.message.meta.actions?.find((a) => a.type === "phone");
+          if (action?.auto && /iPhone|iPad/.test(navigator.userAgent)) this.openOnPhone(action.url);
+        }
         if (e.message.kind === "event" && this.speakRecordFor === e.message.conversationId) { this.speakRecordFor = null; this.narrate(e.message.content); }
         break;
       case "approval": this.set({ approvals: { ...this.state.approvals, [e.approval.id]: e.approval } }); break;
@@ -176,6 +182,18 @@ class Jarvis {
         if (e.what === "settings") void this.refresh();
         if (e.what === "settings") void api<User>("/auth/me").then((user) => this.set({ user }), () => {});
     }
+  }
+
+  /** Leaves for another app once JARVIS has finished talking. If iOS refuses, the button in the conversation still works. */
+  private openOnPhone(url: string) {
+    const from = Date.now();
+    let quiet = 0;
+    const timer = setInterval(() => {
+      quiet = this.state.speaking ? 0 : quiet + 1;
+      if (quiet < 6 && Date.now() - from < 8000) return;
+      clearInterval(timer);
+      if (!document.hidden) location.href = url;
+    }, 100);
   }
 
   // ── Conversation ────────────────────────────────────────
@@ -198,6 +216,7 @@ class Jarvis {
     const wantsVoice = this.state.user?.settings.speakReplies;
     if (wantsVoice) this.speaker.unlock();
     this.speakRecordFor = wantsVoice ? this.state.conversationId : null;
+    this.asking = true;
     this.set({ sending: true, alert: null });
     const before = this.state.conversationId === this.draft ? null : this.state.conversationId;
     this.draft = null;

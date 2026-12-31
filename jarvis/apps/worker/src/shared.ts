@@ -1,6 +1,17 @@
 /** Types and constants shared by the Worker and the web client. No runtime dependencies. */
 
-export const VOICES = ["draco", "pandora", "hyperion", "theia", "apollo", "arcas", "atlas", "odysseus", "orion", "zeus", "athena", "luna", "thalia"] as const;
+export const VOICES = [
+  "draco", "hyperion", "apollo", "arcas", "aries", "atlas", "hermes", "jupiter", "mars", "odysseus", "orion", "zeus",
+  "pandora", "theia", "andromeda", "athena", "aurora", "helena", "luna", "thalia",
+] as const;
+export type Voice = (typeof VOICES)[number];
+export const VOICE_ABOUT: Record<Voice, string> = {
+  draco: "British man, warm and deep", hyperion: "Australian man, warm", apollo: "American man, confident and casual", arcas: "American man, smooth and natural",
+  aries: "American man, energetic", atlas: "American man, upbeat and friendly", hermes: "American man, expressive", jupiter: "American man, deep and expressive",
+  mars: "American man, smooth and patient", odysseus: "American man, calm", orion: "American man, relaxed", zeus: "American man, deep and steady",
+  pandora: "British woman, smooth and calm", theia: "Australian woman, expressive", andromeda: "American woman, casual and expressive", athena: "American woman, calm and polished",
+  aurora: "American woman, cheerful", helena: "American woman, friendly", luna: "American woman, natural", thalia: "American woman, clear and lively",
+};
 export const AREAS = ["gmail", "calendar", "contacts", "tasks", "memory", "research", "automation", "computer"] as const;
 export type Area = (typeof AREAS)[number];
 
@@ -11,7 +22,7 @@ export interface Settings {
   model: string;
   /** Answers in live conversation, where an instant reply matters more than depth. */
   voiceModel: string;
-  voice: (typeof VOICES)[number];
+  voice: Voice;
   speed: number;
   speakReplies: boolean;
   addressAs: string;
@@ -34,8 +45,8 @@ export interface Citation { url: string; title: string }
 /** Something only the user's own device can do, offered as a button. */
 export type ClientAction =
   | { type: "call"; name: string; number: string; alert?: boolean }
-  /** An app, message, FaceTime call, route or shortcut on the phone. `alert`: also send it to the phone as an alert. */
-  | { type: "phone"; url: string; label: string; alert?: boolean }
+  /** An app, message, FaceTime call, route or shortcut on the phone. `alert`: also send it to the phone as an alert. `auto`: harmless enough for the phone that asked to open by itself. */
+  | { type: "phone"; url: string; label: string; alert?: boolean; auto?: boolean }
   | { type: "navigate"; path: string; label: string }
   | { type: "link"; url: string; label: string };
 

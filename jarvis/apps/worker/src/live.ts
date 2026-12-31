@@ -5,6 +5,10 @@ import type { LiveEvent, User } from "./shared";
 /** What the user's hub does for a live conversation. Everything slow happens in `prepare`, while the user is still talking. */
 export interface LiveHost<Prepared> {
   prepare(conversationId: string): Promise<Prepared>;
+  /** Starts on an answer to what the user has probably finished saying. Nothing it does can be noticed until `converse` takes it over. */
+  anticipate(text: string, ready: Prepared): Prepared;
+  /** The user went on talking, so that answer is not wanted. */
+  drop(ready: Prepared): void;
   /** Answers one spoken turn. `say` receives the reply as it is written. */
   converse(conversationId: string, text: string, ready: Prepared | null, say: (delta: string, final: boolean) => void): Promise<void>;
   /** Whether a reply is still being written in this conversation. */
@@ -12,6 +16,8 @@ export interface LiveHost<Prepared> {
   stop(conversationId: string): Promise<void>;
 }
 
+/** The same words, however they were punctuated. */
+const plain = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 const BYTES_PER_SECOND = 48_000; // 24 kHz, 16 bit, mono
 const IDLE_MS = 5 * 60_000;
 /** The speech service accepts 20 flushes a minute, so after the opening sentence they are rationed by size. */
@@ -25,6 +31,7 @@ export class LiveSession<Prepared> {
   private ears?: WebSocket;
   private voice?: Promise<WebSocket>;
   private prepared: Promise<Prepared | null> | null = null;
+  private guess: { text: string; ready: Promise<Prepared | null> } | null = null;
   private turn = 0; // raised whenever JARVIS must fall silent, so that late words of an old reply are dropped
   private buffer = "";
   private opened = false; // whether this reply has begun to be spoken
@@ -38,7 +45,7 @@ export class LiveSession<Prepared> {
   private closed = false;
   private pace = { from: 0, words: 0, sound: 0 }; // how quickly the present answer began
 
-  constructor(private ws: WebSocket, private env: Env, private user: User, private conversationId: string, private host: LiveHost<Prepared>, private onClose: () => void) {}
+  constructor(private ws: WebSocket, private env: Env, public user: User, private conversationId: string, private host: LiveHost<Prepared>, private onClose: () => void) {}
 
   async open() {
     this.ws.addEventListener("message", ({ data }) => { if (typeof data === "string") this.control(data); else this.hear(data as ArrayBuffer | Blob); });
@@ -47,7 +54,7 @@ export class LiveSession<Prepared> {
     this.rest();
     void this.mouth().catch(() => {}); // ready before it is needed
     try {
-      const res = await this.env.AI.run(this.env.LISTEN_MODEL, { encoding: "linear16", sample_rate: "16000", eot_threshold: "0.6", eot_timeout_ms: "1800", keyterm: "JARVIS" }, { websocket: true });
+      const res = await this.env.AI.run(this.env.LISTEN_MODEL, { encoding: "linear16", sample_rate: "16000", eager_eot_threshold: "0.4", eot_threshold: "0.6", eot_timeout_ms: "1800", keyterm: "JARVIS" }, { websocket: true });
       const ears = res.webSocket;
       if (!ears) throw new Error(`Listening failed (${res.status})`);
       if (this.closed) { ears.accept(); ears.close(); return; }
@@ -59,9 +66,20 @@ export class LiveSession<Prepared> {
     } catch (error) { this.fail(String(error)); }
   }
 
+  /** The settings changed during the conversation. A new voice takes over with the next words; those already on their way are let out. */
+  use(user: User) {
+    const before = this.voice, changed = user.settings.voice !== this.user.settings.voice;
+    this.user = user;
+    if (!changed) return;
+    this.voice = undefined;
+    void before?.then((v) => setTimeout(() => v.close(), 5000), () => {});
+    void this.mouth().catch(() => {});
+  }
+
   close(code = 1000, reason = "") {
     if (this.closed) return;
     this.closed = true;
+    this.reconsider();
     clearTimeout(this.idle);
     try { this.ears?.close(); } catch { /* already closed */ }
     void this.voice?.then((v) => v.close(), () => {});
@@ -103,8 +121,17 @@ export class LiveSession<Prepared> {
           this.send({ type: "hearing" });
           if (!this.host.busy(this.conversationId)) this.prepared = this.host.prepare(this.conversationId).catch(() => null);
         }
+        if (this.guess && plain(text) !== this.guess.text) this.reconsider();
         this.send({ type: "heard", text });
         break;
+      case "EagerEndOfTurn": {
+        const { prepared } = this;
+        if (!text || !this.taking || !prepared || isGoodbye(text) || isHush(text)) return;
+        this.reconsider();
+        const guess: NonNullable<typeof this.guess> = this.guess = { text: plain(text), ready: prepared.then((p) => p && this.guess === guess ? this.host.anticipate(text, p) : p) };
+        guess.ready.catch(() => {});
+        break;
+      }
       case "EndOfTurn": {
         const mine = this.taking;
         this.taking = false;
@@ -115,9 +142,18 @@ export class LiveSession<Prepared> {
     }
   }
 
+  /** Drops an answer begun too soon. */
+  private reconsider() {
+    const { guess } = this;
+    this.guess = null;
+    void guess?.ready.then((p) => p && this.host.drop(p), () => {});
+  }
+
   private async answer(text: string) {
     this.hush();
-    const turn = this.turn, ready = this.prepared;
+    const { guess } = this, ahead = guess?.text === plain(text);
+    if (ahead) this.guess = null; else this.reconsider();
+    const turn = this.turn, ready = ahead ? guess!.ready.catch(() => null) : this.prepared;
     this.prepared = null;
     if (isGoodbye(text)) return this.close(4000, "Goodbye");
     if (isHush(text)) {
@@ -204,14 +240,15 @@ export class LiveSession<Prepared> {
 
   /** The line to the speech service, opened again if it has dropped. */
   private mouth(): Promise<WebSocket> {
-    return this.voice ??= (async () => {
+    if (this.voice) return this.voice;
+    const line: Promise<WebSocket> = (async () => {
       const res = await this.env.AI.run(this.env.SPEECH_MODEL, { speaker: this.user.settings.voice, encoding: "linear16", sample_rate: "24000" } as never, { websocket: true });
       const v = res.webSocket;
       if (!v) { console.warn(JSON.stringify({ event: "live.speech_line", status: res.status, detail: (await res.text()).slice(0, 500) })); throw new Error("no line"); }
       v.binaryType = "arraybuffer";
       v.accept();
       this.clearing = 0;
-      const gone = () => { this.voice = undefined; };
+      const gone = () => { if (this.voice === line) this.voice = undefined; };
       v.addEventListener("close", gone);
       v.addEventListener("error", gone);
       v.addEventListener("message", ({ data }) => {
@@ -225,6 +262,7 @@ export class LiveSession<Prepared> {
         this.play(data as ArrayBuffer);
       });
       return v;
-    })().catch((error: unknown) => { this.voice = undefined; throw error; });
+    })().catch((error: unknown) => { if (this.voice === line) this.voice = undefined; throw error; });
+    return this.voice = line;
   }
 }
