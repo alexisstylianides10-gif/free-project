@@ -65,6 +65,7 @@ export function script(turns: Turn[], other?: (url: URL, init: Request) => Respo
       throw new Error(`Unexpected request to ${url}`);
     }
     const body = await request.json<ModelRequest>();
+    body.system = (body.system as unknown as { text: string }[]).map((b) => b.text).join("\n");
     requests.push(body);
     const turn = turns.shift();
     if (!turn) throw new Error("Model was called more often than scripted");

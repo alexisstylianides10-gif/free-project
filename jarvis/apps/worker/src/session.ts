@@ -47,3 +47,11 @@ export const requireUser = createMiddleware<App>(async (c, next) => {
   c.set("sessionId", row.session_id);
   await next();
 });
+
+/** Passes a signed-in device's connection on to the user's hub, which trusts these headers, so none may come from outside. */
+export function asDevice(c: Context<App>, extra: Record<string, string> = {}): Request {
+  const request = new Request(c.req.raw);
+  for (const name of ["X-Computer-Id", "X-Live"]) request.headers.delete(name);
+  for (const [name, value] of Object.entries({ "X-Session-Id": c.get("sessionId"), "X-User-Id": c.get("user").id, ...extra })) request.headers.set(name, value);
+  return request;
+}

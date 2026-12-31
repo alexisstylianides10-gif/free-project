@@ -1,0 +1,202 @@
+import { z } from "zod";
+import { isEcho, isGoodbye, isHush, speakable, takeSentences } from "./spoken";
+import type { LiveEvent, User } from "./shared";
+
+/** What the user's hub does for a live conversation. Everything slow happens in `prepare`, while the user is still talking. */
+export interface LiveHost<Prepared> {
+  prepare(conversationId: string): Promise<Prepared>;
+  /** Answers one spoken turn. `say` receives the reply as it is written. */
+  converse(conversationId: string, text: string, ready: Prepared | null, say: (delta: string, final: boolean) => void): Promise<void>;
+  /** Whether a reply is still being written in this conversation. */
+  busy(conversationId: string): boolean;
+  stop(conversationId: string): Promise<void>;
+}
+
+const BYTES_PER_SECOND = 48_000; // 24 kHz, 16 bit, mono
+const IDLE_MS = 5 * 60_000;
+/** The speech service accepts 20 flushes a minute, so after the opening sentence they are rationed by size. */
+const FLUSHES_PER_MINUTE = 17;
+
+/**
+ * One spoken conversation with one device: sound comes in, sound goes out, and either side can interrupt.
+ * Deepgram Flux hears where a turn ends, Claude answers, and Aura speaks each sentence as soon as it is written.
+ */
+export class LiveSession<Prepared> {
+  private ears?: WebSocket;
+  private voice?: Promise<WebSocket>;
+  private prepared: Promise<Prepared | null> | null = null;
+  private turn = 0; // raised whenever JARVIS must fall silent, so that late words of an old reply are dropped
+  private buffer = "";
+  private opened = false; // whether this reply has begun to be spoken
+  private flushes: number[] = [];
+  private clearing = 0;
+  private audibleUntil = 0;
+  private recent = ""; // what JARVIS said lately, to recognise its own echo
+  private taking = false; // the user has the floor
+  private idle?: ReturnType<typeof setTimeout>;
+  private closed = false;
+
+  constructor(private ws: WebSocket, private env: Env, private user: User, private conversationId: string, private host: LiveHost<Prepared>, private onClose: () => void) {}
+
+  async open() {
+    this.ws.addEventListener("message", ({ data }) => { if (typeof data === "string") this.control(data); else this.hear(data as ArrayBuffer | Blob); });
+    this.ws.addEventListener("close", () => this.close());
+    this.ws.addEventListener("error", () => this.close());
+    this.rest();
+    void this.mouth().catch(() => {}); // ready before it is needed
+    try {
+      const res = await this.env.AI.run(this.env.LISTEN_MODEL, { encoding: "linear16", sample_rate: "16000", eot_threshold: "0.7", eot_timeout_ms: "1800", keyterm: "JARVIS" }, { websocket: true });
+      const ears = res.webSocket;
+      if (!ears) throw new Error(`Listening failed (${res.status})`);
+      if (this.closed) { ears.accept(); ears.close(); return; }
+      ears.accept();
+      ears.addEventListener("message", ({ data }) => { if (typeof data === "string") this.heard(data); });
+      ears.addEventListener("close", ({ code, reason }) => { if (!this.closed) this.fail(`listening closed: ${code} ${reason}`); });
+      this.ears = ears;
+      this.send({ type: "ready" });
+    } catch (error) { this.fail(String(error)); }
+  }
+
+  close(code = 1000, reason = "") {
+    if (this.closed) return;
+    this.closed = true;
+    clearTimeout(this.idle);
+    try { this.ears?.close(); } catch { /* already closed */ }
+    void this.voice?.then((v) => v.close(), () => {});
+    try { this.ws.close(code, reason); } catch { /* already closed */ }
+    this.onClose();
+  }
+
+  private send(event: LiveEvent) { try { this.ws.send(JSON.stringify(event)); } catch { this.close(); } }
+  private fail(detail: string) {
+    console.error(JSON.stringify({ event: "live.failed", detail }));
+    this.close(4002, "Voice service unavailable");
+  }
+  /** An open line costs money by the minute, so a silent one is hung up. */
+  private rest() { clearTimeout(this.idle); this.idle = setTimeout(() => this.close(4003, "Idle"), IDLE_MS); }
+
+  private control(data: string) {
+    let message: { type?: string; id?: unknown };
+    try { message = JSON.parse(data) as typeof message; } catch { return; }
+    if (message.type === "conversation") if (z.uuid().safeParse(message.id).success) { this.hush(); this.conversationId = message.id as string; this.prepared = null; }
+    if (message.type === "hush") this.hush();
+  }
+  private hear(data: ArrayBuffer | Blob) {
+    if (data instanceof Blob) void data.arrayBuffer().then((d) => this.ears?.send(d));
+    else this.ears?.send(data);
+  }
+
+  // ── The user ────────────────────────────────────────────
+  private heard(data: string) {
+    let e: { event?: string; transcript?: string };
+    try { e = JSON.parse(data) as typeof e; } catch { return; }
+    const text = e.transcript?.trim() ?? "";
+    switch (e.event) {
+      case "StartOfTurn": case "Update": case "TurnResumed":
+        if (!text) return;
+        if (!this.taking) {
+          if (this.speaking && isEcho(text, this.recent)) return;
+          this.taking = true;
+          this.hush();
+          this.send({ type: "hearing" });
+          if (!this.host.busy(this.conversationId)) this.prepared = this.host.prepare(this.conversationId).catch(() => null);
+        }
+        this.send({ type: "heard", text });
+        break;
+      case "EndOfTurn": {
+        const mine = this.taking;
+        this.taking = false;
+        if (!text || (!mine && this.speaking && isEcho(text, this.recent))) { if (mine) this.send({ type: "quiet" }); return; }
+        this.rest();
+        void this.answer(text);
+      }
+    }
+  }
+
+  private async answer(text: string) {
+    this.hush();
+    const turn = this.turn, ready = this.prepared;
+    this.prepared = null;
+    if (isGoodbye(text)) return this.close(4000, "Goodbye");
+    if (isHush(text)) {
+      this.send({ type: "quiet" });
+      await this.host.stop(this.conversationId);
+      return;
+    }
+    this.send({ type: "said", text });
+    this.buffer = ""; this.opened = false;
+    try {
+      await this.host.converse(this.conversationId, text, await ready, (delta, final) => { if (turn === this.turn) this.speak(delta, final); });
+    } catch (error) {
+      console.error(JSON.stringify({ event: "live.turn_failed", error: error instanceof Error ? error.stack : String(error) }));
+      this.send({ type: "error", message: "Something went wrong while I was answering. Please say that again." });
+    }
+  }
+
+  // ── JARVIS ──────────────────────────────────────────────
+  private get speaking() { return Date.now() < this.audibleUntil + 400; }
+
+  /** Falls silent at once, here and on the device. */
+  private hush() {
+    this.turn++;
+    this.buffer = "";
+    if (!this.speaking && !this.opened) return;
+    this.opened = false;
+    this.audibleUntil = 0;
+    this.send({ type: "hush" });
+    if (this.voice) { this.clearing++; void this.voice.then((v) => v.send(JSON.stringify({ type: "Clear" })), () => {}); }
+  }
+
+  private speak(delta: string, final: boolean) {
+    if (!this.user.settings.speakReplies) return;
+    this.buffer += delta;
+    // The opening sentence goes out however short it is: that is what makes the answer feel immediate.
+    const now = Date.now();
+    this.flushes = this.flushes.filter((t) => now - t < 60_000);
+    const least = !this.opened ? 2 : this.flushes.length < 6 ? 60 : this.flushes.length < FLUSHES_PER_MINUTE ? 180 : Infinity;
+    const { ready, rest } = takeSentences(this.buffer, final, least);
+    this.buffer = rest;
+    if (!ready.length) return;
+    this.opened = true;
+    this.flushes.push(now);
+    const text = ready.map(speakable).join(" ");
+    this.recent = `${this.recent} ${text}`.slice(-1500);
+    const turn = this.turn;
+    void this.mouth().then((v) => {
+      if (turn !== this.turn) return;
+      for (let i = 0; i < text.length; i += 1500) v.send(JSON.stringify({ type: "Speak", text: text.slice(i, i + 1500) }));
+      v.send(JSON.stringify({ type: "Flush" }));
+    }).catch((error: unknown) => {
+      console.error(JSON.stringify({ event: "live.speech_failed", error: String(error) }));
+      if (turn === this.turn) this.send({ type: "speak", text }); // the device reads it out itself
+    });
+  }
+
+  /** The line to the speech service, opened again if it has dropped. */
+  private mouth(): Promise<WebSocket> {
+    return this.voice ??= (async () => {
+      const res = await this.env.AI.run(this.env.SPEECH_MODEL, { text: "", speaker: this.user.settings.voice, encoding: "linear16", container: "none", sample_rate: 24_000 }, { websocket: true });
+      const v = res.webSocket;
+      if (!v) throw new Error(`Speech failed (${res.status})`);
+      v.binaryType = "arraybuffer";
+      v.accept();
+      this.clearing = 0;
+      const gone = () => { this.voice = undefined; };
+      v.addEventListener("close", gone);
+      v.addEventListener("error", gone);
+      v.addEventListener("message", ({ data }) => {
+        if (typeof data === "string") {
+          const { type } = JSON.parse(data) as { type?: string };
+          if (type === "Cleared") this.clearing = Math.max(0, this.clearing - 1);
+          if (type === "Warning" || type === "Error") console.warn(JSON.stringify({ event: "live.speech", detail: data.slice(0, 300) }));
+          return;
+        }
+        if (this.clearing) return; // the end of something that was interrupted
+        const sound = data as ArrayBuffer;
+        this.audibleUntil = Math.max(Date.now(), this.audibleUntil) + sound.byteLength / BYTES_PER_SECOND * 1000 / this.user.settings.speed;
+        try { this.ws.send(sound); } catch { this.close(); }
+      });
+      return v;
+    })().catch((error: unknown) => { this.voice = undefined; throw error; });
+  }
+}

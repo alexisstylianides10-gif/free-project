@@ -56,6 +56,7 @@ export const computerRoutes = new Hono<App>()
     const row = token && await c.env.DB.prepare("SELECT id, user_id FROM computers WHERE token_hash = ?").bind(await sha256(token)).first<{ id: string; user_id: string }>();
     if (!row) throw new HTTPException(401, { message: "This computer is no longer paired" });
     const request = new Request(c.req.raw);
+    request.headers.delete("X-Live");
     request.headers.set("X-Computer-Id", row.id);
     request.headers.set("X-User-Id", row.user_id);
     return c.env.HUB.getByName(row.user_id).fetch(request);

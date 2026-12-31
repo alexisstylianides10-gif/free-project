@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
-import { body, requireUser, type App } from "./session";
+import { asDevice, body, requireUser, type App } from "./session";
 import { allow } from "./lib/db";
 import type { User } from "./shared";
 
@@ -22,6 +22,16 @@ function failed(error: unknown): never {
 
 export const voiceRoutes = new Hono<App>()
   .use("/*", requireUser)
+  /** A live conversation: microphone sound in, JARVIS's voice out, on one connection. */
+  .get("/live", async (c) => {
+    if (c.req.header("Upgrade") !== "websocket") throw new HTTPException(426, { message: "Expected a WebSocket" });
+    const { id } = c.get("user");
+    if (!(await allow(c.env, `live:${id}`, 240, HOUR))) throw new HTTPException(429, { message: "Voice limit reached for this hour" });
+    // The device names the conversation, so that both sides know it from the first word. It need not exist yet.
+    const { data: conversation } = z.uuid().safeParse(c.req.query("conversation"));
+    if (!conversation) throw new HTTPException(400, { message: "Which conversation?" });
+    return c.env.HUB.getByName(id).fetch(asDevice(c, { "X-Live": conversation }));
+  })
   .post("/transcribe", async (c) => {
     if (!(await allow(c.env, `stt:${c.get("user").id}`, 400, HOUR))) throw new HTTPException(429, { message: "Voice limit reached for this hour" });
     if (Number(c.req.header("Content-Length") ?? MAX_AUDIO + 1) > MAX_AUDIO) throw new HTTPException(413, { message: "That recording is too long" });

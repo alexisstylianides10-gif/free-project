@@ -6,6 +6,7 @@ const level = z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]);
 export const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use a time like 07:30");
 export const settingsPatch = z.object({
   model: z.string().min(1).max(80).regex(/^claude-[\w.-]+$/),
+  voiceModel: z.string().min(1).max(80).regex(/^claude-[\w.-]+$/),
   voice: z.enum(VOICES),
   speed: z.number().min(0.5).max(1.5),
   speakReplies: z.boolean(),
@@ -18,11 +19,11 @@ export const settingsPatch = z.object({
 export function readSettings(json: string, env: Env): Settings {
   const raw = JSON.parse(json);
   // Retired choices fall back alone. Failing the whole parse would also discard the user's permission limits.
-  for (const key of ["model", "voice"] as const) if (!settingsPatch.shape[key].safeParse(raw[key]).success) delete raw[key];
+  for (const key of ["model", "voiceModel", "voice"] as const) if (!settingsPatch.shape[key].safeParse(raw[key]).success) delete raw[key];
   const saved = settingsPatch.safeParse(raw);
   const s = saved.success ? saved.data : {};
   return {
-    model: env.DEFAULT_MODEL, voice: "draco", speed: 1, speakReplies: true, addressAs: "", timezone: "UTC",
+    model: env.DEFAULT_MODEL, voiceModel: env.VOICE_MODEL, voice: "draco", speed: 1.15, speakReplies: true, addressAs: "", timezone: "UTC",
     ...s,
     permissions: { gmail: 3, calendar: 3, contacts: 3, tasks: 3, memory: 3, research: 3, automation: 3, computer: 3, ...s.permissions },
     proactive: { email: true, events: true, deadlines: true, eventLead: 15, quiet: true, quietFrom: "22:30", quietTo: "07:00", ...s.proactive },

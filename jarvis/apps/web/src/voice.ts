@@ -1,11 +1,15 @@
+import type { LiveEvent } from "@shared";
+import { takeSentences } from "@spoken";
 import { speak, transcribe } from "./api";
-import { encodeWav, rms, stretch, takeSentences, Vad } from "./speech";
+import { Line } from "./line";
+import { encodeWav, rms, Stretcher, Vad } from "./speech";
 
 export type MicMode = "off" | "once" | "hold" | "handsfree";
 const OUTPUT_RATE = 24_000;
 const PREROLL = 10; // blocks kept from before speech was detected, so first syllables are not lost
 const NO_SPEECH_MS = 8000;
 const DEAD_MS = 2500;
+const REST_MS = 60_000; // a live line with nobody talking is hung up, and opened again by the next word
 const MIC = "microphone"; // which one to use is remembered on this device only
 export const chosenMic = () => localStorage.getItem(MIC) ?? "";
 export const chooseMic = (id: string) => (id ? localStorage.setItem(MIC, id) : localStorage.removeItem(MIC));
@@ -19,6 +23,9 @@ const REASONS: Record<string, string> = {
 };
 const MAX_BLOCKS = 5000; // about 3.5 minutes
 
+/** Tells an iPhone what the sound is for: heard with the mute switch on, and through the loudspeaker while the microphone is open. */
+const session = (type: "playback" | "play-and-record") => { const { audioSession } = navigator as { audioSession?: { type: string } }; if (audioSession && (type !== "playback" || audioSession.type !== "play-and-record")) audioSession.type = type; };
+
 /** Plays JARVIS's speech as it streams in, and can be cut off instantly. */
 export class Speaker {
   readonly context = new AudioContext();
@@ -28,6 +35,7 @@ export class Speaker {
   private playing = new Set<AudioBufferSourceNode>();
   private nextAt = 0;
   private pending = 0;
+  private live = new Stretcher(1);
   speaking = false;
 
   constructor(private speed: () => number, private onChange: () => void, private onError: (message: string) => void) {
@@ -35,7 +43,7 @@ export class Speaker {
     this.analyser.connect(this.context.destination);
   }
   /** Browsers only allow sound after a tap or key press, so call this from one. */
-  unlock() { if (this.context.state === "suspended") void this.context.resume(); }
+  unlock() { session("playback"); if (this.context.state === "suspended") void this.context.resume(); }
 
   private update() {
     const speaking = this.pending > 0 || this.playing.size > 0;
@@ -51,13 +59,10 @@ export class Speaker {
     response.catch(() => {});
     this.queue = this.queue.then(async () => {
       if (signal.aborted) return;
-      const speed = this.speed();
-      if (speed !== 1) {
-        const bytes = await (await response).arrayBuffer();
-        if (!signal.aborted) this.play(stretch(new Int16Array(bytes, 0, bytes.byteLength >> 1), speed));
-        return;
-      }
-      const reader = (await response).body!.getReader();
+      const stretcher = new Stretcher(this.speed());
+      const body = await response.catch((e: Error) => { if (signal.aborted || !this.device(text)) throw e; return null; });
+      if (!body) return;
+      const reader = body.body!.getReader();
       let carry = new Uint8Array(0);
       for (;;) {
         const { done, value } = await reader.read();
@@ -66,10 +71,26 @@ export class Speaker {
         bytes.set(carry); bytes.set(value, carry.length);
         const even = bytes.length & ~1;
         carry = bytes.slice(even);
-        this.play(new Int16Array(bytes.buffer, 0, even / 2));
+        this.play(stretcher.push(new Int16Array(bytes.buffer, 0, even / 2)));
       }
+      if (!signal.aborted) this.play(stretcher.flush());
     }).catch((e: Error) => { if (!signal.aborted) { this.stop(); this.onError(`I couldn't speak that. ${e.message}`); } })
       .finally(() => { if (!signal.aborted) { this.pending--; this.update(); } });
+  }
+
+  /** Sound arriving on a live line. */
+  sound(data: ArrayBuffer) {
+    if (!this.playing.size) this.live = new Stretcher(this.speed());
+    this.play(this.live.push(new Int16Array(data, 0, data.byteLength >> 1)));
+  }
+  /** The device's own voice, for when the good one can't be reached. */
+  device(text: string): boolean {
+    if (!("speechSynthesis" in window)) return false;
+    const words = new SpeechSynthesisUtterance(text), voices = speechSynthesis.getVoices();
+    words.voice = voices.find((v) => v.lang === "en-GB" && /Daniel|Male|Ryan/.test(v.name)) ?? voices.find((v) => v.lang === "en-GB") ?? null;
+    words.lang = "en-GB"; words.rate = this.speed();
+    speechSynthesis.speak(words);
+    return true;
   }
 
   private play(pcm: Int16Array) {
@@ -93,6 +114,7 @@ export class Speaker {
     this.queue = Promise.resolve();
     for (const node of this.playing) { node.onended = null; node.stop(); }
     this.playing.clear();
+    window.speechSynthesis?.cancel();
     this.pending = 0; this.nextAt = 0;
     this.update();
   }
@@ -113,6 +135,11 @@ export class Narrator {
   }
 }
 
+interface MicEvents {
+  change(): void; speechStart(): void; text(text: string): void; error(message: string): void; jarvisSpeaking(): boolean; transcribing(busy: boolean): void;
+  /** Present where live conversation is wanted. Without it, each utterance is recorded, transcribed and handed over. */
+  live?: { conversation(): string; event(e: LiveEvent): void; sound(pcm: ArrayBuffer): void };
+}
 export class Microphone {
   mode: MicMode = "off";
   level = 0;
@@ -125,10 +152,41 @@ export class Microphone {
   private total = 0;
   private loudest = 0;
 
-  constructor(private on: { change(): void; speechStart(): void; text(text: string): void; error(message: string): void; jarvisSpeaking(): boolean; transcribing(busy: boolean): void }) {}
+  private line?: Line;
+  private lineFailed = false;
+  private lastUse = 0;
+
+  constructor(private on: MicEvents) {}
+
+  /** Opens the live line. If it can't be had, listening goes on the slower way. */
+  private dial() {
+    const { live } = this.on;
+    if (!live || this.line || this.lineFailed || this.mode !== "handsfree" || !this.context) return;
+    this.lastUse = Date.now();
+    this.line = new Line(live.conversation(), this.context.sampleRate, {
+      sound: live.sound,
+      event: (e) => {
+        this.lastUse = Date.now();
+        if (e.type === "hearing") this.hearing = true;
+        if (e.type === "said" || e.type === "quiet") this.hearing = false;
+        live.event(e);
+        this.on.change();
+      },
+      closed: (code, wasReady) => {
+        this.line = undefined; this.hearing = false; this.vad.reset();
+        if (code === 4000) { this.close(); return; }
+        if (!wasReady) this.lineFailed = true;
+        this.on.change();
+      },
+    });
+    for (const b of this.blocks) this.line.hear(b);
+    this.blocks = [];
+  }
+  /** Tells JARVIS to stop talking, or which conversation is on screen now. */
+  tell(...message: Parameters<Line["tell"]>) { this.line?.tell(...message); }
 
   async start(mode: Exclude<MicMode, "off">) {
-    if (this.mode !== "off") { this.mode = mode; this.on.change(); return; }
+    if (this.mode !== "off") { this.mode = mode; this.dial(); this.on.change(); return; }
     if (!navigator.mediaDevices?.getUserMedia) { this.on.error("This browser can't use the microphone here. Open JARVIS over HTTPS."); return; }
     this.mode = mode;
     this.on.change();
@@ -136,13 +194,15 @@ export class Microphone {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1, ...(chosenMic() && { deviceId: chosenMic() }) } });
       if ((this.mode as MicMode) === "off") { stream.getTracks().forEach((t) => t.stop()); return; } // released while the permission prompt was open
       this.stream = stream;
+      session("play-and-record");
       const context = this.context = new AudioContext();
       void context.resume(); // opened by voice there was no tap; browsers may allow it anyway while the microphone is on
       await context.audioWorklet.addModule("/capture-worklet.js");
       const node = new AudioWorkletNode(context, "capture");
       node.port.onmessage = (e: MessageEvent<Float32Array>) => this.block(e.data, context.sampleRate);
       context.createMediaStreamSource(stream).connect(node);
-      this.vad = new Vad(); this.blocks = []; this.waited = this.total = this.loudest = 0;
+      this.vad = new Vad(); this.blocks = []; this.waited = this.total = this.loudest = 0; this.lineFailed = false;
+      this.dial();
     } catch (e) {
       this.close();
       this.on.error(REASONS[(e as Error).name] ?? "I couldn't open the microphone.");
@@ -168,8 +228,16 @@ export class Microphone {
       return;
     }
     if (this.mode === "hold") { this.hearing = true; if (this.blocks.length > MAX_BLOCKS) this.finish(); return; }
+    if (this.line) {
+      this.blocks = [];
+      this.line.hear(samples);
+      if (this.hearing || this.on.jarvisSpeaking()) this.lastUse = Date.now();
+      if (Date.now() - this.lastUse > REST_MS) { this.line.close(); this.line = undefined; this.vad.reset(); }
+      return;
+    }
     // Demand a louder voice while JARVIS is talking, so echo does not interrupt it.
     const event = this.vad.push(level, ms, this.on.jarvisSpeaking() ? 2.5 : 1);
+    if (event === "start" && this.mode === "handsfree" && this.on.live && !this.lineFailed) { this.vad.reset(); this.dial(); return; }
     if (event === "start") { this.hearing = true; this.on.speechStart(); this.on.change(); }
     if (event === "end" || this.blocks.length > MAX_BLOCKS) { this.finish(); return; }
     if (!this.vad.speaking) {
@@ -192,6 +260,9 @@ export class Microphone {
 
   close() {
     this.mode = "off"; this.hearing = false; this.level = 0; this.blocks = [];
+    this.line?.close(); this.line = undefined;
+    const { audioSession } = navigator as { audioSession?: { type: string } };
+    if (audioSession) audioSession.type = "playback";
     this.stream?.getTracks().forEach((t) => t.stop());
     void this.context?.close();
     this.stream = this.context = undefined;

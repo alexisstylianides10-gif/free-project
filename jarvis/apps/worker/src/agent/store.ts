@@ -115,6 +115,8 @@ export async function searchMemories(env: Env, userId: string, text: string, lim
 
 /** Standing preferences always apply; everything else is recalled only when relevant to the message. */
 export async function recall(env: Env, userId: string, text: string): Promise<Memory[]> {
+  // In live conversation this is fetched before the user has finished speaking, so the newest are taken instead.
+  if (!text) return (await env.DB.prepare(`SELECT ${MEMORY} FROM memories WHERE user_id = ? ORDER BY category IN ('preference','system') DESC, updated_at DESC LIMIT 80`).bind(userId).all<Memory>()).results;
   const [standing, relevant] = await Promise.all([
     env.DB.prepare(`SELECT ${MEMORY} FROM memories WHERE user_id = ? AND category IN ('preference','system') ORDER BY updated_at DESC LIMIT 40`).bind(userId).all<Memory>(),
     searchMemories(env, userId, text),

@@ -85,13 +85,13 @@ export function Composer({ autoFocus }: { autoFocus?: boolean }) {
     setText("");
     if (!(await jarvis.send(t))) setText((now) => now || t); // give the words back if they were not delivered
   };
-  // A tap listens until you stop talking. Holding works as push-to-talk.
+  // A tap opens a live conversation. Holding works as push-to-talk.
   const down = (e: React.PointerEvent) => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); if (mic !== "off") { jarvis.mic.finish(); if (jarvis.mic.mode !== "off") jarvis.mic.close(); pressed.current = 0; } else { pressed.current = Date.now(); jarvis.listen("hold"); } };
-  const up = () => { if (!pressed.current) return; if (Date.now() - pressed.current > 350) jarvis.mic.finish(); else jarvis.listen("once"); pressed.current = 0; };
+  const up = () => { if (!pressed.current) return; if (Date.now() - pressed.current > 350) jarvis.mic.finish(); else jarvis.listen("handsfree"); pressed.current = 0; };
   const label = mic === "off" ? "Talk to JARVIS. Hold to push to talk." : "Stop listening";
   return <form className="composer" onSubmit={(e) => { e.preventDefault(); void send(); }}>
     <button type="button" className={cx("mic", mic !== "off" && "on")} aria-label={label} title={label} onPointerDown={down} onPointerUp={up} onPointerCancel={up}
-      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); if (mic === "off") jarvis.listen("once"); else jarvis.mic.close(); } }}><Mic /></button>
+      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); if (mic === "off") jarvis.listen("handsfree"); else jarvis.mic.close(); } }}><Mic /></button>
     <textarea ref={field} rows={1} value={text} autoFocus={autoFocus} aria-label="Message JARVIS" placeholder={transcribing ? "One moment…" : hearing ? "Listening…" : mic !== "off" ? "Go ahead, I'm listening" : "Ask JARVIS anything"}
       onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); } }} />
     {busy && !text.trim()

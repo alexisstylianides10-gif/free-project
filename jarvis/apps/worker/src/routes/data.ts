@@ -8,7 +8,7 @@ import * as store from "../agent/store";
 import { listComputers } from "../computers";
 import { isPushEndpoint, push, pushPublicKey } from "../lib/push";
 import { createRoutine, getRoutine, listRoutines, updateRoutine } from "../routines";
-import { body, requireUser, type App } from "../session";
+import { asDevice, body, requireUser, type App } from "../session";
 import { listEvents, searchContacts } from "../google/calendar";
 import { readThread, searchEmails } from "../google/gmail";
 import { googleStatus } from "../google/oauth";
@@ -28,11 +28,7 @@ const tell = (c: { env: Env; get(k: "user"): { id: string } }, what: Extract<Hub
 dataRoutes
   .get("/ws", (c) => {
     if (c.req.header("Upgrade") !== "websocket") throw new HTTPException(426, { message: "Expected a WebSocket" });
-    const request = new Request(c.req.raw);
-    request.headers.delete("X-Computer-Id"); // only computers.ts may vouch for a computer
-    request.headers.set("X-Session-Id", c.get("sessionId"));
-    request.headers.set("X-User-Id", c.get("user").id);
-    return hub(c.env, c.get("user").id).fetch(request);
+    return hub(c.env, c.get("user").id).fetch(asDevice(c));
   })
   .get("/status", async (c) => {
     const { id, settings } = c.get("user");

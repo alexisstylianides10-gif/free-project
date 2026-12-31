@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { encodeWav, speakable, stretch, takeSentences, Vad } from "./speech";
+import { isEcho, isGoodbye, isHush, speakable, takeSentences } from "@spoken";
+import { Downsampler, encodeWav, Stretcher, Vad } from "./speech";
 
 describe("speakable", () => {
   it("drops markup, links and code", () => {
@@ -58,15 +59,44 @@ describe("encodeWav", () => {
     expect(view.getInt16(44, true)).toBeCloseTo(0.5 * 0x7fff, -1);
   });
 });
-describe("stretch", () => {
-  const tone = Int16Array.from({ length: 48_000 }, (_, i) => Math.sin(i * 2 * Math.PI * 200 / 24_000) * 10_000);
-  it.each([0.8, 1.2, 1.5])("at %f× changes the length but not the pitch or loudness", (speed) => {
-    const out = stretch(tone, speed);
-    expect(Math.abs(out.length / (tone.length / speed) - 1)).toBeLessThan(0.05);
-    let crossings = 0;
-    for (let i = 1; i < out.length; i++) if (out[i - 1]! < 0 && out[i]! >= 0) crossings++;
-    expect(Math.abs(crossings / (out.length / 24_000) - 200)).toBeLessThan(4);
-    const middle = out.slice(2000, -2000);
-    expect(Math.sqrt(middle.reduce((s, v) => s + v * v, 0) / middle.length) / (10_000 / Math.SQRT2)).toBeGreaterThan(0.95);
+const tone = (hz: number, rate: number, n: number) => Array.from({ length: n }, (_, i) => Math.sin(i * 2 * Math.PI * hz / rate));
+const pitch = (pcm: Int16Array, rate: number) => { let up = 0; for (let i = 1; i < pcm.length; i++) if (pcm[i - 1]! < 0 && pcm[i]! >= 0) up++; return up / (pcm.length / rate); };
+describe("Stretcher", () => {
+  const sound = Int16Array.from(tone(200, 24_000, 48_000), (v) => v * 10_000);
+  it.each([0.8, 1.15, 1.5])("at %f× changes the length of streamed sound but not its pitch or loudness", (speed) => {
+    const s = new Stretcher(speed), out: number[] = [];
+    let first = 0;
+    for (let at = 0; at < sound.length;) { const n = 700 + (at * 7) % 1900; out.push(...s.push(sound.subarray(at, at + n))); at += n; if (!first && out.length) first = at; }
+    out.push(...s.flush());
+    const pcm = Int16Array.from(out);
+    expect(first).toBeLessThan(4000); // it must not hold back the start
+    expect(Math.abs(pcm.length / (sound.length / speed) - 1)).toBeLessThan(0.05);
+    expect(Math.abs(pitch(pcm, 24_000) - 200)).toBeLessThan(4);
+    const middle = pcm.slice(2000, -2000);
+    expect(Math.sqrt(middle.reduce((t, v) => t + v * v, 0) / middle.length) / (10_000 / Math.SQRT2)).toBeGreaterThan(0.95);
+  });
+});
+describe("Downsampler", () => {
+  it.each([48_000, 44_100, 24_000])("turns %i Hz into 16 kHz without gaps between blocks", (rate) => {
+    const d = new Downsampler(rate), all = Float32Array.from(tone(300, rate, rate)), out: number[] = [];
+    for (let at = 0; at < all.length; at += 2048) out.push(...d.push(all.subarray(at, at + 2048)));
+    expect(Math.abs(out.length - 16_000)).toBeLessThan(3);
+    expect(Math.abs(pitch(Int16Array.from(out), 16_000) - 300)).toBeLessThan(3);
+    expect(Math.max(...out.slice(1).map((v, i) => Math.abs(v - out[i]!)))).toBeLessThan(6000);
+  });
+});
+describe("live conversation", () => {
+  const said = "You have three meetings tomorrow. The first is with Pepper at nine.";
+  it("recognises its own voice coming back, but never ignores an interruption", () => {
+    expect(isEcho("three meetings tomorrow", said)).toBe(true);
+    expect(isEcho("the first is with paper at nine", said)).toBe(true);
+    expect(isEcho("actually move the first one", said)).toBe(false);
+    expect(isEcho("stop", "I will stop now")).toBe(false);
+  });
+  it("knows when nothing needs answering", () => {
+    expect(["Stop.", "okay jarvis stop", "That's enough, thanks."].every(isHush)).toBe(true);
+    expect(["Stop the timer at nine", "Is that enough?"].some(isHush)).toBe(false);
+    expect(["Goodbye Jarvis.", "Thank you, that's all.", "That'll be all, Jarvis"].every(isGoodbye)).toBe(true);
+    expect(["Say goodbye to Pepper for me", "Is that all?"].some(isGoodbye)).toBe(false);
   });
 });

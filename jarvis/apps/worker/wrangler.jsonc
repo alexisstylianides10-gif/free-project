@@ -23,6 +23,8 @@
   "vars": {
     "ANTHROPIC_BASE_URL": "https://api.anthropic.com",
     "DEFAULT_MODEL": "claude-opus-5-6",
+    "VOICE_MODEL": "claude-haiku-5-5",
+    "LISTEN_MODEL": "@cf/deepgram/flux",
     "TRANSCRIBE_MODEL": "@cf/deepgram/nova-3",
     "SPEECH_MODEL": "@cf/deepgram/aura-2-en"
   },

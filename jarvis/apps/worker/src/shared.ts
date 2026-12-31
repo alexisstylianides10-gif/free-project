@@ -9,6 +9,8 @@ export type Level = 0 | 1 | 2 | 3;
 
 export interface Settings {
   model: string;
+  /** Answers in live conversation, where an instant reply matters more than depth. */
+  voiceModel: string;
   voice: (typeof VOICES)[number];
   speed: number;
   speakReplies: boolean;
@@ -109,6 +111,17 @@ export interface Status {
   pushDevices: number;
   database: "ok" | "error";
 }
+
+/** Sent to a device during a live conversation. JARVIS's voice travels beside these as binary PCM16 mono 24 kHz. */
+export type LiveEvent =
+  | { type: "ready" }
+  | { type: "hearing" }
+  | { type: "heard"; text: string }
+  | { type: "said"; text: string }
+  | { type: "quiet" }
+  | { type: "hush" }
+  | { type: "speak"; text: string }
+  | { type: "error"; message: string };
 
 /** Pushed to every connected device over the hub WebSocket. */
 export type HubEvent =

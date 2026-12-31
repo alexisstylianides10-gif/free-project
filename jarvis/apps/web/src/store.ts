@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import type { Approval, HubEvent, Message, Notification, OrbState, Settings, Status, Step, User } from "@shared";
+import type { Approval, HubEvent, LiveEvent, Message, Notification, OrbState, Settings, Status, Step, User } from "@shared";
 import { api, ApiError } from "./api";
 import { Microphone, Narrator, Speaker, type MicMode } from "./voice";
 
@@ -20,6 +20,10 @@ interface State {
   hearing: boolean;
   speaking: boolean;
   alert: string | null;
+  /** The user's words as they are being heard, in a live conversation. */
+  heard: string;
+  /** How long the last spoken answer took to begin, in milliseconds. */
+  latency: number | null;
   /** Opened by "Hey Jarvis", but the browser wants a tap before it allows sound. */
   needsTap: boolean;
   notifications: Notification[];
@@ -27,7 +31,7 @@ interface State {
 }
 
 class Jarvis {
-  state: State = { user: undefined, online: true, status: null, conversationId: null, messages: [], approvals: {}, live: {}, sending: false, transcribing: false, mic: "off", hearing: false, speaking: false, alert: null, needsTap: false, notifications: [], versions: {} };
+  state: State = { user: undefined, online: true, status: null, conversationId: null, messages: [], approvals: {}, live: {}, sending: false, transcribing: false, mic: "off", hearing: false, speaking: false, alert: null, heard: "", latency: null, needsTap: false, notifications: [], versions: {} };
   private listeners = new Set<() => void>();
   private ws?: WebSocket;
   private retry = 0;
@@ -46,7 +50,32 @@ class Jarvis {
     error: (m) => this.alert(m),
     jarvisSpeaking: () => this.state.speaking,
     transcribing: (transcribing) => this.set({ transcribing }),
+    live: {
+      conversation: () => this.liveConversation(),
+      event: (e) => this.live(e),
+      sound: (pcm) => { if (this.asked) { this.set({ latency: Math.round(performance.now() - this.asked) }); this.asked = 0; } this.speaker.sound(pcm); },
+    },
   });
+  private asked = 0; // when the user last finished speaking
+  /** A conversation this device has named but not yet said anything in. */
+  private draft: string | null = null;
+
+  private liveConversation(): string {
+    if (this.state.conversationId) return this.state.conversationId;
+    this.draft = crypto.randomUUID();
+    this.set({ conversationId: this.draft, messages: [] });
+    return this.draft;
+  }
+  private live(e: LiveEvent) {
+    switch (e.type) {
+      case "hush": this.narrators.clear(); this._speaker?.stop(); break;
+      case "heard": this.set({ heard: e.text }); break;
+      case "said": this.asked = performance.now(); this.set({ heard: e.text, sending: true, alert: null }); break;
+      case "quiet": this.set({ heard: "" }); break;
+      case "speak": this.asked = 0; this.speaker.device(e.text); break;
+      case "error": this.set({ sending: false, heard: "" }); this.alert(e.message);
+    }
+  }
 
   subscribe = (fn: () => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
   snapshot = () => this.state;
@@ -117,7 +146,7 @@ class Jarvis {
   private receive(e: HubEvent) {
     const { live } = this.state;
     switch (e.type) {
-      case "run.started": this.set({ live: { ...live, [e.conversationId]: { runId: e.runId, text: "", steps: [] } } }); break;
+      case "run.started": this.set({ sending: false, live: { ...live, [e.conversationId]: { runId: e.runId, text: "", steps: [] } } }); break;
       case "run.delta": {
         const run = live[e.conversationId] ?? { runId: e.runId, text: "", steps: [] };
         const text = run.text + e.text;
@@ -130,6 +159,8 @@ class Jarvis {
       case "message":
         // The saved reply replaces the live one in the same frame, so it never appears twice.
         if (e.message.role === "assistant" && e.message.kind !== "event") this.endLive(e.message.conversationId);
+        if (e.message.conversationId === this.draft) { localStorage.setItem("conversation", this.draft); this.draft = null; }
+        if (e.message.conversationId === this.state.conversationId) this.set({ heard: "", ...(e.message.role === "assistant" && { sending: false }) });
         if (e.message.conversationId === this.state.conversationId && !this.state.messages.some((m) => m.id === e.message.id)) this.set({ messages: [...this.state.messages, e.message] });
         if (e.message.kind === "event" && this.speakRecordFor === e.message.conversationId) { this.speakRecordFor = null; this.narrate(e.message.content); }
         break;
@@ -150,7 +181,9 @@ class Jarvis {
   // ── Conversation ────────────────────────────────────────
   open = async (id: string | null, quiet = false) => {
     if (id !== this.state.conversationId) this.set({ conversationId: id, messages: [] });
-    if (!id) { localStorage.removeItem("conversation"); return; }
+    this.draft = null;
+    if (!id) { localStorage.removeItem("conversation"); if (this.mic.mode === "handsfree") this.mic.tell({ type: "conversation", id: this.liveConversation() }); return; }
+    this.mic.tell({ type: "conversation", id });
     localStorage.setItem("conversation", id);
     try {
       const { messages, approvals } = await api<{ messages: Message[]; approvals: Approval[] }>(`/conversations/${id}`);
@@ -166,12 +199,13 @@ class Jarvis {
     if (wantsVoice) this.speaker.unlock();
     this.speakRecordFor = wantsVoice ? this.state.conversationId : null;
     this.set({ sending: true, alert: null });
-    const before = this.state.conversationId;
+    const before = this.state.conversationId === this.draft ? null : this.state.conversationId;
+    this.draft = null;
     const sent = await this.attempt(api<{ conversationId: string; runId: string }>("/chat", "POST", { text, conversationId: before ?? undefined }));
     this.set({ sending: false });
     if (!sent) return false;
     if (sent.runId) this.speakRecordFor = null;
-    if (sent.conversationId !== before && this.state.conversationId === before) void this.open(sent.conversationId);
+    if (sent.conversationId !== before && (this.state.conversationId === before || !before)) void this.open(sent.conversationId);
     if (sent.runId && wantsVoice) {
       // Only the device that asked reads the reply aloud. Catch up on anything that streamed in already.
       const narrator = new Narrator(this.speaker);
@@ -190,7 +224,7 @@ class Jarvis {
   private narrate(text: string) { if (this.state.user?.settings.speakReplies) new Narrator(this.speaker).update(text, true); }
 
   /** Silences JARVIS without cancelling the work. */
-  hush = () => { this.narrators.clear(); if (this._speaker?.speaking) this._speaker.stop(); };
+  hush = () => { this.narrators.clear(); this.mic.tell({ type: "hush" }); if (this._speaker?.speaking) this._speaker.stop(); };
   /** Silences JARVIS and cancels the reply in progress. */
   stop = async () => {
     this.hush();

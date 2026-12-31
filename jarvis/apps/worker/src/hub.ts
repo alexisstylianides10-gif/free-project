@@ -1,7 +1,8 @@
 import { DurableObject } from "cloudflare:workers";
-import { audit, readSettings, toApproval, toMessage, type ApprovalRow } from "./lib/db";
+import { allow, audit, readSettings, toApproval, toMessage, type ApprovalRow } from "./lib/db";
 import { claudeKey } from "./agent/key";
-import { executeApproved, publicMessage, runAgent } from "./agent/run";
+import { executeApproved, loadContext, publicMessage, runAgent, type RunContext } from "./agent/run";
+import { LiveSession, type LiveHost } from "./live";
 import type { Tool } from "./agent/tool";
 import { findTool } from "./agent/tools";
 import { z } from "zod";
@@ -27,6 +28,10 @@ const fromComputer = z.union([
 export type CommandResult = { ok: true; data: unknown } | { ok: false; error: string };
 
 interface ActiveRun { id: string; abort: AbortController; done: Promise<unknown> }
+/** What a spoken turn needs, gathered while the user is still talking. */
+interface Prepared { user: User; context: RunContext; allowed: boolean; exists: boolean }
+/** `say` hears the reply as it is written. `saved` is whatever must be in the database before the run can be. */
+interface How { routine?: Routine; voice?: boolean; context?: Promise<RunContext>; saved?: Promise<unknown>; say?: (delta: string) => void }
 export interface ChatResult { runId: string; reply: string }
 
 /**
@@ -36,16 +41,25 @@ export interface ChatResult { runId: string; reply: string }
  */
 export class UserHub extends DurableObject<Env> {
   private runs = new Map<string, ActiveRun>();
+  private live = new Map<LiveSession<Prepared>, string>(); // with the sign-in each belongs to
   private commands = new Map<string, { computer: string; done(r: CommandResult): void }>();
 
   // ── Live connections ────────────────────────────────────
   override async fetch(request: Request): Promise<Response> {
     const { 0: client, 1: server } = new WebSocketPair();
-    const computer = request.headers.get("X-Computer-Id"), userId = request.headers.get("X-User-Id")!;
+    const computer = request.headers.get("X-Computer-Id"), userId = request.headers.get("X-User-Id")!, live = request.headers.get("X-Live");
     if (computer) {
       const older = this.ctx.getWebSockets(`computer:${computer}`);
       this.ctx.acceptWebSocket(server, [`computer:${computer}`]);
       for (const ws of older) ws.close(4000, "Connected again elsewhere");
+      return new Response(null, { status: 101, webSocket: client });
+    }
+    if (live) {
+      server.binaryType = "arraybuffer";
+      server.accept(); // not hibernating: it is only open while somebody is talking
+      const session: LiveSession<Prepared> = new LiveSession(server, this.env, await this.user(userId), live, this.host(userId), () => this.live.delete(session));
+      this.live.set(session, request.headers.get("X-Session-Id")!);
+      this.ctx.waitUntil(session.open());
       return new Response(null, { status: 101, webSocket: client });
     }
     this.ctx.acceptWebSocket(server, [`session:${request.headers.get("X-Session-Id")}`, "device"]);
@@ -111,11 +125,13 @@ export class UserHub extends DurableObject<Env> {
     const keep = "except" in which ? new Set(this.ctx.getWebSockets(`session:${which.except}`)) : null;
     const targets = "only" in which ? this.ctx.getWebSockets(`session:${which.only}`) : this.ctx.getWebSockets("device").filter((ws) => !keep!.has(ws));
     for (const ws of targets) ws.close(4001, "Signed out");
+    for (const [session, id] of this.live) if ("only" in which ? id === which.only : id !== which.except) session.close(4001, "Signed out");
   }
 
   async erase() {
     for (const run of this.runs.values()) run.abort.abort();
     await Promise.allSettled([...this.runs.values()].map((r) => r.done));
+    for (const session of this.live.keys()) session.close(4001, "Account deleted");
     for (const ws of this.ctx.getWebSockets()) ws.close(4001, "Account deleted");
     await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
@@ -140,10 +156,53 @@ export class UserHub extends DurableObject<Env> {
     return message;
   }
 
+  // ── Live conversation ───────────────────────────────────
+  private host = (userId: string): LiveHost<Prepared> => ({
+    busy: (id) => this.runs.has(id),
+    stop: (id) => this.stop(id),
+    prepare: async (id) => {
+      const user = await this.user(userId);
+      const [context, allowed, exists] = await Promise.all([
+        loadContext(this.env, user, id, ""), allow(this.env, `chat:${userId}`, 200, 3600_000),
+        this.env.DB.prepare("SELECT 1 FROM conversations WHERE id = ? AND user_id = ?").bind(id, userId).first(),
+      ]);
+      return { user, context, allowed, exists: Boolean(exists) };
+    },
+    converse: (id, text, ready, say) => this.converse(userId, id, text, ready, say),
+  });
+
+  /** The spoken counterpart of `chat`: it starts Claude first and does the bookkeeping meanwhile. */
+  private async converse(userId: string, conversationId: string, text: string, ready: Prepared | null, say: (delta: string, final: boolean) => void) {
+    if (this.runs.has(conversationId)) { await this.stop(conversationId); ready = null; }
+    const verdict = CONFIRM.test(text.trim()) ? true : REJECT.test(text.trim()) ? false : null;
+    const pending = verdict === null ? null : await this.solePending(userId, conversationId);
+    if (verdict !== null && pending) {
+      await this.addMessage(userId, conversationId, "user", "text", text);
+      return say((await this.decide(userId, pending, verdict)).reply, true);
+    }
+    let failure = "";
+    ready ??= await this.host(userId).prepare(conversationId).catch((e: unknown) => { failure = publicMessage(e); return null; });
+    if (!ready) return say(failure, true);
+    if (!ready.allowed) return say("You've hit the message limit for this hour. Give it a little while.", true);
+    const { user, context, exists } = ready, now = Date.now();
+    const message: Message = { id: crypto.randomUUID(), conversationId, role: "user", kind: "text", content: text, meta: {}, createdAt: now };
+    this.broadcast({ type: "message", message });
+    const { DB } = this.env;
+    const saved = DB.batch([
+      ...(exists ? [] : [DB.prepare("INSERT INTO conversations (id, user_id, title, created_at, updated_at) VALUES (?,?,?,?,?)").bind(conversationId, userId, text.replace(/\s+/g, " ").slice(0, 70), now, now)]),
+      DB.prepare("INSERT INTO messages (id, conversation_id, user_id, role, kind, content, meta, created_at) VALUES (?,?,?,'user','text',?,'{}',?)").bind(message.id, conversationId, userId, text, now),
+      DB.prepare("UPDATE conversations SET updated_at = ? WHERE id = ?").bind(now, conversationId),
+    ]).then(() => this.broadcast({ type: "changed", what: "conversations" }));
+    let spoken = "";
+    const { reply } = await this.start(user, conversationId, { voice: true, saved, context: Promise.resolve({ ...context, messages: [...context.messages, { role: "user", content: text }] }), say: (d) => { spoken += d; say(d, false); } });
+    const whole = await reply;
+    say(spoken ? "" : whole, true); // a failure is only known at the end
+  }
+
   /** Accepts a message from the user. With `wait`, resolves once JARVIS has finished replying. */
   async chat(userId: string, conversationId: string, text: string, wait: boolean): Promise<ChatResult> {
     await this.stop(conversationId); // Speaking over JARVIS replaces the reply in progress.
-    await this.addMessage(userId, conversationId, "user", "text", text);
+    const [user] = await Promise.all([this.user(userId), this.addMessage(userId, conversationId, "user", "text", text)]);
     this.broadcast({ type: "changed", what: "conversations" });
     const verdict = CONFIRM.test(text.trim()) ? true : REJECT.test(text.trim()) ? false : null;
     const pending = verdict === null ? null : await this.solePending(userId, conversationId);
@@ -153,7 +212,7 @@ export class UserHub extends DurableObject<Env> {
       this.ctx.waitUntil(decided);
       return { runId: "", reply: "" };
     }
-    const run = await this.start(userId, conversationId);
+    const run = await this.start(user, conversationId, { context: loadContext(this.env, user, conversationId, text) });
     return { runId: run.id, reply: wait ? await run.reply : "" };
   }
 
@@ -173,51 +232,56 @@ export class UserHub extends DurableObject<Env> {
   async ask(userId: string, conversationId: string, text: string, waitMs: number): Promise<string> {
     if (CONFIRM.test(text.trim()) && await this.solePending(userId, conversationId)) return "For that I need you to open JARVIS and approve it there.";
     await this.stop(conversationId);
-    await this.addMessage(userId, conversationId, "user", "text", text);
+    const [user] = await Promise.all([this.user(userId), this.addMessage(userId, conversationId, "user", "text", text)]);
     this.broadcast({ type: "changed", what: "conversations" });
-    const { reply } = await this.start(userId, conversationId);
+    const { reply } = await this.start(user, conversationId, { voice: true, context: loadContext(this.env, user, conversationId, text) });
     return Promise.race([reply, new Promise<string>((r) => setTimeout(r, waitMs, "I'm still working on that. The answer will be in JARVIS."))]);
   }
 
-  private async start(userId: string, conversationId: string, routine?: Routine) {
-    const user = await this.user(userId);
+  private async start(user: User, conversationId: string, how: How = {}) {
+    how.context?.catch(() => {}); // reported by the run
     const id = crypto.randomUUID(), abort = new AbortController();
-    await this.env.DB.prepare("INSERT INTO runs (id, user_id, conversation_id, status, model, started_at) VALUES (?,?,?,'running',?,?)").bind(id, userId, conversationId, user.settings.model, Date.now()).run();
     // Two devices can send at once; from here to `runs.set` nothing awaits, so only one run is ever live per conversation.
     while (this.runs.has(conversationId)) await this.stop(conversationId);
-    const reply = this.drive(user, conversationId, id, abort.signal, routine).finally(() => { if (this.runs.get(conversationId)?.id === id) this.runs.delete(conversationId); });
+    const saved = Promise.resolve(how.saved).then(() => this.env.DB.prepare("INSERT INTO runs (id, user_id, conversation_id, status, model, started_at) VALUES (?,?,?,'running',?,?)")
+      .bind(id, user.id, conversationId, how.voice ? user.settings.voiceModel : user.settings.model, Date.now()).run());
+    saved.catch(() => {}); // the run waits for it and reports it
+    const reply = this.drive(user, conversationId, id, abort.signal, { ...how, saved }).finally(() => { if (this.runs.get(conversationId)?.id === id) this.runs.delete(conversationId); });
     this.runs.set(conversationId, { id, abort, done: reply });
     this.ctx.waitUntil(reply);
     this.broadcast({ type: "run.started", runId: id, conversationId });
-    await this.schedule(userId);
+    this.ctx.waitUntil(this.schedule(user.id));
     return { id, reply };
   }
 
-  private async drive(user: User, conversationId: string, runId: string, signal: AbortSignal, routine?: Routine): Promise<string> {
+  private async drive(user: User, conversationId: string, runId: string, signal: AbortSignal, { routine, voice, context, saved, say }: How): Promise<string> {
     const started = Date.now();
     let held = 0;
     let steps: Step[] = [], status: "completed" | "failed" | "stopped" = "completed", error: string | null = null, reply = "", tokens = [0, 0];
     try {
       const result = await runAgent(this.env, user, conversationId, runId, {
-        delta: (text) => this.broadcast({ type: "run.delta", runId, conversationId, text }),
+        delta: (text) => { say?.(text); this.broadcast({ type: "run.delta", runId, conversationId, text }); },
         steps: (s) => { steps = s; this.broadcast({ type: "run.step", runId, conversationId, steps: s }); },
         changed: (t) => this.announce(t),
         approval: async ({ args, ...a }) => {
           held++;
+          await saved;
           await this.env.DB.prepare("INSERT INTO approvals (id, user_id, conversation_id, run_id, tool, args, title, details, created_at, expires_at) VALUES (?,?,?,?,?,?,?,?,?,?)")
             .bind(a.id, user.id, conversationId, runId, a.tool, args, a.title, JSON.stringify(a.details), a.createdAt, a.expiresAt).run();
           this.broadcast({ type: "approval", approval: { ...a, status: "pending", result: null } });
         },
-      }, signal);
+      }, signal, { voice, context: await context });
+      await saved;
       status = result.stopped ? "stopped" : "completed";
       tokens = [result.inputTokens, result.outputTokens];
       reply = result.text;
       if (routine && reply.includes(NOTHING_NEW) && !held) reply = "";
       if (routine && !reply) await this.addMessage(user.id, conversationId, "assistant", "text", "Nothing new to report.", result.meta);
-      else       if (reply || Object.keys(result.meta).length > (result.stopped ? 1 : 0)) await this.addMessage(user.id, conversationId, "assistant", "text", reply, result.meta);
+      else if (reply || Object.keys(result.meta).length > (result.stopped ? 1 : 0)) await this.addMessage(user.id, conversationId, "assistant", "text", reply, result.meta);
     } catch (e) {
       status = "failed";
       reply = error = publicMessage(e);
+      await saved?.catch(() => {});
       await this.addMessage(user.id, conversationId, "assistant", "error", error, steps.length ? { steps } : {}).catch(() => {});
     }
     await this.env.DB.prepare("UPDATE runs SET status = ?, steps = ?, error = ?, input_tokens = ?, output_tokens = ?, finished_at = ? WHERE id = ?")
@@ -318,7 +382,7 @@ export class UserHub extends DurableObject<Env> {
     await this.env.DB.prepare("UPDATE routines SET last_run_at = ?, last_result = 'running' WHERE id = ?").bind(Date.now(), id).run();
     await this.addMessage(userId, conversationId, "user", "text", routinePrompt(r), { routine: r.name });
     for (const what of ["conversations", "routines"] as const) this.broadcast({ type: "changed", what });
-    await this.start(userId, conversationId, r);
+    await this.start(await this.user(userId), conversationId, { routine: r });
   }
 
   // ── Clock ───────────────────────────────────────────────

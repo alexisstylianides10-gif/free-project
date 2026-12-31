@@ -3,9 +3,9 @@ import { z } from "zod";
 import { audit } from "../lib/db";
 import { googleStatus, GoogleError } from "../google/oauth";
 import type { ApprovalRow } from "../lib/db";
-import type { Approval, Citation, ClientAction, MessageMeta, Step, User } from "../shared";
+import type { Approval, Citation, ClientAction, Memory, MessageMeta, Status, Step, User } from "../shared";
 import { claudeKey } from "./key";
-import { systemPrompt } from "./prompt";
+import { clockPrompt, systemPrompt } from "./prompt";
 import { recall } from "./store";
 import { ToolError, type Tool, type ToolContext } from "./tool";
 import { ReadFile } from "../lib/files";
@@ -33,9 +33,9 @@ export async function claude(env: Env, apiKey?: string): Promise<Anthropic> {
   return new Anthropic({ apiKey, baseURL: env.ANTHROPIC_BASE_URL, maxRetries: 2 });
 }
 
-async function history(env: Env, conversationId: string): Promise<Anthropic.MessageParam[]> {
-  const { results } = await env.DB.prepare("SELECT role, kind, content FROM messages WHERE conversation_id = ? AND kind <> 'error' AND trim(content) <> '' ORDER BY created_at DESC, rowid DESC LIMIT 60")
-    .bind(conversationId).all<{ role: "user" | "assistant"; kind: string; content: string }>();
+async function history(env: Env, userId: string, conversationId: string): Promise<Anthropic.MessageParam[]> {
+  const { results } = await env.DB.prepare("SELECT role, kind, content FROM messages WHERE conversation_id = ? AND user_id = ? AND kind <> 'error' AND trim(content) <> '' ORDER BY created_at DESC, rowid DESC LIMIT 60")
+    .bind(conversationId, userId).all<{ role: "user" | "assistant"; kind: string; content: string }>();
   const messages: Anthropic.MessageParam[] = [];
   let size = 0;
   for (const m of results) {
@@ -48,6 +48,24 @@ async function history(env: Env, conversationId: string): Promise<Anthropic.Mess
   while (messages[0]?.role === "assistant") messages.shift();
   return messages;
 }
+
+/** Everything Claude needs to know before it answers. */
+export interface RunContext { client: Anthropic; messages: Anthropic.MessageParam[]; memories: Memory[]; google: Status["google"] }
+/** Fetched side by side, because every trip to the database delays the reply. `said` is the user's message, when it is known already. */
+export async function loadContext(env: Env, user: User, conversationId: string, said?: string): Promise<RunContext> {
+  const past = history(env, user.id, conversationId);
+  const about = async () => {
+    if (!user.settings.permissions.memory) return [];
+    const last = said ?? (await past).findLast((m) => m.role === "user")?.content;
+    return recall(env, user.id, typeof last === "string" ? last : "");
+  };
+  const [client, messages, memories, google] = await Promise.all([claude(env), past, about(), googleStatus(env, user.id)]);
+  return { client, messages, memories, google };
+}
+/** Live conversation trades depth for speed. Haiku answers fastest without reasoning first; the others always reason, so they are asked to be brief about it. */
+const manner = (model: string, voice: boolean): Pick<Anthropic.MessageStreamParams, "thinking" | "output_config" | "max_tokens"> => !voice
+  ? { thinking: { type: "adaptive" }, output_config: { effort: "medium" }, max_tokens: MAX_TOKENS }
+  : { thinking: { type: model.includes("haiku") ? "disabled" : "adaptive" }, output_config: { effort: "low" }, max_tokens: 16_000 };
 
 const toolSpec = (t: Tool): Anthropic.Tool => ({ name: t.name, description: t.description, input_schema: z.toJSONSchema(t.schema, { io: "input" }) as Anthropic.Tool.InputSchema });
 
@@ -115,18 +133,14 @@ export function publicMessage(error: unknown): string {
   return "Something went wrong on the server. The details are in its logs.";
 }
 
-export async function runAgent(env: Env, user: User, conversationId: string, runId: string, hooks: RunHooks, signal: AbortSignal): Promise<RunResult> {
-  const client = await claude(env);
-  let messages = await history(env, conversationId);
-  const lastUser = messages.findLast((m) => m.role === "user")?.content;
-  const [memories, google] = await Promise.all([
-    user.settings.permissions.memory ? recall(env, user.id, typeof lastUser === "string" ? lastUser : "") : [],
-    googleStatus(env, user.id),
-  ]);
+export async function runAgent(env: Env, user: User, conversationId: string, runId: string, hooks: RunHooks, signal: AbortSignal, { voice = false, context }: { voice?: boolean; context?: RunContext } = {}): Promise<RunResult> {
+  const { client, memories, google, messages: before } = context ?? await loadContext(env, user, conversationId);
+  let messages = [...before];
   const researchAllowed = user.settings.permissions.research > 0;
   const tools = TOOLS.filter((t) => permitted(t, user.settings, google.services));
-  const model = user.settings.model;
-  const system = systemPrompt(user, memories, google, researchAllowed);
+  const model = voice ? user.settings.voiceModel : user.settings.model;
+  // The clock comes last and alone, so that what precedes it can be reused from one message to the next.
+  const system: Anthropic.TextBlockParam[] = [{ type: "text", text: systemPrompt(user, memories, google, researchAllowed, voice), cache_control: { type: "ephemeral" } }, { type: "text", text: clockPrompt(user) }];
 
   const steps: Step[] = [], citations = new Map<string, Citation>(), actions: ClientAction[] = [], approvalIds: string[] = [];
   let text = "", tainted = false, readPrivate = false, inputTokens = 0, outputTokens = 0;
@@ -160,8 +174,7 @@ export async function runAgent(env: Env, user: User, conversationId: string, run
     let response: Anthropic.Message;
     try {
       const stream = client.messages.stream({
-        model, system, messages, max_tokens: MAX_TOKENS,
-        thinking: { type: "adaptive" }, output_config: { effort: "medium" }, cache_control: { type: "ephemeral" },
+        model, system, messages, ...manner(model, voice), cache_control: { type: "ephemeral" },
         tools: webAllowed ? [...specs, webSearch, webFetch] : specs,
       }, { signal });
       let apart = true; // whether something other than text came between the last words and the next
