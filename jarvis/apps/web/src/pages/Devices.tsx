@@ -35,6 +35,7 @@ function Computers() {
     <Load of={list} empty="No computer is paired.">{(all) => <div className="cards">{all.map((c) => <section key={c.id} className="panel">
       <header><h2>{c.name}</h2><span className="tag"><span className={cx("dot", c.online && "ok")} />{c.online ? "Connected" : c.lastSeenAt ? `Last seen ${ago(c.lastSeenAt)}` : "Not connected"}</span></header>
       {show("Folders", c.abilities.folders)}{show("Apps", c.abilities.apps)}{show("Workflows", c.abilities.workflows)}
+      {c.abilities.code && !c.abilities.code.problem && show("Projects to code in", c.abilities.code.projects)}
       <button className="danger" onClick={() => { if (confirm(`Disconnect "${c.name}" from JARVIS?`)) void jarvis.attempt(api(`/computers/${c.id}`, "DELETE")); }}>Remove</button>
     </section>)}</div>}</Load>
   </section>;

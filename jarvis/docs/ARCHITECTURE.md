@@ -23,6 +23,7 @@
 | `apps/worker/src/phone.ts` | What JARVIS may open on the iPhone, as links built on the server |
 | `apps/worker/src/proactive.ts`, `routines.ts` | What to alert about, and scheduled work |
 | `apps/worker/src/computers.ts` | Pairing and commands to computers |
+| `apps/worker/src/code.ts` | Coding jobs: starting, following, undoing. The agent's side is `apps/desktop/code.go` |
 | `apps/desktop/` | The Windows and Mac agent (Go). `files.go` holds the limits on files |
 | `apps/web/src/store.ts` | Client state and the live connection |
 | `apps/web/src/voice.ts` | Microphone, playback, interruption |
@@ -55,7 +56,7 @@ the list changes. Removing search after private data is read (see below) is wort
 alarm for the earliest. Queues and R2 are not configured, because nothing needs them.
 
 **The agent enforces its own limits.** The folders, apps and workflows are chosen on the PC and stored there, so neither the model nor a
-break-in on the server can widen them. It connects outwards and opens no port. It has no action that runs a command of the model's choosing.
+break-in on the server can widen them. It connects outwards and opens no port. Outside a coding project (point 7 below) it runs no command of the model's choosing.
 
 ## Security model
 
@@ -76,4 +77,10 @@ The model is treated as untrusted: it proposes, the server decides.
    files are left alone, nothing is overwritten by a move, and deleted or replaced files go to the Recycle Bin. The computer's key is
    encrypted by Windows for that user, only works for receiving commands, and stops working when the computer is removed.
    A workflow is a real command: whoever can edit the files it runs decides what it does.
+7. **Coding.** The agent starts the user's own Claude Code in one project and answers its permission questions through a local,
+   password-protected MCP server. The rules are in `apps/desktop/rules.go`: editing ordinary files in the project, looking around, and
+   running its tests, builds and scripts go ahead; everything else becomes an approval, and unknown tools are refused. The project's own
+   Claude settings, hooks and MCP servers are not loaded, so a project can't loosen this. This limits what Claude *does*, not what the
+   project's code does once run: that is ordinary code with the user's rights, and Claude can edit it. Copies for undo are kept in a private Git
+   repository in the agent's own folder, without `.env` and key files. After other people's text has been read, starting a job is held for approval.
 7. **Accountability.** Every tool call is logged, including refusals. Data can be exported, and deleting an account erases it.

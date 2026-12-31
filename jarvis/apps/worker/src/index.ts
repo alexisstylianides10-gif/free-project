@@ -3,6 +3,7 @@ import { HTTPException } from "hono/http-exception";
 import { ToolError } from "./agent/tool";
 import { askRoutes } from "./ask";
 import { authRoutes } from "./auth";
+import { codeRoutes } from "./code";
 import { computerRoutes } from "./computers";
 import { GoogleError, googleRoutes } from "./google/oauth";
 import { dataRoutes } from "./routes/data";
@@ -27,6 +28,7 @@ app.get("/health", async (c) => {
 app.route("/auth", authRoutes);
 app.route("/ask", askRoutes);
 app.route("/computers", computerRoutes);
+app.route("/code", codeRoutes);
 app.route("/google", googleRoutes);
 app.route("/voice", voiceRoutes);
 app.route("/", dataRoutes);

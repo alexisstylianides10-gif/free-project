@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { cloudLink, continueJob, getJob, listJobs, messageCloud, startJob, stopJob, undoJob } from "../code";
 import { command, listComputers } from "../computers";
 import { awaitingReply, createDraft, readAttachment, readThread, relabel, searchEmails, sendEmail, threadTitle, unanswered } from "../google/gmail";
 import { createEvent, deleteEvent, getEvent, listEvents, searchContacts, updateEvent } from "../google/calendar";
@@ -379,6 +380,49 @@ export const TOOLS: Tool[] = [
     schema: z.object({ ...onComputer, workflow: z.string().max(60) }),
     confirm: (a) => ({ title: "Run this workflow?", details: [{ label: "Workflow", value: a.workflow }, computerLine(a.computer)] }),
     run: ({ computer, ...a }, { env, user }) => command(env, user.id, computer, "workflow", a, 150_000),
+  }),
+
+  // ── Coding ──────────────────────────────────────────────
+  tool({
+    name: "start_coding", area: "computer", level: 3, label: "Handing it to Claude Code",
+    description: "Have Claude Code build or change software in a project on the user's computer: websites, apps, scripts, fixes, tests. It works by itself for minutes and the user is alerted when it is done or needs an OK, so say it has started, not that it is finished. Write the task as a complete brief, with everything the user said and what you know that matters. To go on with an earlier job, give its id in job. Projects are listed by list_computers under code.",
+    schema: z.object({ ...onComputer, project: z.string().min(1).max(1000).optional().describe("Name or path of the project, or a short name for a new one"), fresh: z.boolean().default(false).describe("True to make a new project"), job: z.uuid().optional().describe("Go on with this job, instead of project"), task: z.string().min(3).max(20_000) })
+      .refine((a) => Boolean(a.project) !== Boolean(a.job), "Give either project or job"),
+    // Other people's text must not be able to set code running.
+    confirm: (a, ctx) => ctx.tainted ? { title: "Have Claude Code do this?", details: [{ label: "Task", value: a.task }, { label: "Project", value: a.project ?? "The same project as before" }, computerLine(a.computer)] } : null,
+    async run(a, { env, user, conversationId, offer }) {
+      if (a.job && (await getJob(env, user.id, a.job)).kind === "cloud") throw new ToolError("That is a session on claude.ai. Use message_claude_session.");
+      const job = a.job ? await continueJob(env, user, a.job, a.task) : await startJob(env, user, { computer: a.computer, project: a.project!, fresh: a.fresh, task: a.task, conversationId });
+      offer({ type: "navigate", path: `/code?job=${job.id}`, label: "Code" });
+      return { job: job.id, project: job.project, status: "Started, not finished" };
+    },
+  }),
+  tool({
+    name: "check_coding", area: "computer", level: 1, untrusted: true, private: true, label: "Checking on the code",
+    description: "How coding jobs are going. Without job, lists recent ones; with it, says what Claude Code did and answered lately.",
+    schema: z.object({ job: z.uuid().optional() }),
+    async run(a, { env, user }) {
+      if (!a.job) return (await listJobs(env, user.id)).slice(0, 15).map(({ id, project, title, status, cost, updatedAt }) => ({ job: id, project, title, status, costUsd: cost, updated: new Date(updatedAt).toISOString() }));
+      const { events, status, project, title } = await getJob(env, user.id, a.job);
+      return { project, title, status, latest: events.slice(-25).map((e) => ({ kind: e.kind, text: e.text.slice(0, 1500) })) };
+    },
+  }),
+  tool({
+    name: "stop_coding", area: "computer", level: 2, label: "Stopping Claude Code", description: "Stop a coding job that is running. What it has already changed stays, and can be undone.",
+    schema: z.object({ job: z.uuid() }), run: (a, { env, user }) => stopJob(env, user.id, a.job),
+  }),
+  tool({
+    name: "undo_coding", area: "computer", level: 3, label: "Undoing the changes", description: "Take back the changes the last message of a coding job led to. Always held for approval.",
+    schema: z.object({ job: z.uuid() }),
+    async confirm(a, { env, user }) { const j = await getJob(env, user.id, a.job); return { title: "Undo Claude's last changes?", details: [{ label: "Job", value: j.title }, { label: "Project", value: j.project }] }; },
+    run: (a, { env, user }) => undoJob(env, user.id, a.job),
+  }),
+  tool({
+    name: "message_claude_session", area: "computer", level: 3, label: "Writing to your Claude session",
+    description: "Leave a message in one of the user's own Claude Code sessions on claude.ai, for example the one that builds JARVIS. The answer appears in that session, not here: you can't read it. Sessions used before are listed by check_coding with their link as the project; for another, ask for its link. Always held for approval.",
+    schema: z.object({ session: cloudLink, text: z.string().min(1).max(20_000) }),
+    confirm: (a) => ({ title: "Send this to your Claude session?", details: [{ label: "Message", value: a.text }, { label: "Session", value: a.session }] }),
+    async run(a, { env, user }) { await messageCloud(env, user, a.session, a.text); return { delivered: true, note: "The answer will appear in that session." }; },
   }),
 ];
 

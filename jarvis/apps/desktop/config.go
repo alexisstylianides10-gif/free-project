@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-const version = "1.1"
+const version = "1.2"
 
 type App struct {
 	Name string `json:"name"`
@@ -31,6 +31,9 @@ type Config struct {
 	Folders   []string   `json:"folders"`
 	Apps      []App      `json:"apps"`
 	Workflows []Workflow `json:"workflows"`
+	// Where JARVIS may have Claude Code work: these folders, and every folder in ProjectsHome, where new ones go.
+	Projects     []string `json:"projects"`
+	ProjectsHome string   `json:"projectsHome"`
 	// Instance names the one background process that may run. Changing it makes any other one stop.
 	Instance string `json:"instance"`
 }

@@ -49,3 +49,6 @@ func shellCommand(w Workflow) *exec.Cmd {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	return cmd
 }
+
+func installGit()    {}
+func installClaude() {}

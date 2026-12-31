@@ -87,6 +87,10 @@ It then runs in the background and starts when you sign in to Windows. Open the 
 (such as `npm test` in a project folder), see what JARVIS did, pause it or unpair. To remove it, unpair, then delete
 `%LOCALAPPDATA%\JARVIS` and `%APPDATA%\JARVIS`.
 
+**Coding:** in the agent's window choose **7, Coding with Claude Code**. It installs Git and Claude Code if they are missing (after asking), signs
+you in to Claude, and asks for a folder for new projects. Then use the **Code** page, or say "build me a website for the bakery".
+It uses your own Claude account on that computer, not the key JARVIS talks with.
+
 **Mac** (macOS 13 or later): choose **Mac** under **Devices → Pair a computer**, paste the line it shows into Terminal, and answer the questions.
 This has only been compiled, not tried on a Mac.
 

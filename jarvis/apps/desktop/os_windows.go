@@ -157,6 +157,16 @@ func shellCommand(w Workflow) *exec.Cmd {
 	return cmd
 }
 
+// quiet keeps a console window from flashing up.
+func quiet(cmd *exec.Cmd) {
+	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NO_WINDOW}
+}
+
+func installGit() { inWindow("winget", "install", "--id", "Git.Git", "-e", "--source", "winget") }
+func installClaude() {
+	inWindow("powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", "irm https://claude.ai/install.ps1 | iex")
+}
+
 func killTree(cmd *exec.Cmd) {
 	kill := exec.Command("taskkill", "/T", "/F", "/PID", strconv.Itoa(cmd.Process.Pid))
 	kill.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NO_WINDOW}

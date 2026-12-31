@@ -24,6 +24,7 @@ Live conversation with the real Claude has been checked on the deployed app, in 
 | 6. Calendar and contacts | Done, tested | Primary calendar only. Calls, messages, FaceTime, directions, apps and shortcuts on the iPhone start with your tap, or without one through the "Hey Jarvis" shortcut. No app can answer your calls |
 | 7. Tasks and automation | Done, tested | Routines run at set times, not in response to events |
 | 8. Windows and Mac agent | Done. Windows tested under Wine, Mac only compiled | Opens apps, sites and documents, finds, reads, moves, writes and recycles files, runs workflows you set up. It does not click around in other programs. Unsigned, so Windows warns on first run |
+| Coding | Done. Tested on Linux with the real Claude Code and a stand-in for Claude; not yet on a real Windows PC or Mac | Hands work to Claude Code in a project on your computer, shows every step, asks before anything risky, undoes changes. Can leave a message in a Claude Code session on claude.ai; that part is untested |
 | 9. Proactive features | Done, tested | Morning briefing, important mail (checked every 10 minutes), events, deadlines, topic watching, quiet hours. Delivery to a real phone is untried |
 | 10. Security review, deployment | Partly | Deployed. No independent security review |
 

@@ -1,6 +1,6 @@
 // Drives the real Worker and the built web app in Chromium against e2e/fake-claude.mjs and fake-voice.mjs. Run: npm run e2e
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -28,6 +28,7 @@ const quietVoice = () => {
   return wav;
 };
 
+const hasClaudeCode = spawnSync("claude", ["--version"]).status === 0;
 let browser, dev;
 try {
   await new Promise((r, j) => run("npx", ["wrangler", "d1", "migrations", "apply", "jarvis", "--local", "--persist-to", data], worker).on("exit", (c) => (c ? j(new Error("migrations failed")) : r())));
@@ -255,11 +256,17 @@ try {
   });
   await step("pairs a computer and works on it, only after approval", async () => {
     // The real agent, built for this machine. Its settings are written first, as if folders had been chosen already.
-    const bin = path.join(data, "agent"), files = path.join(data, "Documents"), settings = path.join(data, "agent-home");
+    const bin = path.join(data, "agent"), files = path.join(data, "Documents"), settings = path.join(data, "agent-home"), projects = path.join(data, "Projects"), cafe = path.join(projects, "Café site");
+    mkdirSync(cafe, { recursive: true });
+    writeFileSync(path.join(cafe, "draft.txt"), "old idea");
     execFileSync("go", ["build", "-o", bin, "."], { cwd: path.join(root, "apps/desktop") });
     mkdirSync(files); mkdirSync(path.join(settings, "JARVIS"), { recursive: true });
     for (const f of ["March bill.pdf", "April bill.pdf", "notes.txt"]) writeFileSync(path.join(files, f), "x");
-    writeFileSync(path.join(settings, "JARVIS/config.json"), JSON.stringify({ folders: [files], apps: [{ name: "Editor", path: "/bin/true" }], workflows: [{ name: "Run tests", command: "echo 12 tests passed", folder: files }] }));
+    writeFileSync(path.join(settings, "JARVIS/config.json"), JSON.stringify({ folders: [files], apps: [{ name: "Editor", path: "/bin/true" }], workflows: [{ name: "Run tests", command: "echo 12 tests passed", folder: files }], projectsHome: projects }));
+    run("node", ["e2e/fake-coder.mjs"], root, { PORT: "9098", PROJECT: cafe });
+    mkdirSync(path.join(data, "coder"), { recursive: true });
+    // Claude Code as a stranger would have it: no account of ours, and a stand-in for Claude.
+    const coder = { ...Object.fromEntries(Object.keys(process.env).filter((k) => /^(CLAUDE|ANTHROPIC)/.test(k)).map((k) => [k, undefined])), HOME: path.join(data, "coder"), ANTHROPIC_BASE_URL: "http://127.0.0.1:9098", ANTHROPIC_API_KEY: "sk-ant-pretend", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1" };
     await page.getByRole("link", { name: "Devices", exact: true }).click();
     await page.getByRole("button", { name: "Pair a computer" }).click();
     await page.getByRole("radio", { name: "Mac" }).click();
@@ -268,7 +275,7 @@ try {
     await page.getByRole("radio", { name: "Windows" }).click();
     const code = await page.locator(".code").innerText();
     await shot("pairing");
-    const agent = run(bin, ["pair", code, URL_], root, { JARVIS_HOME: settings }); // as the Mac installer starts it
+    const agent = run(bin, ["pair", code, URL_], root, { ...coder, JARVIS_HOME: settings }); // as the Mac installer starts it
     agent.stdin.write("Study PC\n");
     await page.getByText("Finish choosing folders").waitFor();
     await page.getByText("Connected", { exact: true }).waitFor();
@@ -288,6 +295,32 @@ try {
     await page.getByRole("button", { name: "Approve" }).click();
     await page.locator(".output").getByText("12 tests passed").waitFor();
     await shot("workflow");
+    if (hasClaudeCode) {
+      await page.getByRole("link", { name: "Code", exact: true }).click();
+      await page.getByLabel("Task").fill("Make a page for my café with the opening hours");
+      await shot("code-new");
+      await page.getByRole("radio", { name: "Existing project" }).click();
+      await page.getByRole("button", { name: "Start" }).click();
+      await page.getByText("Let Claude run this command?").waitFor({ timeout: 30_000 });
+      assert.ok(existsSync(path.join(cafe, "index.html")) && existsSync(path.join(cafe, "draft.txt")), "writing needs no approval, deleting does");
+      await shot("code-asks");
+      await page.getByRole("button", { name: "Approve" }).click();
+      await page.locator(".log").getByText("Your café page is ready").waitFor();
+      await page.locator(".tag.done").waitFor();
+      assert.ok(!existsSync(path.join(cafe, "draft.txt")));
+      await page.getByRole("button", { name: "Show changes" }).click();
+      await page.getByText("+<h1>Café Aphrodite</h1>").waitFor();
+      await shot("code-done");
+      page.once("dialog", (d) => d.accept());
+      await page.getByRole("button", { name: "Undo last changes" }).click();
+      await page.getByText("The last changes were undone").waitFor();
+      assert.ok(existsSync(path.join(cafe, "draft.txt")) && !existsSync(path.join(cafe, "index.html")));
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.waitForTimeout(500);
+      await shot("code-phone");
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.getByRole("link", { name: "Home", exact: true }).click();
+    } else console.log("  not tested here: coding, because Claude Code is not installed");
     agent.stdin.write("4\n"); // Pause
     await page.locator(".side li").filter({ hasText: "Study PC" }).getByText("off").waitFor();
   });

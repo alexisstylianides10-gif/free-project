@@ -34,7 +34,7 @@ export function Home() {
   const run = s.conversationId ? s.live[s.conversationId] : undefined;
   const settled = run?.steps.filter((x) => x.status !== "running").length ?? 0;
   const talking = s.messages.length > 0 || Boolean(run) || s.sending || Boolean(s.heard);
-  const pending = Object.values(s.approvals).filter((a) => a.status === "pending" && a.expiresAt > Date.now() && a.conversationId !== s.conversationId);
+  const pending = Object.values(s.approvals).filter((a) => a.status === "pending" && a.expiresAt > Date.now() && (a.conversationId !== s.conversationId || a.tool === "code_permission"));
   const tasks = useResource<Task[]>("/tasks", "tasks");
   const events = useResource<CalendarEvent[]>(s.status?.google.services.includes("calendar") ? "/events?days=2" : null);
   const activity = useResource<{ action: string; outcome: string; createdAt: number }[]>("/activity", "conversations");

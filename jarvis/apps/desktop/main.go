@@ -140,7 +140,7 @@ func checkServer(s string) (string, error) {
 
 func pair(in *bufio.Reader, c *Config, code, address string) error {
 	fmt.Println("\nThis connects this computer to JARVIS. You choose which folders and apps it may use.")
-	fmt.Println("Nothing outside them can be touched, and moving, deleting, writing and running always wait for your approval.")
+	fmt.Println("Nothing outside them can be touched, and moving, deleting, writing and running workflows always wait for your approval.")
 	if code == "" {
 		fmt.Println("\nIn JARVIS open Devices, choose \"Pair a computer\", and type the code here.")
 	}
@@ -251,8 +251,8 @@ func menu(in *bufio.Reader, code, address string) error {
 			data, _ := os.ReadFile(filepath.Join(home(), "status.txt"))
 			status = strings.TrimSpace(string(data))
 		}
-		fmt.Printf("\n%s: %s\n  1. Folders JARVIS may use (%d)\n  2. Apps JARVIS may open (%d)\n  3. Workflows JARVIS may run (%d)\n  4. %s\n  5. See what JARVIS did here\n  6. Unpair this computer\n  7. Close this window (JARVIS keeps running)\n",
-			c.Name, status, len(c.Folders), len(c.Apps), len(c.Workflows), map[bool]string{true: "Pause", false: "Resume"}[c.Instance != ""])
+		fmt.Printf("\n%s: %s\n  1. Folders JARVIS may use (%d)\n  2. Apps JARVIS may open (%d)\n  3. Workflows JARVIS may run (%d)\n  4. %s\n  5. See what JARVIS did here\n  6. Unpair this computer\n  7. Coding with Claude Code (%s)\n  8. Close this window (JARVIS keeps running)\n",
+			c.Name, status, len(c.Folders), len(c.Apps), len(c.Workflows), map[bool]string{true: "Pause", false: "Resume"}[c.Instance != ""], map[bool]string{true: "ready", false: "not set up"}[c.codeProblem() == ""])
 		choice, err := ask(in, "Choose: ")
 		if err != nil {
 			return nil
@@ -295,7 +295,11 @@ func menu(in *bufio.Reader, code, address string) error {
 				fmt.Println("Unpaired. Remove it on the Devices page too, so its key stops working.")
 				return c.save()
 			}
-		case "7", "":
+		case "7":
+			if err := setUpCode(in, &c); err != nil {
+				fmt.Println(err)
+			}
+		case "8", "":
 			return nil
 		}
 		if err := c.save(); err != nil {

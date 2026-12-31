@@ -25,6 +25,8 @@ export interface Settings {
   voice: Voice;
   speed: number;
   speakReplies: boolean;
+  /** US dollars Claude Code may use, by its own estimate, on one message about code. */
+  codeBudget: number;
   addressAs: string;
   timezone: string;
   permissions: Record<Area, Level>;
@@ -109,7 +111,16 @@ export interface Routine {
   nextAt: number | null; lastRunAt: number | null; lastResult: string | null; conversationId: string | null;
 }
 /** What a computer's own settings let JARVIS do there. */
-export interface Abilities { folders: string[]; apps: string[]; workflows: string[]; version: string; platform: string }
+export interface Abilities { folders: string[]; apps: string[]; workflows: string[]; version: string; platform: string; /** `problem` is what keeps Claude Code from working there, if anything. */ code?: { problem: string; projects: string[] } }
+
+export interface CodeJob {
+  id: string; kind: "local" | "cloud"; project: string; title: string; status: "running" | "waiting" | "done" | "failed" | "stopped";
+  /** Claude Code's estimate in US dollars. */
+  cost: number; conversationId: string | null; computer: string; createdAt: number; updatedAt: number;
+}
+export interface CodeEvent { n: number; kind: "user" | "text" | "tool" | "problem" | "ask" | "answered" | "done" | "failed" | "stopped"; text: string; approvalId: string | null; createdAt: number }
+export interface CodeJobDetail extends CodeJob { events: CodeEvent[] }
+export interface CodeChanges { files: string[]; patch: string; cut: boolean }
 export interface Computer { id: string; name: string; online: boolean; abilities: Partial<Abilities>; createdAt: number; lastSeenAt: number | null }
 
 export interface EmailSummary { threadId: string; messageId: string; from: string; subject: string; snippet: string; date: string; unread: boolean; important: boolean; attachments: string[] }
@@ -145,4 +156,4 @@ export type HubEvent =
   | { type: "message"; message: Message }
   | { type: "approval"; approval: Approval }
   | { type: "notification"; notification: Notification; /** Quiet hours: show it, but make no sound. */ quiet: boolean }
-  | { type: "changed"; what: "tasks" | "projects" | "memories" | "reminders" | "reports" | "conversations" | "settings" | "integrations" | "routines" | "computers" };
+  | { type: "changed"; what: "tasks" | "projects" | "memories" | "reminders" | "reports" | "conversations" | "settings" | "integrations" | "routines" | "computers" | "code" };

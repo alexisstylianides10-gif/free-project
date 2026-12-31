@@ -10,6 +10,7 @@ export const settingsPatch = z.object({
   voice: z.enum(VOICES),
   speed: z.number().min(0.5).max(1.5),
   speakReplies: z.boolean(),
+  codeBudget: z.number().min(0.5).max(50),
   addressAs: z.string().trim().max(40),
   timezone: z.string().refine(isTimeZone, "Unknown time zone"),
   permissions: z.partialRecord(z.enum(AREAS), level),
@@ -23,7 +24,7 @@ export function readSettings(json: string, env: Env): Settings {
   const saved = settingsPatch.safeParse(raw);
   const s = saved.success ? saved.data : {};
   return {
-    model: env.DEFAULT_MODEL, voiceModel: env.VOICE_MODEL, voice: "draco", speed: 1.15, speakReplies: true, addressAs: "", timezone: "UTC",
+    model: env.DEFAULT_MODEL, voiceModel: env.VOICE_MODEL, voice: "draco", speed: 1.15, speakReplies: true, codeBudget: 5, addressAs: "", timezone: "UTC",
     ...s,
     permissions: { gmail: 3, calendar: 3, contacts: 3, tasks: 3, memory: 3, research: 3, automation: 3, computer: 3, ...s.permissions },
     proactive: { email: true, events: true, deadlines: true, eventLead: 15, quiet: true, quietFrom: "22:30", quietTo: "07:00", ...s.proactive },

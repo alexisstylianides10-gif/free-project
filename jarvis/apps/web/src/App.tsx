@@ -1,8 +1,9 @@
-import { Bell, BookOpen, Brain, CalendarDays, CheckSquare, Clock, FolderKanban, House, Mail, Menu, MessagesSquare, MonitorSmartphone, Settings as Cog, Users, WifiOff, X } from "lucide-react";
+import { Bell, BookOpen, Brain, CalendarDays, CheckSquare, Clock, CodeXml, FolderKanban, House, Mail, Menu, MessagesSquare, MonitorSmartphone, Settings as Cog, Users, WifiOff, X } from "lucide-react";
 import { listensOnOpen } from "./voice";
 import { useEffect, useState } from "react";
 import { NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { Automation } from "./pages/Automation";
+import { Code } from "./pages/Code";
 import { Devices } from "./pages/Devices";
 import { Home } from "./pages/Home";
 import { Conversations } from "./pages/Conversations";
@@ -18,7 +19,7 @@ import { ago, cx, setZone } from "./ui";
 const NAV = [
   ["/", "Home", House], ["/conversations", "Conversations", MessagesSquare], ["/emails", "Emails", Mail], ["/calendar", "Calendar", CalendarDays], ["/contacts", "Contacts", Users],
   ["/tasks", "Tasks", CheckSquare], ["/projects", "Projects", FolderKanban], ["/research", "Research", BookOpen], ["/reminders", "Automation", Clock], ["/memory", "Memory", Brain],
-  ["/devices", "Devices", MonitorSmartphone], ["/settings", "Settings", Cog],
+  ["/code", "Code", CodeXml], ["/devices", "Devices", MonitorSmartphone], ["/settings", "Settings", Cog],
 ] as const;
 
 export function App() {
@@ -74,6 +75,7 @@ export function App() {
       <Route path="/research" element={<Research />} />
       <Route path="/reminders" element={<Automation />} />
       <Route path="/memory" element={<Memories />} />
+      <Route path="/code" element={<Code />} />
       <Route path="/devices" element={<Devices />} />
       <Route path="/settings" element={<Settings />} />
       <Route path="*" element={<Home />} />

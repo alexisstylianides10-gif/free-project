@@ -47,7 +47,7 @@ function Bubble({ m }: { m: Message }) {
   const { steps, citations, approvalIds, actions, stopped, routine, output } = m.meta;
   if (routine) return <p className="muted scheduled">Scheduled: {routine}, {day(m.createdAt)} {time(m.createdAt)}</p>;
   if (m.role === "user") return <div className="said">{m.content}</div>;
-  if (m.kind !== "text") return <div className={cx("record", m.kind)}>{m.kind === "error" ? <CircleAlert /> : <Check />}<span>{m.content}{output && <pre className="output">{output}</pre>}</span></div>;
+  if (m.kind !== "text") return <div className={cx("record", m.kind)}>{m.kind === "error" ? <CircleAlert /> : <Check />}<span>{m.content}{output && <pre className="output">{output}</pre>}{actions?.map((a, i) => <Action key={i} action={a} />)}</span></div>;
   return <article className="reply">
     {steps && <Steps steps={steps} />}
     {m.content && <Prose>{m.content}</Prose>}

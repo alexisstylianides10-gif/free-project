@@ -30,6 +30,7 @@ type request struct {
 		Content, Workflow          string
 		Paths                      []string
 		Moves                      []move
+		codeArgs
 	} `json:"args"`
 }
 type reply struct {
@@ -40,9 +41,13 @@ type reply struct {
 	Error string `json:"error,omitempty"`
 }
 
-// do is everything JARVIS can ask of this computer. There is no action that runs a command of its choosing.
+// do is everything JARVIS can ask of this computer. It can't run a command of its choosing. It can give Claude Code a task
+// in a project the user chose, and there the rules in rules.go apply.
 func (c Config) do(r request) (any, error) {
 	a := r.Args
+	if strings.HasPrefix(r.Action, "code.") {
+		return c.code(r.Action, a.codeArgs)
+	}
 	switch r.Action {
 	case "open":
 		return c.open(a.App, a.Folder, a.Website, a.Path)
@@ -111,7 +116,8 @@ func (c Config) hello() []byte {
 	}
 	data, _ := json.Marshal(map[string]any{"type": "hello", "abilities": map[string]any{
 		"folders": append([]string{}, c.Folders...), "apps": apps, "workflows": workflows, "version": version, "platform": runtime.GOOS,
-	}})
+		"code": map[string]any{"problem": c.codeProblem(), "projects": append([]string{}, c.projects()...)},
+	}, "jobs": coding.active()})
 	return data
 }
 
@@ -135,6 +141,7 @@ func run(instance string) {
 	for {
 		c, err := loadConfig()
 		if err == nil && (c.Instance != instance || c.Token == "") {
+			coding.stopAll()
 			return
 		}
 		if err == nil {
@@ -147,6 +154,7 @@ func run(instance string) {
 		if errors.Is(err, errUnpaired) {
 			c.Token, c.Instance = "", ""
 			c.save()
+			coding.stopAll()
 			note("status.txt", err.Error())
 			return
 		}
@@ -180,6 +188,7 @@ func session(c Config, instance string) error {
 		return err
 	}
 	note("status.txt", "Connected")
+	go coding.deliver(ctx, func(data []byte) error { return conn.Write(ctx, websocket.MessageText, data) })
 
 	go func() { // notices changed settings and dead connections
 		defer cancel()
@@ -211,6 +220,10 @@ func session(c Config, instance string) error {
 		if json.Unmarshal(data, &r) != nil || r.ID == "" {
 			continue
 		}
+		if r.Action == "code.ack" {
+			coding.acknowledge(r.Args.Ack)
+			continue
+		}
 		go func() {
 			out := reply{Type: "result", ID: r.ID}
 			value, err := c.do(r)
@@ -222,6 +235,9 @@ func session(c Config, instance string) error {
 			note("activity.log", describe(r)+map[bool]string{true: "  done", false: "  refused or failed: " + out.Error}[out.OK])
 			data, _ := json.Marshal(out)
 			conn.Write(ctx, websocket.MessageText, data)
+			if r.Args.Name != "" && out.OK { // a new project exists
+				conn.Write(ctx, websocket.MessageText, c.hello())
+			}
 		}()
 	}
 }
@@ -229,7 +245,7 @@ func session(c Config, instance string) error {
 func describe(r request) string {
 	a := r.Args
 	parts := []string{r.Action}
-	for _, s := range append([]string{a.App, a.Folder, a.Website, a.Path, a.Words, a.Inside, a.Workflow}, a.Paths...) {
+	for _, s := range append([]string{a.App, a.Folder, a.Website, a.Path, a.Words, a.Inside, a.Workflow, a.Project, a.Name, a.Task, a.Text}, a.Paths...) {
 		if s != "" {
 			parts = append(parts, s)
 		}

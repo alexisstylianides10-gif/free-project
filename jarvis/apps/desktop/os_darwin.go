@@ -178,3 +178,6 @@ func startAtSignIn(exe string) error {
 }
 
 func dontStartAtSignIn() { os.Remove(launchAgent()) }
+
+func installGit()    { inWindow("/usr/bin/xcode-select", "--install") }
+func installClaude() { inWindow("/bin/bash", "-c", "curl -fsSL https://claude.ai/install.sh | bash") }

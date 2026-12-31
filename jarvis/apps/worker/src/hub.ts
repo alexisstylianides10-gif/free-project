@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { allow, audit, readSettings, toApproval, toMessage, type ApprovalRow } from "./lib/db";
+import { CODE_APPROVAL, CODE_APPROVAL_MS, codeMessage, homeFor, record, settle, type CodeMessage } from "./code";
 import { claudeKey } from "./agent/key";
 import { executeApproved, headStart, loadContext, publicMessage, runAgent, type HeadStart, type RunContext } from "./agent/run";
 import { LiveSession, type LiveHost } from "./live";
@@ -22,7 +23,8 @@ const REJECT = /^(jarvis[, ]+)?(no[, ]+)?(cancel( that| it)|reject( it| that)?|d
 const LONG_RUN_MS = 20_000;
 const names = z.array(z.string().max(260)).max(300);
 const fromComputer = z.union([
-  z.object({ type: z.literal("hello"), abilities: z.object({ folders: names, apps: names, workflows: names, version: z.string().max(40), platform: z.string().max(80) }) }),
+  z.object({ type: z.literal("hello"), abilities: z.object({ folders: names, apps: names, workflows: names, version: z.string().max(40), platform: z.string().max(80), code: z.object({ problem: z.string().max(300), projects: z.array(z.string().max(1000)).max(400) }).optional() }), jobs: z.array(z.string().max(60)).max(50).optional() }),
+  codeMessage,
   z.object({ type: z.literal("result"), id: z.string(), ok: z.boolean(), data: z.unknown().optional(), error: z.string().max(1000).optional() }),
 ]);
 export type CommandResult = { ok: true; data: unknown } | { ok: false; error: string };
@@ -78,7 +80,20 @@ export class UserHub extends DurableObject<Env> {
     const { data } = fromComputer.safeParse(json);
     if (data?.type === "hello") {
       await this.env.DB.prepare("UPDATE computers SET abilities = ?, last_seen_at = ? WHERE id = ?").bind(JSON.stringify(data.abilities), Date.now(), computer).run();
+      if (await settle(this.env, computer, data.jobs ?? [])) this.broadcast({ type: "changed", what: "code" });
       this.broadcast({ type: "changed", what: "computers" });
+    } else if (data?.type === "code") {
+      // One at a time and in order. If one can't be stored, reconnecting makes the computer send it and the rest again.
+      await (this.coding = this.coding.then(async () => {
+        if (ws.readyState !== WebSocket.OPEN) return;
+        try {
+          await this.codeEvent(computer, data);
+          ws.send(JSON.stringify({ id: "ack", action: "code.ack", args: { ack: data.n } }));
+        } catch (error) {
+          console.error(error);
+          ws.close(1011, "Not stored");
+        }
+      }));
     } else if (data) {
       const waiting = this.commands.get(data.id);
       // A computer may only answer what it was asked.
@@ -112,6 +127,45 @@ export class UserHub extends DurableObject<Env> {
       });
     } finally { clearTimeout(timer); this.commands.delete(id); }
   }
+  /** Something happened in a coding job. Claude's questions become approvals like any other. */
+  private async codeEvent(computer: string, m: CodeMessage) {
+    const approvalId = m.kind === "ask" ? crypto.randomUUID() : null, job = await record(this.env, computer, m, approvalId);
+    if (!job) return;
+    const { DB } = this.env, now = Date.now(), path = `/code?job=${m.job}`;
+    if (approvalId) {
+      const row = await DB.prepare("INSERT INTO approvals (id, user_id, conversation_id, run_id, tool, args, title, details, created_at, expires_at) VALUES (?,?,?,?,?,?,?,?,?,?) RETURNING *")
+        .bind(approvalId, job.userId, await homeFor(this.env, job), m.job, CODE_APPROVAL, JSON.stringify({ computer, job: m.job, ask: m.ask }), m.title || "Let Claude do this?", JSON.stringify([{ label: "Request", value: m.text }, { label: "Project", value: job.name }]), now, now + CODE_APPROVAL_MS).first<ApprovalRow>();
+      this.broadcast({ type: "approval", approval: toApproval(row!) });
+      await this.notify(await this.user(job.userId), { title: `${job.name}: Claude needs your OK`, body: m.text, path }, true);
+    }
+    if (job.ends || m.kind === "answered") {
+      const { results } = await DB.prepare("UPDATE approvals SET expires_at = ? WHERE run_id = ? AND tool = ? AND status = 'pending' RETURNING *").bind(now, m.job, CODE_APPROVAL).all<ApprovalRow>();
+      for (const row of results) this.broadcast({ type: "approval", approval: toApproval(row) });
+    }
+    if (job.ends && m.kind !== "stopped") {
+      const ok = m.kind === "done";
+      // What Claude wrote stays on the Code page: it may quote other people's text, which this conversation must not take in as JARVIS's own.
+      await this.addMessage(job.userId, await homeFor(this.env, job), "assistant", "event", ok ? `Claude finished in ${job.name}. The result is on the Code page.` : `Claude could not finish in ${job.name}. The Code page says why.`, { actions: [{ type: "navigate", path, label: "Code" }] });
+      await this.notify(await this.user(job.userId), { title: ok ? `${job.name} is ready` : `${job.name}: something went wrong`, body: m.text.replace(/[*#`]+/g, ""), path }, true);
+    }
+    this.broadcast({ type: "changed", what: "code" });
+  }
+
+  /** Passes the user's answer to the computer, where Claude is waiting for it. */
+  private async decideCode(userId: string, row: ApprovalRow, approve: boolean): Promise<{ ok: boolean; reply: string }> {
+    const { computer, job, ask } = JSON.parse(row.args) as { computer: string; job: string; ask: string };
+    const answer = await this.command(computer, "code.answer", { job, ask, approve }, 20_000);
+    const reply = !answer.ok ? `Claude did not get your answer. ${answer.error}` : approve ? "Allowed." : "Declined.";
+    const saved = await this.env.DB.prepare("UPDATE approvals SET status = ?, result = ? WHERE id = ? RETURNING *").bind(!answer.ok ? "failed" : approve ? "done" : "rejected", reply, row.id).first<ApprovalRow>();
+    if (answer.ok) await this.env.DB.prepare("UPDATE code_jobs SET status = 'running' WHERE id = ?1 AND status = 'waiting' AND NOT EXISTS (SELECT 1 FROM approvals WHERE run_id = ?1 AND status = 'pending' AND expires_at > ?2)").bind(job, Date.now()).run();
+    await audit(this.env, userId, CODE_APPROVAL, !answer.ok ? "failed" : approve ? "ok" : "denied", (JSON.parse(row.details) as { value: string }[])[0]!.value);
+    if (saved) this.broadcast({ type: "approval", approval: toApproval(saved) });
+    this.broadcast({ type: "changed", what: "code" });
+    return { ok: answer.ok, reply };
+  }
+
+  private coding: Promise<void> = Promise.resolve();
+
   unpair(computer: string) {
     for (const ws of this.ctx.getWebSockets(`computer:${computer}`)) ws.close(4001, "Unpaired");
     this.broadcast({ type: "changed", what: "computers" });
@@ -331,6 +385,7 @@ export class UserHub extends DurableObject<Env> {
       .bind(approve ? "executing" : "rejected", Date.now(), approvalId, userId, Date.now()).first<ApprovalRow>();
     if (!row) return { ok: false, reply: "That request has already been dealt with or has expired." };
     this.broadcast({ type: "approval", approval: toApproval(row) });
+    if (row.tool === CODE_APPROVAL) return this.decideCode(userId, row, approve);
     const about = (JSON.parse(row.details) as { value: string }[])[0]?.value.slice(0, 200) ?? "";
     const subject = row.title.replace(/\?$/, "") + (about && !about.includes("\n") ? ` (${about})` : ""); // a list stays on the approval card
     if (!approve) {
