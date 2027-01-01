@@ -43,6 +43,25 @@ R1 is a short kick forward at full power (90 degrees, see **Shooter distance**).
 the R key) brings it back to where it was before the first shot after INIT, so put it in its start position before
 pressing INIT. Wind-up and returning by itself are off; both are in Robot configuration.
 
+## Block programs for autonomous
+
+**Code autonomous with blocks** opens an editor like the one in the SPIKE App. Needs a hub with Pybricks firmware
+and the whole folder (the single `index.html` file is not enough).
+
+1. Build the program under "when autonomous starts". It is saved in this browser after every change. Use
+   **Save file** and **Open file** to back it up or move it to another computer.
+2. Press **Done**, connect, then INIT (sends the program and checks the motors and sensors) and START.
+
+- It runs on the hub itself. STOP ends it. If Bluetooth drops it keeps running until it ends, for at most 30 s
+  with the match timer on; the hub's button also stops it.
+- Movement and shooter blocks use the ports and directions from **Robot configuration**.
+- Turns use the gyro. For correct centimeters, measure how far the robot rolls in one wheel rotation and put that
+  in "set 1 wheel rotation to".
+- Several "when autonomous starts" blocks run at the same time.
+- `blocks/blocks.js` holds the blocks, `blocks/runtime.py` the hub side. `blocks/vendor` holds
+  [Blockly](https://github.com/google/blockly) (Apache 2.0) and Pybricks'
+  [mpy-cross](https://github.com/pybricks/pybricks-code) (MIT).
+
 ## Staying connected
 
 After you allow a hub on USB once, it connects whenever the cable is plugged in. If a connection drops, the

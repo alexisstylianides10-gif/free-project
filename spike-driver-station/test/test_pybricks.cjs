@@ -48,7 +48,7 @@ const { chromium } = require("playwright");
       },
     });
     const caps = new DataView(new ArrayBuffer(11));
-    caps.setUint16(0, 158, true); caps.setUint32(2, 0b110, true); caps.setUint8(10, 5);
+    caps.setUint16(0, 158, true); caps.setUint32(2, 0b110, true); caps.setUint32(6, 20000, true); caps.setUint8(10, 5);
     device.name = "AliHub";
     device.gatt = {
       connected: false,

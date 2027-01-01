@@ -33,6 +33,7 @@ label { display: block; font-size: 14px; color: var(--dim); }
 label select, label input[type=number] { display: block; width: 100%; margin-top: 4px; color: var(--text); }
 .modes label.active { color: var(--text); font-weight: 600; }
 .modes label.active select { border-color: var(--info); }
+#editBlocks { width: 100%; margin-top: 12px; }
 .run { text-align: center; padding: 18px 0 8px; }
 #opname { font-size: 20px; font-weight: 700; overflow-wrap: anywhere; }
 #state { color: var(--dim); min-height: 24px; }
@@ -87,6 +88,7 @@ summary { cursor: pointer; font-weight: 600; min-height: 28px; }
       <label id="autoLabel">Autonomous<select id="auto"></select></label>
       <label id="teleLabel">TeleOp<select id="tele"></select></label>
     </div>
+    <button id="editBlocks">Code autonomous with blocks</button>
     <div class="run">
       <div id="opname"></div>
       <div id="state" aria-live="polite"></div>
@@ -612,6 +614,7 @@ class PybricksHub extends Hub {
     this.heard = performance.now();
     if (l === "W") return;
     if (l.endsWith("R") && l.length < 30) { if (!this.ready) { this.ready = true; this.readyAt = this.heard; } return; }
+    if (l[0] === "!") { this.problem = l.slice(1); return this.events.log(this.problem, true); }
     if (w[0] === "E" && w.length === 4) { noteVoltage(+w[3]); return this.events.tunnel([0x52, +w[1], +w[2]]); }
     if (w[0] !== "T") { if (l) this.events.log("Hub: " + l); return; }
     this.events.devices([{ type: "battery", text: (w[1] / 1000).toFixed(1) + " V" }, ...w.slice(2).map(d => {
@@ -620,11 +623,13 @@ class PybricksHub extends Hub {
       return { type: "motor", port: +port, size: +size, noSensor: kind === "D", position: +position, speed: speed + "°/s" };
     })]);
   }
-  async uploadDriver(check) {
-    const slot = this.slot;
-    if (this.uploaded === slot) return;
+  uploadDriver(check) { return this.upload("driver", Uint8Array.from(atob($("pybricks-program").textContent), c => c.charCodeAt(0)), check); }
+  /* name: anything that changes when the program does, to skip sending the same one again */
+  async upload(name, data, check) {
+    const slot = this.slot, step = this.packet - 5;
+    if (this.uploaded === slot && this.content === name) return;
+    if (data.length > this.link.pybricks.caps.getUint32(6, true)) throw Object.assign(new Error("The program is too big for the hub."), { final: true });
     this.uploaded = null;
-    const data = Uint8Array.from(atob($("pybricks-program").textContent), c => c.charCodeAt(0)), step = this.packet - 5;
     await this.sendRaw(Uint8Array.of(3, 0, 0, 0, 0)); // no valid program until all of it has arrived
     for (let i = 0; i < data.length; i += step) {
       check();
@@ -632,11 +637,19 @@ class PybricksHub extends Hub {
     }
     await this.sendRaw(Uint8Array.of(3, ...Protocol.u32(data.length)));
     this.uploaded = slot;
+    this.content = name;
   }
   startDriver() {
-    this.ready = false;
+    this.ready = false; this.problem = "";
     this.line = ""; // half a line may be left from a program that was stopped
     return this.sendRaw(this.slots ? Uint8Array.of(1, this.uploaded) : Uint8Array.of(1));
+  }
+  /* Starts a block program that said it is ready. */
+  async go() {
+    for (let left = 4; ; left--) {
+      try { return await this.sendRaw(Uint8Array.of(6, 71)); }
+      catch (e) { if (left === 1 || this.dead) throw e; await sleep(80); }
+    }
   }
   async startProgram(slot) {
     // Pybricks numbers its slots from 1.
@@ -660,7 +673,7 @@ class PybricksHub extends Hub {
 
 /* ---------- Robot configuration ---------- */
 const $ = id => document.getElementById(id);
-const VERSION = 17;
+const VERSION = 18;
 const PORT_NAMES = ["A", "B", "C", "D", "E", "F"];
 const MOTORS = { left: "Left drive", right: "Right drive", att1: "Collector 1", att2: "Collector 2", shooter: "Shooter" };
 const config = { left: 4, leftRev: true, right: 0, rightRev: false, att1: -1, att1Rev: false, att2: -1, att2Rev: true, shooter: 2, shooterRev: true, angle: 90, windup: 0, comeBack: false, power: 70, slot: 19, timer: true };
@@ -783,7 +796,7 @@ let hub = null, state = "off", selected = TELEOPS[0], runToken = 0, initJob = nu
 let silentSince = 0;
 let waitingSince = 0, failures = 0; // unanswered packet, and rejected ones in a row
 let startedAt = 0, seq = 0, lastEcho = 0, sentAt = new Map(), missing = 0, lastPowers = [0, 0, 0, 0, 0, 0], devices = [], echoWaiter = null;
-const isSlot = op => op.slot !== undefined;
+const isSlot = op => op.slot !== undefined || !!op.blocks; // runs on the hub without the driver program
 const isAuto = op => AUTOS.includes(op);
 const active = () => ["initializing", "ready", "running"].includes(state);
 const STATES = {
@@ -806,21 +819,23 @@ function setState(s) { state = s; render(); }
 const events = {
   log,
   closed() {
-    const unexpected = hub && !hub.leaving;
+    const unexpected = hub && !hub.leaving, loose = selected.blocks && state === "running";
+    if (unexpected && selected.blocks && active()) stopOwed = config.slot; // it runs on without the link, so end it after reconnecting
     runToken++; hub = null; devices = []; sentAt.clear(); missing = 0;
     $("hubname").textContent = "No hub connected"; $("battery").textContent = $("ping").textContent = "--";
     setState("off");
-    if (unexpected) { notice("Lost the connection to the hub. Reconnecting…"); reconnect(); }
+    if (unexpected) { notice("Lost the connection to the hub. Reconnecting…" + (loose ? " The program keeps running: press the hub's button to stop it." : "")); reconnect(); }
   },
   program(started) {
     if (!started) programEnded = true;
     if (started || (state !== "running" && state !== "ready")) return;
     // The program finished, crashed, or was stopped with the hub button.
     const slotDone = isSlot(selected) && state === "running";
-    if (isSlot(selected) && !slotDone) return;
+    if (isSlot(selected) && !slotDone && !selected.blocks) return;
     runToken++;
     setState("idle");
-    if (slotDone) log("Program finished"); else notice("The driver program stopped on the hub. Check the log, then press INIT.");
+    if (hub && hub.problem) notice(hub.problem);
+    else if (slotDone) log("Program finished"); else notice("The driver program stopped on the hub. Check the log, then press INIT.");
   },
   tunnel(m) {
     if (m[0] !== 0x52) return;
@@ -937,8 +952,27 @@ async function init(again) {
   setState("initializing");
   programEnded = false;
   initJob = (async () => {
-    await h.stopProgram(isSlot(op) ? op.slot : config.slot);
+    let program = null;
+    if (op.blocks) {
+      if (!h.upload) throw Object.assign(new Error("Block programs need a hub with Pybricks firmware."), { final: true });
+      try { program = await window.blockTools.compile(op.blocks, config); } catch (e) { throw Object.assign(e, { final: true }); }
+      check();
+    }
+    await h.stopProgram(op.slot ?? config.slot);
     check();
+    if (program) {
+      await h.upload(program.source, program.data, check);
+      check();
+      programEnded = false;
+      await h.startDriver();
+      // The program opens its motors and sensors, says it is ready, and waits for START.
+      for (const began = performance.now(); !h.ready; await sleep(50)) {
+        check();
+        if (programEnded) throw new Error(h.problem || "The program stopped by itself. The reason is in the log.");
+        if (performance.now() - Math.max(began, h.heard || 0) > 8000 || performance.now() - began > 20000) throw new Error("The program did not answer. Press Copy log and send it.");
+      }
+      check();
+    }
     if (!isSlot(op)) {
       await h.uploadDriver(check);
       check();
@@ -969,7 +1003,7 @@ async function init(again) {
   try { await initJob; }
   catch (e) {
     if (token !== runToken) return; // STOP or a disconnect is handling it
-    if (h.link.via === "Bluetooth" && !isSlot(op) && !programEnded && retries < INIT_RETRIES) {
+    if (h.link.via === "Bluetooth" && op.slot === undefined && !e.final && !programEnded && retries < INIT_RETRIES) {
       // Most failures are a bad link: make a new one, end what is running, and try again.
       retries++;
       quickPackets = retries === INIT_RETRIES;
@@ -993,7 +1027,7 @@ async function start() {
   if (isSlot(selected)) {
     setState("running");
     startedAt = performance.now();
-    try { await hub.startProgram(selected.slot); }
+    try { await (selected.blocks ? hub.go() : hub.startProgram(selected.slot)); }
     catch (e) { if (token === runToken) { notice(e.message); await stop(); } }
     return;
   }
@@ -1014,12 +1048,12 @@ async function stop(reason) {
     if (!isSlot(op)) await sendDrive(null).catch(() => {});
     await (job || Promise.resolve()).catch(() => {});
     if (!isSlot(op)) { await sendDrive(null).catch(() => {}); await new Promise(r => setTimeout(r, 60)); }
-    await h.stopProgram(isSlot(op) ? op.slot : config.slot);
+    await h.stopProgram(op.slot ?? config.slot);
   } catch (e) {
     if (hub === h) {
       // The link is broken, so start a new one and stop the program over that.
       log("STOP was not confirmed: " + e.message, true);
-      stopOwed = isSlot(op) ? op.slot : config.slot;
+      stopOwed = op.slot ?? config.slot;
       h.link.close();
       h.closed();
       notice("STOP was not confirmed, reconnecting to try again. Turn the hub off if the robot is still moving.");
@@ -1077,7 +1111,7 @@ function render() {
   $("usb").disabled = state === "connecting";
   $("demo").hidden = linked;
   $("demo").disabled = state === "connecting";
-  $("auto").disabled = $("tele").disabled = active() || state === "stopping";
+  $("editBlocks").disabled = $("auto").disabled = $("tele").disabled = active() || state === "stopping";
   $("autoLabel").classList.toggle("active", isAuto(selected));
   $("teleLabel").classList.toggle("active", !isAuto(selected));
   for (const el of document.querySelectorAll(".collector")) el.hidden = config.att1 < 0 && config.att2 < 0;
@@ -1112,6 +1146,23 @@ function renderTelemetry() {
     return tr;
   }));
 }
+/* Called by blocks/blocks.js when the list of block programs changes. They sit at the end of AUTOS but first in the menu. */
+const BUILT_IN = AUTOS.length;
+function setBlockPrograms(list) {
+  AUTOS.splice(BUILT_IN, Infinity, ...list);
+  if (selected.blocks && !list.includes(selected)) { selected = TELEOPS[0]; $("tele").value = "0"; }
+  const option = o => new Option(o.name, AUTOS.indexOf(o)), group = (label, ops) => { const g = document.createElement("optgroup"); g.label = label; g.append(...ops.map(option)); return g; };
+  $("auto").replaceChildren(new Option("Select autonomous", ""), ...(list.length ? [group("My block programs", list)] : []), group("Built in", AUTOS.slice(0, BUILT_IN)));
+  $("auto").value = AUTOS.includes(selected) ? AUTOS.indexOf(selected) : "";
+  render();
+}
+function selectAuto(op) { selected = op; $("auto").value = AUTOS.indexOf(op); $("tele").value = ""; render(); }
+$("editBlocks").onclick = async () => {
+  if (!window.blockTools) { notice("The block editor is not part of this single file. Open the driver station with its link instead."); return; }
+  $("editBlocks").disabled = true;
+  try { await window.blockTools.open(selected); } catch (e) { notice(e.message); }
+  render();
+};
 function buildMenus() {
   const fill = (el, list, blank) => {
     el.append(new Option(blank, ""), ...list.map((o, i) => new Option(o.name, i)));
@@ -1233,5 +1284,6 @@ if (!navigator.bluetooth && !navigator.serial) {
   $("notice").hidden = false;
 }
 </script>
+<script src="blocks/blocks.js"></script>
 </body>
 </html>
