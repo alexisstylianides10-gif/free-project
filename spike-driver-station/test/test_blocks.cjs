@@ -54,7 +54,7 @@ const server = http.createServer((q, r) => {
     async () => { const r = await run(program([B("shoot")]), [], { windup: 180, comeBack: true, angle: 150 }); near(r.angles[2], 0, 12, "shooter with wind-up returns"); },
     async () => { const r = await run(program([B("motor_speed", { PORT: "4" }, { N: 50 }), B("motor_for", { PORT: "4", DIR: "1", UNIT: "rot" }, { N: 2 }), B("motor_for", { PORT: "5", DIR: "-1", UNIT: "deg" }, { N: 90 })])); near(r.angles[4], 720, 6, "E clockwise"); near(r.angles[5], -90, 6, "F counterclockwise"); },
     // Curve, tank start and stop, other wheel size.
-    async () => { const r = await run(program([B("move_cm", {}, { N: 35 }), B("tank_for", { UNIT: "cm" }, { L: 40, R: 20, N: 35 }), B("tank_start", {}, { L: -30, R: -30 }), B("wait_for", {}, { N: 1 }), B("move_stop")])); near(r.angles[4], -60, 20, "left wheel"); near(r.angles[0], -120, 20, "right wheel"); },
+    async () => { const r = await run(program([B("move_cm", {}, { N: 35 }), B("tank_for", { UNIT: "cm" }, { L: 40, R: 20, N: 35 }), B("tank_start", {}, { L: -30, R: -30 }), B("wait_for", {}, { N: 1 }), B("move_stop")])); near(r.angles[4], -60, 20, "left wheel"); near(r.angles[5], -120, 20, "right wheel"); },
     // Two stacks at once, loops, variables, decisions, sensors.
     async () => {
       const get = B("variables_get", { VAR: variable });
@@ -70,13 +70,13 @@ const server = http.createServer((q, r) => {
     },
     async () => { const r = await run(program([B("forever", {}, { DO: [B("icon", { ICON: "HEART" })] })])); near(r.seconds, 31.7, 1, "30 second limit"); assert.match(r.said, /30 seconds/); },
     async () => { const r = await run(program([B("forever")], [B("wait_for", {}, { N: 2 }), B("stop_all")])); assert(r.seconds < 5, "stop the program ends every stack"); },
-    async () => { const r = await run(program([B("motor_start", { PORT: "3", DIR: "1" })])); assert.equal(r.said, "!No motor on port D"); },
+    async () => { const r = await run(program([B("motor_start", { PORT: "5", DIR: "1" })]), ["lost"]); assert.equal(r.said, "!No motor on port F"); },
     async () => { const r = await run(program([B("write", {}, { TEXT: B("math", { OP: "/" }, { A: 1, B: 0 }) })])); assert.match(r.said, /divides by zero/); },
   ];
   await Promise.all(checks.map(c => c()));
   const bad = json => page.evaluate(j => blockTools.compile({ json: j }, { ...config }).then(() => "", e => e.message), json);
   assert.match(await bad(program([])), /empty/);
-  assert.match(await bad(program([B("motor_start", { PORT: "1", DIR: "1" }), B("write", {}, { TEXT: B("reflection", { PORT: "1" }) })])), /motor and a sensor/);
+  assert.match(await bad(program([B("motor_start", { PORT: "5", DIR: "1" }), B("write", {}, { TEXT: B("reflection", { PORT: "5" }) })])), /motor and a sensor/);
 
   // The editor: open, drag a block in, save, rename, file round trip.
   await page.click("#editBlocks");
@@ -103,6 +103,11 @@ const server = http.createServer((q, r) => {
   assert.equal(await text("opname"), "Left side");
   await page.reload();
   assert.equal(await page.$eval("#auto optgroup option", o => o.textContent), "Left side", "still there after a reload");
+
+  // A program saved while a motor was on A uses F now.
+  await page.evaluate(() => { const p = JSON.parse(localStorage.getItem("spike-ds-blocks")); p[0].json.blocks.blocks.push({ type: "motor_stop", fields: { PORT: "0" } }, { type: "color_is", fields: { PORT: "0", COLOR: "RED" } }); localStorage.setItem("spike-ds-blocks", JSON.stringify(p)); });
+  await page.reload();
+  assert.deepEqual(await page.evaluate(() => AUTOS.at(-1).blocks.json.blocks.blocks.slice(-2).map(b => b.fields.PORT)), ["5", "0"], "motors move, sensors stay");
 
   // The whole way to a hub.
   await page.evaluate(() => {

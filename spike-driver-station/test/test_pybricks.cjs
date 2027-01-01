@@ -67,7 +67,7 @@ const { chromium } = require("playwright");
   await page.evaluate(() => localStorage.setItem("spike-ds-2", JSON.stringify({ att1: 0, att2: 1, power: 45, shooterRev: false })));
   const moved = await page.context().newPage();
   await moved.goto(page.url());
-  assert.deepEqual(await moved.evaluate(() => [config.power, config.shooterRev, config.att1, config.att2, config.windup, config.angle, config.left, config.right, config.shooter]), [45, true, -1, -1, 0, 90, 4, 0, 2]);
+  assert.deepEqual(await moved.evaluate(() => [config.power, config.shooterRev, config.att1, config.att2, config.windup, config.angle, config.left, config.right, config.shooter]), [45, true, -1, -1, 0, 90, 4, 5, 2]);
   await moved.close();
 
   await page.click("#connect"); await until("Press INIT");
@@ -80,7 +80,7 @@ const { chromium } = require("playwright");
   await page.click("#start"); await until("Running");
   await page.keyboard.down("w"); await page.keyboard.press("f"); await page.waitForTimeout(500);
   const p = await page.evaluate(() => fake.packets.at(-1));
-  assert.deepEqual(p.slice(1), [1, 70, 0, 0, 0, 256 - 70, 0, 2, 1, 166, 255, 0]);
+  assert.deepEqual(p.slice(1), [1, 0, 0, 0, 0, 256 - 70, 70, 2, 1, 166, 255, 0]);
   await page.keyboard.press("r"); await page.waitForTimeout(300);
   assert.deepEqual((await page.evaluate(() => fake.packets.at(-1))).slice(8), [2, 2, 0, 0, 0], "R resets the shooter");
   const seen = await text("telemetry");

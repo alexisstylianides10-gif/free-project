@@ -1,4 +1,4 @@
-"""Runs a block program (argument: file) on a simulated robot: left wheel E reversed, right wheel A, shooter C.
+"""Runs a block program (argument: file) on a simulated robot: left wheel E reversed, right wheel F, shooter C.
 Works in Python and MicroPython. Prints what the program printed, then one line starting with = that
 holds distance in cm, heading, motor angles, seconds and the log of other actions."""
 import sys
@@ -25,10 +25,10 @@ def tick(ms=STEP):
     for i in range(6):
         most = 3000 * ms / 1000
         W.speed[i] += max(-most, min(most, W.goal[i] - W.speed[i]))
-        if JAM and i in (0, 4):
+        if JAM and i in (4, 5):
             W.speed[i] = 0
         W.angle[i] += W.speed[i] * ms / 1000
-    l, r = -W.speed[4], W.speed[0]
+    l, r = -W.speed[4], W.speed[5]
     if SWAP:
         l, r = r, l
     W.cm += (l + r) / 2 * ms / 1000 * 17.5 / 360
@@ -98,7 +98,7 @@ def run_task(c):
 
 class DCMotor:
     def __init__(self, port, way=1):
-        if port in (1, 3) or (PLAIN and type(self) is Motor):
+        if port not in ((2, 4) if "lost" in sys.argv else (2, 4, 5)) or (PLAIN and type(self) is Motor):
             raise OSError(19)
         self.i, self.way = port, way
 

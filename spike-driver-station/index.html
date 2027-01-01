@@ -673,10 +673,11 @@ class PybricksHub extends Hub {
 
 /* ---------- Robot configuration ---------- */
 const $ = id => document.getElementById(id);
-const VERSION = 18;
+const VERSION = 19;
 const PORT_NAMES = ["A", "B", "C", "D", "E", "F"];
+const MOTOR_PORTS = [2, 4, 5]; // C, E and F: the ports that the motor menus offer
 const MOTORS = { left: "Left drive", right: "Right drive", att1: "Collector 1", att2: "Collector 2", shooter: "Shooter" };
-const config = { left: 4, leftRev: true, right: 0, rightRev: false, att1: -1, att1Rev: false, att2: -1, att2Rev: true, shooter: 2, shooterRev: true, angle: 90, windup: 0, comeBack: false, power: 70, slot: 19, timer: true };
+const config = { left: 4, leftRev: true, right: 5, rightRev: false, att1: -1, att1Rev: false, att2: -1, att2Rev: true, shooter: 2, shooterRev: true, angle: 90, windup: 0, comeBack: false, power: 70, slot: 19, timer: true };
 try {
   const saved = n => JSON.parse(localStorage.getItem("spike-ds-" + n) || "null");
   let old = saved(2);
@@ -696,9 +697,11 @@ try {
   }
   old = saved(8) || old;
   if (old) Object.assign(old, { angle: 90, windup: 0, comeBack: false }); // a short kick, and L1 brings it back, after version 16
-  Object.assign(config, saved(9) || old);
+  old = saved(9) || old;
+  if (old) Object.assign(old, { left: 4, right: 5, shooter: 2, att1: -1, att2: -1 }); // only C, E and F have motors after version 18
+  Object.assign(config, saved(10) || old);
 } catch { /* use defaults */ }
-const saveConfig = () => { try { localStorage.setItem("spike-ds-9", JSON.stringify(config)); } catch { /* private mode */ } };
+const saveConfig = () => { try { localStorage.setItem("spike-ds-10", JSON.stringify(config)); } catch { /* private mode */ } };
 
 /* ---------- OpModes ----------
    To add one, copy an entry. TeleOp: drive(g1, g2) returns { left, right } from -1 to 1.
@@ -1132,7 +1135,7 @@ function renderTelemetry() {
     const p = "Port " + PORT_NAMES[d.port];
     const role = Object.keys(MOTORS).filter(m => config[m] === d.port).map(m => MOTORS[m]).join(", ");
     if (d.type === "motor") rows.push([`${p}${role ? " · " + role : ""}`, `${MOTOR_SIZES[d.size] || `Motor (type ${d.size})`}, ` + (d.noSensor ? "no rotation sensor" : `speed ${d.speed}, position ${d.position}°`)]);
-    if (d.type === "missing" && (role || d.size)) rows.push([`${p}${role ? " · " + role : ""}`, `NOT WORKING: ${d.size ? "device type " + d.size : "hub sees no motor"} (error ${d.error})`]);
+    if (d.type === "missing" && role) rows.push([`${p} · ${role}`, `NOT WORKING: ${d.size ? "device type " + d.size : "hub sees no motor"} (error ${d.error})`]);
     if (d.type === "distance") rows.push([p + " · Distance", d.mm < 0 ? "nothing in range" : d.mm + " mm"]);
     if (d.type === "force") rows.push([p + " · Force", `${d.value}%${d.pressed ? ", pressed" : ""}`]);
     if (d.type === "color") rows.push([p + " · Color", COLORS[d.color] || "none"]);
@@ -1181,8 +1184,9 @@ function buildConfig() {
   const box = $("cfg");
   const field = (text, input, cls) => { const l = document.createElement("label"); l.className = cls || ""; l.append(text, input); box.append(l); };
   for (const [m, name] of Object.entries(MOTORS)) {
+    if (m.startsWith("att")) continue; // no ports left for a collector
     const s = document.createElement("select");
-    s.append(new Option("Not used", -1), ...PORT_NAMES.map((p, i) => new Option("Port " + p, i)));
+    s.append(new Option("Not used", -1), ...MOTOR_PORTS.map(i => new Option("Port " + PORT_NAMES[i], i)));
     s.value = config[m];
     s.dataset.motor = m;
     s.onchange = () => {
@@ -1201,7 +1205,7 @@ function buildConfig() {
   Object.assign(r, { type: "range", min: 10, max: 100, step: 5, value: config.power });
   value.textContent = ` ${config.power}%`;
   r.oninput = () => { config.power = +r.value; value.textContent = ` ${r.value}%`; saveConfig(); };
-  const l = document.createElement("label"); l.className = "wide"; l.append("Drive and collector power", value, r); box.append(l);
+  const l = document.createElement("label"); l.className = "wide"; l.append("Drive power", value, r); box.append(l);
   for (const [name, key, min, max] of [["Shooter distance (how far the arm swings)", "angle", 20, 720], ["Shooter wind-up (more is stronger)", "windup", 0, 360]]) {
     const a = document.createElement("input"), aValue = document.createElement("b");
     Object.assign(a, { type: "range", min, max, step: 10, value: config[key] });

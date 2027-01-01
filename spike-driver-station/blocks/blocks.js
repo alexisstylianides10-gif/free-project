@@ -3,6 +3,7 @@
 (() => {
 const C = { move: "#d6359f", motor: "#0a7cc4", shooter: "#d43a3a", light: "#7d4cdb", sound: "#b04bcb", event: "#c79300", control: "#dd7f00", sensor: "#1b8fa8", math: "#2f9e44", data: "#e0601a" };
 const PORTS = [..."ABCDEF"].map((p, i) => [p, String(i)]);
+const motorPort = () => pick("PORT", MOTOR_PORTS.map(i => PORTS[i]));
 const WAYS = [["↻ clockwise", "1"], ["↺ counterclockwise", "-1"]];
 const COLOR_NAMES = ["Red", "Yellow", "Green", "Blue", "White", "None"].map(c => [c.toLowerCase(), c.toUpperCase()]);
 // Arguments: pick = dropdown, num/bool/any = a hole for another block, body = blocks inside.
@@ -36,12 +37,12 @@ const BLOCKS = {
     ["shooter_reset", C.shooter, "reset shooter to its start position", [], x => (x.shooter(), "await reset_shooter()")],
   ],
   Motors: [
-    ["motor_for", C.motor, "run motor %1 %2 for %3 %4", [port(), pick("DIR", WAYS), num("N", 1), pick("UNIT", [["rotations", "rot"], ["degrees", "deg"], ["seconds", "s"]])],
+    ["motor_for", C.motor, "run motor %1 %2 for %3 %4", [motorPort(), pick("DIR", WAYS), num("N", 1), pick("UNIT", [["rotations", "rot"], ["degrees", "deg"], ["seconds", "s"]])],
       x => `await motor_run(${x.motor()}, ${f(x, "DIR")}, ${v(x, "N")}, "${f(x, "UNIT")}")`],
-    ["motor_start", C.motor, "start motor %1 %2", [port(), pick("DIR", WAYS)], x => `motor_start(${x.motor()}, ${f(x, "DIR")})`],
-    ["motor_stop", C.motor, "stop motor %1", [port()], x => `motors[${x.motor()}].brake()`],
-    ["motor_speed", C.motor, "set motor %1 speed to %2 %%", [port(), num("N", 75)], x => `set_speed(${x.motor()}, ${v(x, "N")})`],
-    ["motor_angle", C.motor, "motor %1 degrees counted", [port()], x => `motor_angle(${x.motor()})`, { out: "Number" }],
+    ["motor_start", C.motor, "start motor %1 %2", [motorPort(), pick("DIR", WAYS)], x => `motor_start(${x.motor()}, ${f(x, "DIR")})`],
+    ["motor_stop", C.motor, "stop motor %1", [motorPort()], x => `motors[${x.motor()}].brake()`],
+    ["motor_speed", C.motor, "set motor %1 speed to %2 %%", [motorPort(), num("N", 75)], x => `set_speed(${x.motor()}, ${v(x, "N")})`],
+    ["motor_angle", C.motor, "motor %1 degrees counted", [motorPort()], x => `motor_angle(${x.motor()})`, { out: "Number" }],
   ],
   Light: [
     ["write", C.light, "write %1", [{ type: "input_value", name: "TEXT", text: "Hello" }], x => `await write(${v(x, "TEXT")})`],
@@ -193,7 +194,9 @@ const starter = () => {
   return { blocks: { languageVersion: 0, blocks: [{ type: "start", x: 40, y: 40, next: { block: n("move_speed", 40, {}, n("move_for", 20, { DIR: "1", UNIT: "cm" }, n("turn_for", 90, { DIR: "1" }))) } }] } };
 };
 let programs = [];
-try { programs = JSON.parse(localStorage.getItem(KEY) || "[]").filter(p => p && p.name && p.json); } catch { /* start empty */ }
+// The motor on port A moved to F after version 18 of the page.
+const update = json => JSON.parse(JSON.stringify(json), (k, b) => { if (b && /^motor_/.test(b.type) && b.fields && b.fields.PORT === "0") b.fields.PORT = "5"; return b; });
+try { programs = JSON.parse(localStorage.getItem(KEY) || "[]").filter(p => p && p.name && p.json).map(p => ({ ...p, json: update(p.json) })); } catch { /* start empty */ }
 const store = () => {
   try { localStorage.setItem(KEY, JSON.stringify(programs)); }
   catch { notice("The block program could not be saved in this browser. Use Save file in the editor."); }
@@ -252,6 +255,7 @@ function build() {
     try {
       const p = JSON.parse(await picked.text());
       if (p.spikeBlocks !== 1 || typeof p.name !== "string") throw new Error();
+      p.json = update(p.json || {});
       const test = new Blockly.Workspace();
       try { Blockly.serialization.workspaces.load(p.json, test); } finally { test.dispose(); }
       show(add(p.name, p.json));
