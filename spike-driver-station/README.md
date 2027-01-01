@@ -35,9 +35,9 @@ menus offer C, E and F only; see `MOTOR_PORTS` in `index.html`.
 
 | Part | Ports | Gamepad | Keyboard |
 |---|---|---|---|
-| Left / right drive | E / F | Left / right stick | WASD |
-| Shooter | C, reversed | R1 (right bumper) | F |
-| Shooter back to start | C | L1 (left bumper) | R |
+| Left / right drive | C / F | Left / right stick | WASD |
+| Shooter | E, reversed | R1 (right bumper) | F |
+| Shooter back to start | E | L1 (left bumper) | R |
 
 R1 is a short kick forward at full power (90 degrees, see **Shooter distance**). The arm stays there until L1 (or
 the R key) brings it back to where it was before the first shot after INIT, so put it in its start position before

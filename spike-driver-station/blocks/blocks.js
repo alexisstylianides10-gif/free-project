@@ -4,6 +4,11 @@
 const C = { move: "#d6359f", motor: "#0a7cc4", shooter: "#d43a3a", light: "#7d4cdb", sound: "#b04bcb", event: "#c79300", control: "#dd7f00", sensor: "#1b8fa8", math: "#2f9e44", data: "#e0601a" };
 const PORTS = [..."ABCDEF"].map((p, i) => [p, String(i)]);
 const motorPort = () => pick("PORT", MOTOR_PORTS.map(i => PORTS[i]));
+// Blocks that run motors can take several at once: every combination of the ports.
+const motorPorts = () => {
+  const sets = MOTOR_PORTS.reduce((all, p) => [...all, ...all.map(s => [...s, p])], [[]]).slice(1).sort((a, b) => a.length - b.length);
+  return pick("PORT", sets.map(s => [s.map(p => PORTS[p][0]).join(" + "), s.join()]));
+};
 const WAYS = [["↻ clockwise", "1"], ["↺ counterclockwise", "-1"]];
 const COLOR_NAMES = ["Red", "Yellow", "Green", "Blue", "White", "None"].map(c => [c.toLowerCase(), c.toUpperCase()]);
 // Arguments: pick = dropdown, num/bool/any = a hole for another block, body = blocks inside.
@@ -37,12 +42,12 @@ const BLOCKS = {
     ["shooter_reset", C.shooter, "reset shooter to its start position", [], x => (x.shooter(), "await reset_shooter()")],
   ],
   Motors: [
-    ["motor_for", C.motor, "run motor %1 %2 for %3 %4", [motorPort(), pick("DIR", WAYS), num("N", 1), pick("UNIT", [["rotations", "rot"], ["degrees", "deg"], ["seconds", "s"]])],
-      x => `await motor_run(${x.motor()}, ${f(x, "DIR")}, ${v(x, "N")}, "${f(x, "UNIT")}")`],
-    ["motor_start", C.motor, "start motor %1 %2", [motorPort(), pick("DIR", WAYS)], x => `motor_start(${x.motor()}, ${f(x, "DIR")})`],
-    ["motor_stop", C.motor, "stop motor %1", [motorPort()], x => `motors[${x.motor()}].brake()`],
-    ["motor_speed", C.motor, "set motor %1 speed to %2 %%", [motorPort(), num("N", 75)], x => `set_speed(${x.motor()}, ${v(x, "N")})`],
-    ["motor_angle", C.motor, "motor %1 degrees counted", [motorPort()], x => `motor_angle(${x.motor()})`, { out: "Number" }],
+    ["motor_for", C.motor, "run motors %1 %2 for %3 %4", [motorPorts(), pick("DIR", WAYS), num("N", 1), pick("UNIT", [["rotations", "rot"], ["degrees", "deg"], ["seconds", "s"]])],
+      x => `await motor_run((${x.motor()},), ${f(x, "DIR")}, ${v(x, "N")}, "${f(x, "UNIT")}")`],
+    ["motor_start", C.motor, "start motors %1 %2", [motorPorts(), pick("DIR", WAYS)], x => `motor_start((${x.motor()},), ${f(x, "DIR")})`],
+    ["motor_stop", C.motor, "stop motors %1", [motorPorts()], x => `motor_stop((${x.motor()},))`],
+    ["motor_speed", C.motor, "set motors %1 speed to %2 %%", [motorPorts(), num("N", 75)], x => `set_speed((${x.motor()},), ${v(x, "N")})`],
+    ["motor_angle", C.motor, "motor %1 degrees counted", [motorPort()], x => `motor_angle(${x.motor()[0]})`, { out: "Number" }],
   ],
   Light: [
     ["write", C.light, "write %1", [{ type: "input_value", name: "TEXT", text: "Hello" }], x => `await write(${v(x, "TEXT")})`],
@@ -147,7 +152,7 @@ function generate(json, settings) {
       inside: n => indent(stack(b.getInputTargetBlock(n)) || "pass"),
       loop: n => indent([stack(b.getInputTargetBlock(n)), "await wait(1)"].filter(Boolean).join("\n")), // lets other stacks run
       variable: () => { const id = b.getFieldValue("VAR"); if (!variables.has(id)) variables.set(id, variables.size); return `V[${variables.get(id)}]`; },
-      motor: () => { const p = +b.getFieldValue("PORT"); ports.add(p); return p; },
+      motor: () => { const list = b.getFieldValue("PORT").split(",").map(Number); list.forEach(p => ports.add(p)); return list; },
       sensor: kind => {
         const p = +b.getFieldValue("PORT");
         if (sensors.has(p) && sensors.get(p) !== kind) throw new Error(`Port ${"ABCDEF"[p]} is used for two different sensors.`);
@@ -189,9 +194,15 @@ async function compile(program, settings) {
 
 /* ---------- Saved programs ---------- */
 const KEY = "spike-ds-blocks";
-const starter = () => {
-  const n = (type, value, fields, next) => ({ type, fields, inputs: value === null ? {} : { N: { shadow: { type: "math_number", fields: { NUM: value } } } }, ...(next && { next: { block: next } }) });
-  return { blocks: { languageVersion: 0, blocks: [{ type: "start", x: 40, y: 40, next: { block: n("move_speed", 40, {}, n("move_for", 20, { DIR: "1", UNIT: "cm" }, n("turn_for", 90, { DIR: "1" }))) } }] } };
+// Steps: [block type, value of its N hole, fields]
+const program = steps => {
+  const build = ([[type, value, fields], ...rest]) => ({ type, fields, inputs: { N: { shadow: { type: "math_number", fields: { NUM: value } } } }, ...(rest.length && { next: { block: build(rest) } }) });
+  return { blocks: { languageVersion: 0, blocks: [{ type: "start", x: 40, y: 40, next: { block: build(steps) } }] } };
+};
+const starter = () => program([["move_speed", 40, {}], ["move_for", 20, { DIR: "1", UNIT: "cm" }], ["turn_for", 90, { DIR: "1" }]]);
+// Programs made for the team. Each is added once, so deleting it is final.
+const READY_MADE = {
+  "Forward, 45, 30 cm, 180": program([["move_speed", 40, {}], ["move_for", 5, { DIR: "1", UNIT: "s" }], ["turn_for", 45, { DIR: "1" }], ["move_for", 30, { DIR: "1", UNIT: "cm" }], ["turn_for", 180, { DIR: "1" }]]),
 };
 let programs = [];
 // The motor on port A moved to F after version 18 of the page.
@@ -306,6 +317,12 @@ async function open(op) {
   show(op && op.blocks || current || programs[0] || add("My auto", starter()));
 }
 
+try {
+  const given = JSON.parse(localStorage.getItem(KEY + "-given") || "[]");
+  for (const [name, json] of Object.entries(READY_MADE)) if (!given.includes(name)) { programs.unshift({ name: freeName(name), json }); given.push(name); }
+  localStorage.setItem(KEY + "-given", JSON.stringify(given));
+  store();
+} catch { /* private mode */ }
 publish();
 window.blockTools = { open, compile, load };
 // Fetch the editor early so that it still opens if the internet goes away later.

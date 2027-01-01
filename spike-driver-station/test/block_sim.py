@@ -1,4 +1,4 @@
-"""Runs a block program (argument: file) on a simulated robot: left wheel E reversed, right wheel F, shooter C.
+"""Runs a block program (argument: file) on a simulated robot: left wheel C reversed, right wheel F, shooter E.
 Works in Python and MicroPython. Prints what the program printed, then one line starting with = that
 holds distance in cm, heading, motor angles, seconds and the log of other actions."""
 import sys
@@ -25,10 +25,10 @@ def tick(ms=STEP):
     for i in range(6):
         most = 3000 * ms / 1000
         W.speed[i] += max(-most, min(most, W.goal[i] - W.speed[i]))
-        if JAM and i in (4, 5):
+        if JAM and i in (2, 5):
             W.speed[i] = 0
         W.angle[i] += W.speed[i] * ms / 1000
-    l, r = -W.speed[4], W.speed[5]
+    l, r = -W.speed[2], W.speed[5]
     if SWAP:
         l, r = r, l
     W.cm += (l + r) / 2 * ms / 1000 * 17.5 / 360

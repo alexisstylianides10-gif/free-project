@@ -152,14 +152,15 @@ async def stuck(which):
     print("A motor was stuck, so the program went on to the next block.")
 
 
-async def both(a, b):
-    await multitask(a, b)
+async def every(actions):
+    await multitask(*actions)
 
 
 # Motors
 
-def set_speed(i, v):
-    speeds[i] = limit(v)
+def set_speed(ports, v):
+    for i in ports:
+        speeds[i] = limit(v)
 
 
 def own_way(i):
@@ -175,20 +176,32 @@ def motor_speed(i, way):
     return speeds.get(i, 75) * 10 * way * own_way(i)
 
 
-def motor_start(i, way):
-    motors[i].run(motor_speed(i, way))
+def motor_start(ports, way):
+    for i in ports:
+        motors[i].run(motor_speed(i, way))
 
 
-async def motor_run(i, way, n, unit):
-    m = motors[i]
-    v = motor_speed(i, way)
+def motor_stop(ports):
+    for i in ports:
+        motors[i].brake()
+
+
+async def motor_run(ports, way, n, unit):
+    """Runs the motors at the same time and waits for all of them."""
     if unit == "s":
-        m.run(v if n > 0 else -v)
+        motor_start(ports, way * sign_of(n))
         await wait(abs(n) * 1000)
-        m.brake()
-    elif v and n:
-        angle = n * (360 if unit == "rot" else 1) * sign_of(v)
-        await multitask(m.run_angle(abs(v), angle), stuck([m]), race=True)
+        motor_stop(ports)
+        return
+    which = []
+    actions = []
+    for i in ports:
+        v = motor_speed(i, way)
+        if v and n:
+            which.append(motors[i])
+            actions.append(motors[i].run_angle(abs(v), n * (360 if unit == "rot" else 1) * sign_of(v)))
+    if which:
+        await multitask(every(actions), stuck(which), race=True)
 
 
 def motor_angle(i):
@@ -241,7 +254,7 @@ async def move(left, right, n, unit):
     elif not left:
         action = r.run_angle(abs(right) * 10, angle * right / top)
     else:
-        action = both(l.run_angle(abs(left) * 10, angle * left / top), r.run_angle(abs(right) * 10, angle * right / top))
+        action = every((l.run_angle(abs(left) * 10, angle * left / top), r.run_angle(abs(right) * 10, angle * right / top)))
     await multitask(action, stuck([l, r]), race=True)
 
 

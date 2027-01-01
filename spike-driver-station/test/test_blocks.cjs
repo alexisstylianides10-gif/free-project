@@ -48,13 +48,16 @@ const server = http.createServer((q, r) => {
     async () => { const r = await run(program([fwd(20), turn(90)]), ["plain"]); near(r.cm, 20, 3, "distance without sensors"); near(r.heading, 90, 12, "gyro turn without sensors"); },
     async () => { const r = await run(program([turn(90)]), ["side"]); near(r.heading, 90, 3, "hub on its side"); },
     async () => { const r = await run(program([turn(90)]), ["swap"]); assert.match(r.said, /^!The robot turned the wrong way/); },
-    async () => { const r = await run(program([fwd(20), B("shoot")]), ["jam"]); assert.match(r.said, /stuck/); assert(r.angles[2] < -85, "goes on after a jam"); },
+    async () => { const r = await run(program([fwd(20), B("shoot")]), ["jam"]); assert.match(r.said, /stuck/); assert(r.angles[4] < -85, "goes on after a jam"); },
     // R1 twice and back; the motor blocks use the motor's own direction.
-    async () => { const r = await run(program([B("shoot"), B("shoot"), B("shooter_reset")])); near(r.angles[2], 0, 12, "shooter home"); },
-    async () => { const r = await run(program([B("shoot")]), [], { windup: 180, comeBack: true, angle: 150 }); near(r.angles[2], 0, 12, "shooter with wind-up returns"); },
+    async () => { const r = await run(program([B("shoot"), B("shoot"), B("shooter_reset")])); near(r.angles[4], 0, 12, "shooter home"); },
+    async () => { const r = await run(program([B("shoot")]), [], { windup: 180, comeBack: true, angle: 150 }); near(r.angles[4], 0, 12, "shooter with wind-up returns"); },
     async () => { const r = await run(program([B("motor_speed", { PORT: "4" }, { N: 50 }), B("motor_for", { PORT: "4", DIR: "1", UNIT: "rot" }, { N: 2 }), B("motor_for", { PORT: "5", DIR: "-1", UNIT: "deg" }, { N: 90 })])); near(r.angles[4], 720, 6, "E clockwise"); near(r.angles[5], -90, 6, "F counterclockwise"); },
+    // Several motors in one block, at the same time.
+    async () => { const r = await run(program([B("motor_speed", { PORT: "2,4,5" }, { N: 50 }), B("motor_for", { PORT: "4,5", DIR: "1", UNIT: "rot" }, { N: 1 }), B("motor_for", { PORT: "2,4,5", DIR: "-1", UNIT: "s" }, { N: 1 }), B("motor_start", { PORT: "2,4", DIR: "1" }), B("wait_for", {}, { N: 1 }), B("motor_stop", { PORT: "2,4" })]));
+      near(r.angles[2], 0, 60, "C"); near(r.angles[4], 360, 60, "E"); near(r.angles[5], -140, 60, "F"); assert(r.seconds < 5.5, "at the same time: " + r.seconds); },
     // Curve, tank start and stop, other wheel size.
-    async () => { const r = await run(program([B("move_cm", {}, { N: 35 }), B("tank_for", { UNIT: "cm" }, { L: 40, R: 20, N: 35 }), B("tank_start", {}, { L: -30, R: -30 }), B("wait_for", {}, { N: 1 }), B("move_stop")])); near(r.angles[4], -60, 20, "left wheel"); near(r.angles[5], -120, 20, "right wheel"); },
+    async () => { const r = await run(program([B("move_cm", {}, { N: 35 }), B("tank_for", { UNIT: "cm" }, { L: 40, R: 20, N: 35 }), B("tank_start", {}, { L: -30, R: -30 }), B("wait_for", {}, { N: 1 }), B("move_stop")])); near(r.angles[2], -60, 20, "left wheel"); near(r.angles[5], -120, 20, "right wheel"); },
     // Two stacks at once, loops, variables, decisions, sensors.
     async () => {
       const get = B("variables_get", { VAR: variable });
@@ -73,10 +76,20 @@ const server = http.createServer((q, r) => {
     async () => { const r = await run(program([B("motor_start", { PORT: "5", DIR: "1" })]), ["lost"]); assert.equal(r.said, "!No motor on port F"); },
     async () => { const r = await run(program([B("write", {}, { TEXT: B("math", { OP: "/" }, { A: 1, B: 0 }) })])); assert.match(r.said, /divides by zero/); },
   ];
+  // The program made for the team: 5 s forward at 40 %, 45 degrees right, 30 cm, 180 degrees.
+  checks.push(async () => {
+    const [name, json] = await page.evaluate(() => { const p = JSON.parse(localStorage.getItem("spike-ds-blocks")); return [p.map(x => x.name).join(), p[0].json]; });
+    assert.equal(name, "Forward, 45, 30 cm, 180");
+    const r = await run(json); near(r.cm, 400 * 5 / 360 * 17.5 + 30, 3, "distance"); near(r.heading, 225, 4, "heading"); assert.equal(r.said, "");
+  });
   await Promise.all(checks.map(c => c()));
   const bad = json => page.evaluate(j => blockTools.compile({ json: j }, { ...config }).then(() => "", e => e.message), json);
   assert.match(await bad(program([])), /empty/);
   assert.match(await bad(program([B("motor_start", { PORT: "5", DIR: "1" }), B("write", {}, { TEXT: B("reflection", { PORT: "5" }) })])), /motor and a sensor/);
+
+  // Deleting the ready-made program is final.
+  await page.evaluate(() => localStorage.setItem("spike-ds-blocks", "[]")); await page.reload();
+  assert.equal(await page.evaluate(() => localStorage.getItem("spike-ds-blocks")), "[]");
 
   // The editor: open, drag a block in, save, rename, file round trip.
   await page.click("#editBlocks");
@@ -90,7 +103,7 @@ const server = http.createServer((q, r) => {
   await page.mouse.move(last.x + 60, last.y + 60, { steps: 8 }); await page.mouse.move(last.x + 14, last.y + last.height + 12, { steps: 8 }); await page.mouse.up();
   await page.waitForTimeout(200);
   assert(JSON.stringify(await json()).includes('"turn_for"') && /"next":\{"block":\{"type":"shoot"/.test(JSON.stringify(await json())), "dragged block is attached and saved");
-  if (process.env.SHOT) { await page.click(".blocklyToolboxCategory:has-text('Movement')"); await page.waitForTimeout(300); await page.screenshot({ path: process.env.SHOT }); }
+  if (process.env.SHOT) { await page.click(".blocklyToolboxCategory:has-text('Motors')"); await page.waitForTimeout(300); await page.screenshot({ path: process.env.SHOT }); }
   page.once("dialog", d => d.accept("Left side"));
   await page.click("#editorRename");
   const [saved] = await Promise.all([page.waitForEvent("download"), page.click("#editorSave")]);
