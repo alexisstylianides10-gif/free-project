@@ -74,9 +74,9 @@ const { chromium } = require("playwright");
   for (const size of ["Large motor", "Medium motor", "Small motor"]) assert(seen.includes(size), size);
   await page.click("#start"); await until("Running");
   await page.keyboard.down("w"); await page.waitForTimeout(150);
-  assert.deepEqual(await powers(), [0, 0, -70, 0, 0, 70]);
+  assert.deepEqual(await powers(), [70, 0, 0, 0, -70, 0]);
   await page.keyboard.press("f"); await page.waitForTimeout(150);
-  assert.equal((await text("log")).split("Shooter fired on port E").length, 2, "F fires once");
+  assert.equal((await text("log")).split("Shooter fired on port C").length, 2, "F fires once");
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
   await page.keyboard.press("Space"); await until("Press INIT");
   assert.deepEqual(await powers(), [0, 0, 0, 0, 0, 0]);
@@ -85,7 +85,7 @@ const { chromium } = require("playwright");
   // The collector is off until it gets ports.
   assert(!await page.isVisible("#collectBtn"));
   await page.click("summary:has-text('Robot configuration')");
-  await page.selectOption("[data-motor=att1]", "0"); await page.selectOption("[data-motor=att2]", "1");
+  await page.selectOption("[data-motor=att1]", "1"); await page.selectOption("[data-motor=att2]", "3");
   assert(await page.isVisible("#collectBtn"));
 
   // Gamepad: Start + A assigns it, then the left stick drives.
@@ -99,9 +99,9 @@ const { chromium } = require("playwright");
   await page.click("#init"); await until("Ready"); await page.click("#start"); await until("Running");
   await page.evaluate(() => { const p = window.pads[0]; p.axes[1] = -1; p.axes[3] = -.5; p.buttons[9].value = 0; p.buttons[0].value = 1; p.buttons[5].value = 1; });
   await page.waitForTimeout(150);
-  assert.deepEqual(await powers(), [70, -70, -70, 0, 0, 35]);
+  assert.deepEqual(await powers(), [35, 70, 0, -70, -70, 0]);
   await page.waitForTimeout(300);
-  assert.equal((await text("log")).split("Shooter fired on port E").length, 3, "a held trigger fires once");
+  assert.equal((await text("log")).split("Shooter fired on port C").length, 3, "a held trigger fires once");
   await page.evaluate(() => { window.pads = []; });
   await page.waitForTimeout(150);
   assert.deepEqual(await powers(), [0, 0, 0, 0, 0, 0], "unplugged gamepad must stop driving");

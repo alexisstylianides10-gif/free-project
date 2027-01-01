@@ -647,10 +647,10 @@ class PybricksHub extends Hub {
 
 /* ---------- Robot configuration ---------- */
 const $ = id => document.getElementById(id);
-const VERSION = 15;
+const VERSION = 16;
 const PORT_NAMES = ["A", "B", "C", "D", "E", "F"];
 const MOTORS = { left: "Left drive", right: "Right drive", att1: "Collector 1", att2: "Collector 2", shooter: "Shooter" };
-const config = { left: 2, leftRev: true, right: 5, rightRev: false, att1: -1, att1Rev: false, att2: -1, att2Rev: true, shooter: 4, shooterRev: true, angle: 300, windup: 180, comeBack: true, power: 70, slot: 19, timer: true };
+const config = { left: 4, leftRev: true, right: 0, rightRev: false, att1: -1, att1Rev: false, att2: -1, att2Rev: true, shooter: 2, shooterRev: true, angle: 300, windup: 180, comeBack: true, power: 70, slot: 19, timer: true };
 try {
   const saved = n => JSON.parse(localStorage.getItem("spike-ds-" + n) || "null");
   let old = saved(2);
@@ -663,9 +663,14 @@ try {
   if (old) old.angle = Math.min(360, (old.angle || 120) + 30); // a little further after version 5
   old = saved(6) || old;
   if (old) old.angle = Math.max(300, old.angle || 0); // a much longer swing after version 11 of the page
-  Object.assign(config, saved(7) || old);
+  old = saved(7) || old;
+  if (old) { // the motors were plugged into other ports after version 15 of the page
+    Object.assign(old, { left: 4, right: 0, shooter: 2 });
+    for (const m of ["att1", "att2"]) if ([0, 2, 4].includes(old[m])) old[m] = -1;
+  }
+  Object.assign(config, saved(8) || old);
 } catch { /* use defaults */ }
-const saveConfig = () => { try { localStorage.setItem("spike-ds-7", JSON.stringify(config)); } catch { /* private mode */ } };
+const saveConfig = () => { try { localStorage.setItem("spike-ds-8", JSON.stringify(config)); } catch { /* private mode */ } };
 
 /* ---------- OpModes ----------
    To add one, copy an entry. TeleOp: drive(g1, g2) returns { left, right } from -1 to 1.
