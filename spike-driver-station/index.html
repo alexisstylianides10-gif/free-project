@@ -117,7 +117,7 @@ summary { cursor: pointer; font-weight: 600; min-height: 28px; }
           <tr><td>Drive</td><td>Gamepad 1 sticks, WASD or arrow keys</td></tr>
           <tr class="collector"><td>Collect</td><td>Hold A on either gamepad (Cross on PlayStation), or the I key</td></tr>
           <tr class="collector"><td>Collector out</td><td>Hold B on either gamepad (Circle on PlayStation), or the K key</td></tr>
-          <tr><td>Shoot</td><td>R1 (right bumper) on either gamepad, or the F key. One press is one shot.</td></tr>
+          <tr><td>Shoot</td><td>R1 (right bumper) on either gamepad, or the F key. One press shoots and comes back.</td></tr>
           <tr><td>Reset shooter</td><td>L1 (left bumper) on either gamepad, or the R key. It goes back to where it was before the first shot after INIT.</td></tr>
           <tr><td>Stop</td><td>Space bar</td></tr>
         </tbody></table>
@@ -673,11 +673,11 @@ class PybricksHub extends Hub {
 
 /* ---------- Robot configuration ---------- */
 const $ = id => document.getElementById(id);
-const VERSION = 20;
+const VERSION = 21;
 const PORT_NAMES = ["A", "B", "C", "D", "E", "F"];
 const MOTOR_PORTS = [2, 4, 5]; // C, E and F: the ports that the motor menus offer
 const MOTORS = { left: "Left drive", right: "Right drive", att1: "Collector 1", att2: "Collector 2", shooter: "Shooter" };
-const config = { left: 2, leftRev: true, right: 5, rightRev: false, att1: -1, att1Rev: false, att2: -1, att2Rev: true, shooter: 4, shooterRev: true, angle: 90, windup: 0, comeBack: false, power: 70, slot: 19, timer: true };
+const config = { left: 2, leftRev: true, right: 5, rightRev: false, att1: -1, att1Rev: false, att2: -1, att2Rev: true, shooter: 4, shooterRev: true, angle: 90, windup: 0, comeBack: true, power: 70, slot: 19, timer: true };
 try {
   const saved = n => JSON.parse(localStorage.getItem("spike-ds-" + n) || "null");
   let old = saved(2);
@@ -701,9 +701,11 @@ try {
   if (old) Object.assign(old, { left: 4, right: 5, shooter: 2, att1: -1, att2: -1 }); // only C, E and F have motors after version 18
   old = saved(10) || old;
   if (old) Object.assign(old, { left: 2, right: 5, shooter: 4 }); // left wheel and shooter swapped after version 19
-  Object.assign(config, saved(11) || old);
+  old = saved(11) || old;
+  if (old) old.comeBack = true; // the shooter returns by itself after version 20
+  Object.assign(config, saved(12) || old);
 } catch { /* use defaults */ }
-const saveConfig = () => { try { localStorage.setItem("spike-ds-11", JSON.stringify(config)); } catch { /* private mode */ } };
+const saveConfig = () => { try { localStorage.setItem("spike-ds-12", JSON.stringify(config)); } catch { /* private mode */ } };
 
 /* ---------- OpModes ----------
    To add one, copy an entry. TeleOp: drive(g1, g2) returns { left, right } from -1 to 1.

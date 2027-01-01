@@ -48,9 +48,10 @@ const server = http.createServer((q, r) => {
     async () => { const r = await run(program([fwd(20), turn(90)]), ["plain"]); near(r.cm, 20, 3, "distance without sensors"); near(r.heading, 90, 12, "gyro turn without sensors"); },
     async () => { const r = await run(program([turn(90)]), ["side"]); near(r.heading, 90, 3, "hub on its side"); },
     async () => { const r = await run(program([turn(90)]), ["swap"]); assert.match(r.said, /^!The robot turned the wrong way/); },
-    async () => { const r = await run(program([fwd(20), B("shoot")]), ["jam"]); assert.match(r.said, /stuck/); assert(r.angles[4] < -85, "goes on after a jam"); },
+    async () => { const r = await run(program([fwd(20), B("shoot")]), ["jam"], { comeBack: false }); assert.match(r.said, /stuck/); assert(r.angles[4] < -85, "goes on after a jam"); },
     // R1 twice and back; the motor blocks use the motor's own direction.
-    async () => { const r = await run(program([B("shoot"), B("shoot"), B("shooter_reset")])); near(r.angles[4], 0, 12, "shooter home"); },
+    async () => { const r = await run(program([B("shoot"), B("shoot"), B("shooter_reset")]), [], { comeBack: false }); near(r.angles[4], 0, 12, "shooter home"); },
+    async () => { const r = await run(program([B("shoot")])); near(r.angles[4], 0, 12, "shoot comes back by itself"); },
     async () => { const r = await run(program([B("shoot")]), [], { windup: 180, comeBack: true, angle: 150 }); near(r.angles[4], 0, 12, "shooter with wind-up returns"); },
     async () => { const r = await run(program([B("motor_speed", { PORT: "4" }, { N: 50 }), B("motor_for", { PORT: "4", DIR: "1", UNIT: "rot" }, { N: 2 }), B("motor_for", { PORT: "5", DIR: "-1", UNIT: "deg" }, { N: 90 })])); near(r.angles[4], 720, 6, "E clockwise"); near(r.angles[5], -90, 6, "F counterclockwise"); },
     // Several motors in one block, at the same time.

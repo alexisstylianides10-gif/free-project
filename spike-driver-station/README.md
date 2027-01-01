@@ -39,9 +39,9 @@ menus offer C, E and F only; see `MOTOR_PORTS` in `index.html`.
 | Shooter | E, reversed | R1 (right bumper) | F |
 | Shooter back to start | E | L1 (left bumper) | R |
 
-R1 is a short kick forward at full power (90 degrees, see **Shooter distance**). The arm stays there until L1 (or
-the R key) brings it back to where it was before the first shot after INIT, so put it in its start position before
-pressing INIT. Wind-up and returning by itself are off; both are in Robot configuration.
+R1 is a short kick forward at full power (90 degrees, see **Shooter distance**), then the arm goes back by itself to
+where it was before the first shot after INIT. So put it in its start position before pressing INIT. L1 (or the R key)
+also sends it back. Wind-up is off. Both can be changed in Robot configuration.
 
 ## Block programs for autonomous
 
