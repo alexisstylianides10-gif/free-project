@@ -2,7 +2,7 @@
 # After changing it, run build_pybricks.py to put the compiled version into index.html.
 #
 # Line in:   D + 13 bytes in hex: sequence, enabled, six signed power bytes (ports A-F),
-#            shooter port (255 = none), shot counter, signed 16-bit angle,
+#            shooter port (255 = none), shot counter, signed 16-bit angle (0 = go back to the start),
 #            return flag + 2 * (wind-up angle / 10)
 # Lines out: W while it looks for motors
 #            R when it is listening, repeated until the first packet
@@ -97,6 +97,8 @@ missing = 0
 shots = home = None
 phase = 0  # 0 resting, 1 kicking, 2 returning, 3 winding up
 since = wind = angle = sign = shooter = 0
+start = 0  # where this shot began; home is where the shooter was before the first one
+far = 0  # how long a motor without a rotation sensor ran away from home
 last = looked = clock.time()
 report = said = last - 500
 
@@ -133,29 +135,42 @@ while True:
             if phase:
                 phase = 0
                 motors[shooter].brake()
-            home = None
             if p:
                 shots = p[9]
         elif p[9] != shots:
             shots = p[9]
-            if phase == 0 and p[8] < 6:
+            if (phase == 0 or not (p[10] | p[11])) and p[8] < 6:
                 shooter = p[8]
                 if motors[shooter] is None:
                     raise OSError()
                 angle = signed(p[10] | p[11] << 8, 16)
-                sign = 1 if angle > 0 else -1
-                angle = abs(angle)
-                if kinds[shooter] == "M" and (home is None or not p[12] & 1):
-                    home = motors[shooter].angle()
-                wind = (p[12] >> 1) * 10
-                motors[shooter].dc(-sign * 60 if wind else sign * 100)
+                out = far
+                if kinds[shooter] == "M":
+                    start = motors[shooter].angle()
+                    if home is None:
+                        home = start
+                    out = start - home
+                    if p[12] & 1:
+                        start = home
                 missing &= ~(1 << shooter)
-                phase = 3 if wind else 1
                 since = now
+                if angle:
+                    sign = 1 if angle > 0 else -1
+                    angle = abs(angle)
+                    wind = (p[12] >> 1) * 10
+                    motors[shooter].dc(-sign * 60 if wind else sign * 100)
+                    phase = 3 if wind else 1
+                elif abs(out) > 5:
+                    sign = 1 if out > 0 else -1
+                    motors[shooter].dc(-sign * 45)
+                    phase = 2
+                elif phase:
+                    motors[shooter].brake()
+                    phase = 0
         if phase:
             elapsed = now - since
             if kinds[shooter] == "M":
-                moved = (motors[shooter].angle() - home) * sign
+                moved = (motors[shooter].angle() - (home if phase == 2 else start)) * sign
                 wound = moved <= -wind or elapsed > WIND_LIMIT_MS
                 kicked = moved >= angle or elapsed > KICK_LIMIT_MS
                 returned = moved <= 5 or elapsed > RETURN_LIMIT_MS
@@ -163,12 +178,13 @@ while True:
                 # No rotation sensor: go by time, about 1 degree per ms at full power.
                 wound = elapsed >= min(WIND_LIMIT_MS, wind * 5 // 3)
                 kicked = elapsed >= min(KICK_LIMIT_MS, wind + angle + 30)
-                returned = elapsed >= min(RETURN_LIMIT_MS, (angle + 30) * 2)
+                returned = elapsed >= min(RETURN_LIMIT_MS, abs(far) * 2)
             if phase == 3 and wound:
                 motors[shooter].dc(sign * 100)
                 phase = 1
                 since = now
             elif phase == 1 and kicked:
+                far += sign * (angle + 30)
                 if p[12] & 1:
                     motors[shooter].dc(-sign * 45)
                     phase = 2
@@ -177,7 +193,7 @@ while True:
                     phase = 0
                     motors[shooter].brake()
             elif phase == 2 and returned:
-                phase = 0
+                phase = far = 0
                 motors[shooter].brake()
     except OSError:
         phase = 0

@@ -112,4 +112,16 @@ assert [c[2] for c in of(w, 4)] == [-60, 0], w.calls
 # STOP in the middle of a shot.
 w = run([*idle, (1300, pkt(4, 1, shots=8, angle=360)), (1350, pkt(5, 0, shots=8))], "MMM-MM")
 assert [c[2] for c in of(w, 4)] == [100, 0] and of(w, 4)[1][0] <= 1360, w.calls
+# R1, R1, L1: two short kicks forward, then back to the start, also after a dropout in between.
+for a in (90, -90):
+    s = 1 if a > 0 else -1
+    w = run([*idle, *stream(1300, 1900, 3, 1, shots=8, angle=a, back=0), *stream(2500, 3000, 4, 1, shots=9, angle=a, back=0),
+             *stream(3000, 4500, 5, 1, shots=10, angle=0, back=0), *stream(4500, 4700, 6, 1, shots=11, angle=0, back=0)], "MMM-MM", until=5000)
+    assert [c[2] for c in of(w, 4)] == [100 * s, 0, 100 * s, 0, -45 * s, 0] and abs(w.pos[4]) <= 6, (w.calls, w.pos)
+# L1 in the middle of a kick brings it straight back.
+w = run([*idle, (1300, pkt(3, 1, shots=8, angle=300, back=0)), *stream(1400, 2600, 4, 1, shots=9, angle=0, back=0)], "MMM-MM")
+assert [c[2] for c in of(w, 4)] == [100, -45, 0] and abs(w.pos[4]) <= 6, (w.calls, w.pos)
+# The same without a rotation sensor, by time.
+w = run([*idle, *stream(1300, 1900, 3, 1, shots=8, angle=-90, back=0), *stream(1900, 3000, 4, 1, shots=9, angle=0, back=0)], "MMM-DM")
+assert [c[2] for c in of(w, 4)] == [-100, 0, 45, 0] and abs(w.pos[4]) <= 25, (w.calls, w.pos)
 print("pybricks program: ok")

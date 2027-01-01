@@ -44,7 +44,7 @@ label select, label input[type=number] { display: block; width: 100%; margin-top
 .check input { width: 20px; height: 20px; }
 #stick { width: 170px; height: 170px; margin: 12px auto 0; border-radius: 50%; border: 2px solid var(--line); background: #14171a; position: relative; touch-action: none; }
 #knob { position: absolute; width: 64px; height: 64px; left: 51px; top: 51px; border-radius: 50%; background: #48525c; pointer-events: none; }
-.touch { display: flex; justify-content: center; gap: 12px; margin-top: 12px; }
+.touch { flex-wrap: wrap; display: flex; justify-content: center; gap: 12px; margin-top: 12px; }
 .touch button { min-width: 130px; min-height: 52px; touch-action: none; user-select: none; }
 .stickhint { text-align: center; color: var(--dim); font-size: 14px; margin: 6px 0 0; }
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
@@ -99,7 +99,7 @@ summary { cursor: pointer; font-weight: 600; min-height: 28px; }
       <label class="check"><input type="checkbox" id="timer"> Match timer (30 s auto, 2 min TeleOp, then stops)</label>
     </div>
     <div id="stick" aria-label="Touch drive stick"><div id="knob"></div></div>
-    <div class="touch"><button id="collectBtn" class="collector">Hold to collect</button><button id="shootBtn">Shoot</button></div>
+    <div class="touch"><button id="collectBtn" class="collector">Hold to collect</button><button id="shootBtn">Shoot</button><button id="resetBtn">Reset</button></div>
     <p class="stickhint">Touch stick, WASD keys or gamepad. Space bar stops.</p>
   </section>
   <div class="stack">
@@ -116,6 +116,7 @@ summary { cursor: pointer; font-weight: 600; min-height: 28px; }
           <tr class="collector"><td>Collect</td><td>Hold A on either gamepad (Cross on PlayStation), or the I key</td></tr>
           <tr class="collector"><td>Collector out</td><td>Hold B on either gamepad (Circle on PlayStation), or the K key</td></tr>
           <tr><td>Shoot</td><td>R1 (right bumper) on either gamepad, or the F key. One press is one shot.</td></tr>
+          <tr><td>Reset shooter</td><td>L1 (left bumper) on either gamepad, or the R key. It goes back to where it was before the first shot after INIT.</td></tr>
           <tr><td>Stop</td><td>Space bar</td></tr>
         </tbody></table>
       </details>
@@ -132,7 +133,7 @@ import time
 from hub import port
 
 # Packet in:  0x44, sequence, enabled, six signed power bytes (ports A-F, -100..100),
-#             shooter port (255 = none), shot counter, signed 16-bit angle,
+#             shooter port (255 = none), shot counter, signed 16-bit angle (0 = go back to the start),
 #             return flag + 2 * (wind-up angle / 10)
 # Packet out: 0x52, sequence, bit mask of ports with no working motor
 PORTS = (port.A, port.B, port.C, port.D, port.E, port.F)
@@ -162,7 +163,7 @@ async def main():
     missing = 0
     shots = home = None
     phase = 0  # 0 resting, 1 kicking, 2 returning, 3 winding up
-    since = wind = angle = sign = shooter = 0
+    since = wind = angle = sign = shooter = start = 0
     last = time.ticks_ms()
     while True:
         got = fresh
@@ -194,27 +195,39 @@ async def main():
                 if phase:
                     phase = 0
                     motor.stop(PORTS[shooter])
-                home = None
                 if p:
                     shots = p[10]
             elif p[10] != shots:
                 shots = p[10]
-                if phase == 0 and p[9] < 6:
+                if (phase == 0 or not (p[11] | p[12])) and p[9] < 6:
                     shooter = p[9]
                     angle = p[11] | p[12] << 8
                     if angle > 32767:
                         angle -= 65536
-                    sign = 1 if angle > 0 else -1
-                    angle = abs(angle)
-                    wind = (p[13] >> 1) * 10
-                    if home is None or not p[13] & 1:
-                        home = motor.relative_position(PORTS[shooter])
-                    motor.set_duty_cycle(PORTS[shooter], -sign * 6000 if wind else sign * 10000)
+                    # start: where this shot began; home: where the shooter was before the first one
+                    start = motor.relative_position(PORTS[shooter])
+                    if home is None:
+                        home = start
+                    out = start - home
+                    if p[13] & 1:
+                        start = home
                     missing &= ~(1 << shooter)
-                    phase = 3 if wind else 1
                     since = time.ticks_ms()
+                    if angle:
+                        sign = 1 if angle > 0 else -1
+                        angle = abs(angle)
+                        wind = (p[13] >> 1) * 10
+                        motor.set_duty_cycle(PORTS[shooter], -sign * 6000 if wind else sign * 10000)
+                        phase = 3 if wind else 1
+                    elif abs(out) > 5:
+                        sign = 1 if out > 0 else -1
+                        motor.set_duty_cycle(PORTS[shooter], -sign * 4000)
+                        phase = 2
+                    elif phase:
+                        motor.stop(PORTS[shooter])
+                        phase = 0
             if phase:
-                moved = (motor.relative_position(PORTS[shooter]) - home) * sign
+                moved = (motor.relative_position(PORTS[shooter]) - (home if phase == 2 else start)) * sign
                 elapsed = time.ticks_diff(time.ticks_ms(), since)
                 if phase == 3 and (moved <= -wind or elapsed > WIND_LIMIT_MS):
                     motor.set_duty_cycle(PORTS[shooter], sign * 10000)
@@ -247,7 +260,7 @@ except Exception as e:
 </script>
 
 <!-- Compiled from pybricks_hub.py by build_pybricks.py. -->
-<script type="text/plain" id="pybricks-program">0AoAAF9fbWFpbl9fAE0GAB9uBR5weWJyaWNrc19odWIucHkADxBQcmltZUh1YgAacHlicmlja3MuaHVicwASUFVQRGV2aWNlACRweWJyaWNrcy5pb2RldmljZXMACFBvcnQAJnB5YnJpY2tzLnBhcmFtZXRlcnMADkRDTW90b3IACk1vdG9yACZweWJyaWNrcy5wdXBkZXZpY2VzABJTdG9wV2F0Y2gACHdhaXQAHHB5YnJpY2tzLnRvb2xzAAhwb2xsAA51c2VsZWN0AApzdGRpbgAIdXN5cwACQQACQgACQwACRAACRQACRgAQcmVnaXN0ZXIAAlgAAlcACHRpbWUAAlIABGRjAApicmFrZQACTQAKYW5nbGUADmJhdHRlcnkADnZvbHRhZ2UAAlQAeQpzcGVlZAAJgVEUZmluZF9tb3RvcgAIaW5mbwCBN3sKcmVzZXQADHNpZ25lZAAWcmVhZF9wYWNrZXQADGJ1ZmZlcgCBexQ8bGlzdGNvbXA+AApQT1JUUwAWV0FUQ0hET0dfTVMAGldJTkRfTElNSVRfTVMAGktJQ0tfTElNSVRfTVMAHlJFVFVSTl9MSU1JVF9NUwAGaHViAApjbG9jawAQa2V5Ym9hcmQADG1vdG9ycwAGaWRzAApraW5kcwAMZXJyb3JzAA5hdHRlbXB0AAh0dXJuAIF3AmkACGxpbmUADHBhY2tldAAOY3VycmVudAAObWlzc2luZwAKc2hvdHMACGhvbWUACnBoYXNlAApzaW5jZQAId2luZAAIc2lnbgAOc2hvb3RlcgAIbGFzdAAMbG9va2VkAAxyZXBvcnQACHNhaWQABm5vdwAGZ290AAJwAAphbGl2ZQAMYWN0aXZlAAZtYXgABm1pbgAKcG93ZXIAYXMOZWxhcHNlZAAKbW92ZWQACndvdW5kAAxraWNrZWQAEHJldHVybmVkAIIvCnBhcnRzAAJhAAJzAIF5CGxvc3QAgVdJgUOBPQJ2AAhiaXRzAG8LBgAABQwlZDolZDpYOiVkOjAABQ4lZDolZDolczolZDolZAAGAQoABgFEAOFcRKYEAYALLCwsMjIsTDwlJSVFJiYmSScnKGeEGCYiJyYpMSZ7ZCCEEiQjJyMmIy8rSyAoJiQkJjEkKSQxSicfJCsiKSUkTioqUFUjJCQjKiMkKSomMCYpJTIsKDgrKjwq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</script>
+<script type="text/plain" id="pybricks-program">bQsAAF9fbWFpbl9fAE0GAB9xBR5weWJyaWNrc19odWIucHkADxBQcmltZUh1YgAacHlicmlja3MuaHVicwASUFVQRGV2aWNlACRweWJyaWNrcy5pb2RldmljZXMACFBvcnQAJnB5YnJpY2tzLnBhcmFtZXRlcnMADkRDTW90b3IACk1vdG9yACZweWJyaWNrcy5wdXBkZXZpY2VzABJTdG9wV2F0Y2gACHdhaXQAHHB5YnJpY2tzLnRvb2xzAAhwb2xsAA51c2VsZWN0AApzdGRpbgAIdXN5cwACQQACQgACQwACRAACRQACRgAQcmVnaXN0ZXIAAlgAAlcACHRpbWUAAlIABGRjAApicmFrZQACTQAKYW5nbGUADmJhdHRlcnkADnZvbHRhZ2UAAlQAeQpzcGVlZAAJgVEUZmluZF9tb3RvcgAIaW5mbwCBN3sKcmVzZXQADHNpZ25lZAAWcmVhZF9wYWNrZXQADGJ1ZmZlcgCBexQ8bGlzdGNvbXA+AApQT1JUUwAWV0FUQ0hET0dfTVMAGldJTkRfTElNSVRfTVMAGktJQ0tfTElNSVRfTVMAHlJFVFVSTl9MSU1JVF9NUwAGaHViAApjbG9jawAQa2V5Ym9hcmQADG1vdG9ycwAGaWRzAApraW5kcwAMZXJyb3JzAA5hdHRlbXB0AAh0dXJuAIF3AmkACGxpbmUADHBhY2tldAAOY3VycmVudAAObWlzc2luZwAKc2hvdHMACGhvbWUACnBoYXNlAApzaW5jZQAId2luZAAIc2lnbgAOc2hvb3RlcgCCJQZmYXIACGxhc3QADGxvb2tlZAAMcmVwb3J0AAhzYWlkAAZub3cABmdvdAACcAAKYWxpdmUADGFjdGl2ZQAGbWF4AAZtaW4ACnBvd2VyAGEGb3V0AHMOZWxhcHNlZAAKbW92ZWQACndvdW5kAAxraWNrZWQAEHJldHVybmVkAIIvCnBhcnRzAAJhAAJzAIF5CGxvc3QAgVdJgUOBPQJ2AAhiaXRzAG8LBgAABQwlZDolZDpYOiVkOjAABQ4lZDolZDolczolZDolZAAGAQoABgFEAOpkRMQEAYALLCwsMjIsTDwlJSVFJiYmSScnKGeEGCYiJyYpMSZ7ZCCEEiQjJyMmIy8jIytLICgmJCQmMSQpJDFKJx8kKyIpJSROKipQVSMkJCMqJCkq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</script>
 
 <script>
 "use strict";
@@ -466,7 +479,7 @@ async function openDemo(onData, onClose) {
       if (ok && running) log("Program started in slot " + m[2]);
     }
     if (m[0] === 50 && running && m[3] === 0x44) {
-      if (m[5] && shots !== null && m[13] !== shots && m[12] < 6) log("Shooter fired on port " + PORT_NAMES[m[12]]);
+      if (m[5] && shots !== null && m[13] !== shots && m[12] < 6) log((m[14] | m[15] ? "Shooter fired" : "Shooter reset") + " on port " + PORT_NAMES[m[12]]);
       shots = m[13];
       power = [...m.subarray(6, 12)].map(b => m[5] ? (b << 24) >> 24 : 0);
       say([50, 3, 0, 0x52, m[4], power.reduce((a, p, i) => a | (i === 3 && p ? 1 << i : 0), 0)]);
@@ -647,10 +660,10 @@ class PybricksHub extends Hub {
 
 /* ---------- Robot configuration ---------- */
 const $ = id => document.getElementById(id);
-const VERSION = 16;
+const VERSION = 17;
 const PORT_NAMES = ["A", "B", "C", "D", "E", "F"];
 const MOTORS = { left: "Left drive", right: "Right drive", att1: "Collector 1", att2: "Collector 2", shooter: "Shooter" };
-const config = { left: 4, leftRev: true, right: 0, rightRev: false, att1: -1, att1Rev: false, att2: -1, att2Rev: true, shooter: 2, shooterRev: true, angle: 300, windup: 180, comeBack: true, power: 70, slot: 19, timer: true };
+const config = { left: 4, leftRev: true, right: 0, rightRev: false, att1: -1, att1Rev: false, att2: -1, att2Rev: true, shooter: 2, shooterRev: true, angle: 90, windup: 0, comeBack: false, power: 70, slot: 19, timer: true };
 try {
   const saved = n => JSON.parse(localStorage.getItem("spike-ds-" + n) || "null");
   let old = saved(2);
@@ -668,9 +681,11 @@ try {
     Object.assign(old, { left: 4, right: 0, shooter: 2 });
     for (const m of ["att1", "att2"]) if ([0, 2, 4].includes(old[m])) old[m] = -1;
   }
-  Object.assign(config, saved(8) || old);
+  old = saved(8) || old;
+  if (old) Object.assign(old, { angle: 90, windup: 0, comeBack: false }); // a short kick, and L1 brings it back, after version 16
+  Object.assign(config, saved(9) || old);
 } catch { /* use defaults */ }
-const saveConfig = () => { try { localStorage.setItem("spike-ds-8", JSON.stringify(config)); } catch { /* private mode */ } };
+const saveConfig = () => { try { localStorage.setItem("spike-ds-9", JSON.stringify(config)); } catch { /* private mode */ } };
 
 /* ---------- OpModes ----------
    To add one, copy an entry. TeleOp: drive(g1, g2) returns { left, right } from -1 to 1.
@@ -690,10 +705,12 @@ const AUTOS = [
 const keys = new Set(), touch = { x: 0, y: 0 }, padIndex = [null, null];
 const dead = v => Math.abs(v) < .1 ? 0 : v;
 const clamp = v => Math.max(-1, Math.min(1, v));
-const EMPTY = { lx: 0, ly: 0, rx: 0, ry: 0, collect: 0, shoot: false };
+const EMPTY = { lx: 0, ly: 0, rx: 0, ry: 0, collect: 0, shoot: false, reset: false };
 const held = { collect: false };
-let shots = 0, triggerWas = false;
-const shoot = () => { if (state === "running" && !isAuto(selected)) { shots = (shots + 1) & 255; shotAt = performance.now(); shotVolts = 0; log("Shot"); } };
+let shots = 0, triggerWas = false, resetWas = false;
+let resetting = false; // whether the newest shooter command is "go back" rather than "shoot"
+const resetShooter = () => { if (state === "running" && !isAuto(selected)) { shots = (shots + 1) & 255; resetting = true; log("Shooter reset"); } };
+const shoot = () => { if (state === "running" && !isAuto(selected)) { shots = (shots + 1) & 255; resetting = false; shotAt = performance.now(); shotVolts = 0; log("Shot"); } };
 // The lowest battery voltage in the second after a shot shows whether the motor drains the hub.
 let shotAt = 0, shotVolts = null, volts = 0;
 function noteVoltage(mv) {
@@ -707,7 +724,7 @@ function readPad(n) {
   const p = padIndex[n] === null ? null : pads()[padIndex[n]];
   if (!p || !p.connected) return EMPTY;
   const btn = i => p.buttons[i] ? p.buttons[i].value : 0;
-  return { lx: dead(p.axes[0] || 0), ly: -dead(p.axes[1] || 0), rx: dead(p.axes[2] || 0), ry: -dead(p.axes[3] || 0), collect: btn(9) ? 0 : btn(0) - btn(1), shoot: btn(5) > .5 };
+  return { lx: dead(p.axes[0] || 0), ly: -dead(p.axes[1] || 0), rx: dead(p.axes[2] || 0), ry: -dead(p.axes[3] || 0), collect: btn(9) ? 0 : btn(0) - btn(1), shoot: btn(5) > .5, reset: btn(4) > .5 };
 }
 function assignPads() {
   for (const p of pads()) {
@@ -736,6 +753,9 @@ function teleopPowers(op) {
   const trigger = g1.shoot || g2.shoot;
   if (trigger && !triggerWas) shoot();
   triggerWas = trigger;
+  const reset = g1.reset || g2.reset;
+  if (reset && !resetWas) resetShooter();
+  resetWas = reset;
   const collect = g1.collect + g2.collect + axis(["KeyI"], ["KeyK"]) + (held.collect ? 1 : 0);
   return {
     left: d.left + y + x, right: d.right + y - x,
@@ -901,7 +921,7 @@ function sendDrive(powers) {
   seq = (seq + 1) & 255;
   sentAt.set(seq, performance.now());
   return hub.tunnel([0x44, seq, powers ? 1 : 0, ...lastPowers.map(p => p & 255),
-    config.shooter & 255, shots, ...Protocol.u16(config.shooterRev ? -config.angle : config.angle), (config.comeBack ? 1 : 0) | (config.windup / 10) << 1]);
+    config.shooter & 255, shots, ...Protocol.u16(resetting ? 0 : config.shooterRev ? -config.angle : config.angle), (config.comeBack ? 1 : 0) | (config.windup / 10) << 1]);
 }
 
 const INIT_RETRIES = 2;
@@ -1141,7 +1161,7 @@ function buildConfig() {
   const back = document.createElement("input"), bl = document.createElement("label");
   back.type = "checkbox"; back.checked = config.comeBack;
   back.onchange = () => { config.comeBack = back.checked; saveConfig(); };
-  bl.className = "check wide"; bl.append(back, "Shooter returns to its start position"); box.append(bl);
+  bl.className = "check wide"; bl.append(back, "Shooter returns by itself after each shot"); box.append(bl);
   const slot = document.createElement("select");
   slot.append(...Array.from({ length: 20 }, (_, i) => new Option("Slot " + i, i)));
   slot.value = config.slot;
@@ -1170,6 +1190,7 @@ const DRIVE_KEYS = /^(Key[WASDIK]|Arrow(Up|Down|Left|Right))$/;
 addEventListener("keydown", e => {
   if (e.code === "Space" && active()) { e.preventDefault(); if (!e.repeat) stop(); return; }
   if (state === "running" && e.code === "KeyF") { e.preventDefault(); if (!e.repeat) shoot(); return; }
+  if (state === "running" && e.code === "KeyR" && !e.ctrlKey && !e.metaKey) { e.preventDefault(); if (!e.repeat) resetShooter(); return; }
   if (state === "running" && DRIVE_KEYS.test(e.code)) { e.preventDefault(); keys.add(e.code); }
 });
 addEventListener("keyup", e => {
@@ -1198,6 +1219,7 @@ stick.onpointerup = stick.onpointercancel = center;
 $("collectBtn").onpointerdown = () => { held.collect = true; };
 for (const ev of ["pointerup", "pointercancel", "pointerleave"]) $("collectBtn").addEventListener(ev, () => { held.collect = false; });
 $("shootBtn").onpointerdown = shoot;
+$("resetBtn").onpointerdown = resetShooter;
 
 $("version").textContent = VERSION;
 log("Driver station version " + VERSION);

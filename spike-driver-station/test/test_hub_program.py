@@ -112,4 +112,7 @@ assert 170 <= got[2][0] - got[1][0] <= 200, got
 # STOP in the middle of a shot.
 got = shooter(idle, (100, pkt(2, 1, *[0] * 6, shots=8, angle=360)), (150, pkt(3, 0, *[0] * 6, shots=8)))
 assert [c[2] for c in got] == [10000, "stop"] and got[1][0] == 150, got
+# Two short kicks, then a reset to the start.
+got = shooter(idle, *keep(100, 400, shots=8, back=0), *keep(400, 700, shots=9, back=0), *keep(700, 1700, shots=10, angle=0, back=0))
+assert [c[2] for c in got] == [10000, "stop", 10000, "stop", -4000, "stop"] and abs(pos[4]) <= 5, (pos, got)
 print("hub program: ok")

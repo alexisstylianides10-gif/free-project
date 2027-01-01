@@ -37,9 +37,11 @@ The defaults match a tank drive with a shooter. Change them in **Robot configura
 | Left / right drive | E / A | Left / right stick | WASD |
 | Collector (off) | Not used; choose ports to turn it on | Hold A (B runs it backwards) | I / K |
 | Shooter | C, reversed | R1 (right bumper) | F |
+| Shooter back to start | C | L1 (left bumper) | R |
 
-One press is one shot: C pulls back 180 degrees, kicks through at full power and returns. A longer wind-up hits
-harder. Set it to 0 if nothing may move backwards.
+R1 is a short kick forward at full power (90 degrees, see **Shooter distance**). The arm stays there until L1 (or
+the R key) brings it back to where it was before the first shot after INIT, so put it in its start position before
+pressing INIT. Wind-up and returning by itself are off; both are in Robot configuration.
 
 ## Staying connected
 

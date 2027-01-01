@@ -102,6 +102,8 @@ const { chromium } = require("playwright");
   assert.deepEqual(await powers(), [35, 70, 0, -70, -70, 0]);
   await page.waitForTimeout(300);
   assert.equal((await text("log")).split("Shooter fired on port C").length, 3, "a held trigger fires once");
+  await page.evaluate(() => { window.pads[0].buttons[4].value = 1; }); await page.waitForTimeout(300);
+  assert.equal((await text("log")).split("Shooter reset on port C").length, 2, "L1 resets once");
   await page.evaluate(() => { window.pads = []; });
   await page.waitForTimeout(150);
   assert.deepEqual(await powers(), [0, 0, 0, 0, 0, 0], "unplugged gamepad must stop driving");
