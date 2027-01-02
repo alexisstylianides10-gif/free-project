@@ -36,10 +36,10 @@ menus offer C, E and F only; see `MOTOR_PORTS` in `index.html`.
 | Part | Ports | Gamepad | Keyboard |
 |---|---|---|---|
 | Left / right drive | C / F | Left / right stick | WASD |
-| Shooter | E, reversed | R1 (right bumper) | F |
+| Shooter | E | R1 (right bumper) | F |
 | Shooter back to start | E | L1 (left bumper) | R |
 
-R1 runs the shooter 1.2 rotations (432 degrees) counterclockwise at full power, see **Shooter distance**. Then the arm goes back by itself to
+R1 kicks the shooter 90 degrees clockwise at full power, see **Shooter distance**. Then the arm goes back by itself to
 where it was before the first shot after INIT. So put it in its start position before pressing INIT. L1 (or the R key)
 also sends it back. Wind-up is off. Both can be changed in Robot configuration.
 
