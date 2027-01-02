@@ -39,7 +39,7 @@ menus offer C, E and F only; see `MOTOR_PORTS` in `index.html`.
 | Shooter | E | R1 (right bumper) | F |
 | Shooter back to start | E | L1 (left bumper) | R |
 
-R1 kicks the shooter 90 degrees clockwise at full power, see **Shooter distance**. Then the arm goes back by itself to
+R1 kicks the shooter 315 degrees clockwise at full power, see **Shooter distance**. Then the arm goes back by itself to
 where it was before the first shot after INIT. So put it in its start position before pressing INIT. L1 (or the R key)
 also sends it back. Wind-up is off. Both can be changed in Robot configuration.
 

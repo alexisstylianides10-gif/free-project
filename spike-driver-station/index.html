@@ -673,11 +673,11 @@ class PybricksHub extends Hub {
 
 /* ---------- Robot configuration ---------- */
 const $ = id => document.getElementById(id);
-const VERSION = 24;
+const VERSION = 25;
 const PORT_NAMES = ["A", "B", "C", "D", "E", "F"];
 const MOTOR_PORTS = [2, 4, 5]; // C, E and F: the ports that the motor menus offer
 const MOTORS = { left: "Left drive", right: "Right drive", att1: "Collector 1", att2: "Collector 2", shooter: "Shooter" };
-const config = { left: 2, leftRev: true, right: 5, rightRev: false, att1: -1, att1Rev: false, att2: -1, att2Rev: true, shooter: 4, shooterRev: false, angle: 90, windup: 0, comeBack: true, power: 70, slot: 19, timer: true };
+const config = { left: 2, leftRev: true, right: 5, rightRev: false, att1: -1, att1Rev: false, att2: -1, att2Rev: true, shooter: 4, shooterRev: false, angle: 315, windup: 0, comeBack: true, power: 70, slot: 19, timer: true };
 try {
   const saved = n => JSON.parse(localStorage.getItem("spike-ds-" + n) || "null");
   let old = saved(2);
@@ -709,9 +709,11 @@ try {
   if (old) old.shooterRev = true; // the other way round after version 22
   old = saved(14) || old;
   if (old) Object.assign(old, { shooterRev: false, angle: 90, windup: 0, comeBack: true }); // the short shot of version 21, clockwise, after version 23
-  Object.assign(config, saved(15) || old);
+  old = saved(15) || old;
+  if (old) old.angle = 315; // 3.5 times further after version 24
+  Object.assign(config, saved(16) || old);
 } catch { /* use defaults */ }
-const saveConfig = () => { try { localStorage.setItem("spike-ds-15", JSON.stringify(config)); } catch { /* private mode */ } };
+const saveConfig = () => { try { localStorage.setItem("spike-ds-16", JSON.stringify(config)); } catch { /* private mode */ } };
 
 /* ---------- OpModes ----------
    To add one, copy an entry. TeleOp: drive(g1, g2) returns { left, right } from -1 to 1.
@@ -1218,7 +1220,7 @@ function buildConfig() {
   const l = document.createElement("label"); l.className = "wide"; l.append("Drive power", value, r); box.append(l);
   for (const [name, key, min, max] of [["Shooter distance (how far the arm swings)", "angle", 20, 720], ["Shooter wind-up (more is stronger)", "windup", 0, 360]]) {
     const a = document.createElement("input"), aValue = document.createElement("b");
-    Object.assign(a, { type: "range", min, max, step: key === "angle" ? 2 : 10, value: config[key] });
+    Object.assign(a, { type: "range", min, max, step: key === "angle" ? 5 : 10, value: config[key] });
     aValue.textContent = ` ${config[key]}°`;
     a.oninput = () => { config[key] = +a.value; aValue.textContent = ` ${a.value}°`; saveConfig(); };
     const al = document.createElement("label"); al.className = "wide"; al.append(name, aValue, a); box.append(al);
