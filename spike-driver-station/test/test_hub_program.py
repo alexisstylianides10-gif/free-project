@@ -115,4 +115,10 @@ assert [c[2] for c in got] == [10000, "stop"] and got[1][0] == 150, got
 # Two short kicks, then a reset to the start.
 got = shooter(idle, *keep(100, 400, shots=8, back=0), *keep(400, 700, shots=9, back=0), *keep(700, 1700, shots=10, angle=0, back=0))
 assert [c[2] for c in got] == [10000, "stop", 10000, "stop", -4000, "stop"] and abs(pos[4]) <= 5, (pos, got)
+# Finishing the circle: never backwards, twice in a row.
+for a in (315, -315):
+    s = 1 if a > 0 else -1
+    got = shooter(idle, *keep(100, 900, shots=8, angle=a, back=129), *keep(900, 1900, shots=9, angle=a, back=129))
+    duties = [c[2] * s for c in got if c[2] != "stop"]
+    assert min(duties) > 0 and duties.count(10000) == 2 and got[-1][2] == "stop" and abs(pos[4] * s - 720) <= 15, (pos, got)
 print("hub program: ok")

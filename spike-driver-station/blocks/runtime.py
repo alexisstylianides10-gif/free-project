@@ -287,28 +287,72 @@ async def turn(angle):
 
 # Shooter
 
-async def swing(m, power, target, most):
+async def swing(m, power, target, most, keep_going=False):
     way = sign_of(power)
     since = clock.time()
     m.dc(power)
     while (target - m.angle()) * way > 0 and clock.time() - since < most:
         await wait(5)
+    if not keep_going:
+        m.brake()
+
+
+async def finish_circle(m, goal, way):
+    """On in the same direction to the start position. Brakes in time, then creeps."""
+    began_at = seen = clock.time()
+    was = m.angle()
+    v = 0
+    push = None
+    while clock.time() - began_at < 2200:
+        at = m.angle()
+        now = clock.time()
+        if now > seen:
+            v += ((at - was) * way * 1000 / (now - seen) - v) * 0.3
+            was = at
+            seen = now
+        left = (goal - at) * way
+        if left <= 3:
+            break
+        power = 0 if v * v / 10000 >= left else 45 if left > 60 else 30
+        if power != push:
+            push = power
+            if power:
+                m.dc(power * way)
+            else:
+                m.brake()
+        await wait(5)
     m.brake()
 
 
+def nearest_start(m):
+    """In a circle, every full turn is the start position again."""
+    return home + 360 * round((m.angle() - home) / 360)
+
+
 async def shoot():
-    i, way, angle, wind, back = SHOOTER
+    i, way, angle, wind, back, around = SHOOTER
     m = motors[i]
-    start = home if back else m.angle()
+    start = m.angle()
+    if back:
+        start = nearest_start(m) if around else home
     if wind:
         await swing(m, -60 * way, start - wind * way, 600)
-    await swing(m, 100 * way, start + angle * way, 1200)
-    if back:
+    await swing(m, 100 * way, start + angle * way, 1200, back and around)
+    if back and around:
+        await finish_circle(m, start - (-angle // 360) * 360 * way, way)
+    elif back:
         await reset_shooter()
 
 
 async def reset_shooter():
-    m = motors[SHOOTER[0]]
+    i, way, angle, wind, back, around = SHOOTER
+    m = motors[i]
+    if around:
+        near = nearest_start(m)
+        out = (m.angle() - near) * way
+        if abs(out) > 10:
+            await finish_circle(m, near + (360 * way if out > 0 else 0), way)
+        return
     out = m.angle() - home
     if abs(out) > 5:
         await swing(m, -45 * sign_of(out), home + 5 * sign_of(out), 2200)

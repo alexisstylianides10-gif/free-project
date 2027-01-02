@@ -171,7 +171,7 @@ function generate(json, settings) {
     if (!stacks.length) throw new Error('The program is empty. Put blocks under "when autonomous starts".');
     for (const p of ports) if (sensors.has(p)) throw new Error(`Port ${"ABCDEF"[p]} is used for a motor and a sensor.`);
     const side = m => `(${settings[m]}, ${settings[m + "Rev"] ? -1 : 1})`;
-    const before = `LEFT = ${side("left")}\nRIGHT = ${side("right")}\nSHOOTER = (${settings.shooter}, ${settings.shooterRev ? -1 : 1}, ${settings.angle}, ${settings.windup}, ${settings.comeBack ? "True" : "False"})\n`;
+    const before = `LEFT = ${side("left")}\nRIGHT = ${side("right")}\nSHOOTER = (${settings.shooter}, ${settings.shooterRev ? -1 : 1}, ${settings.angle}, ${settings.windup}, ${settings.comeBack ? "True" : "False"}, ${settings.around ? "True" : "False"})\n`;
     const after = [...variables.values()].map(i => `V[${i}] = 0\n`).join("")
       + stacks.map((s, i) => `\n\nasync def stack${i}():\n${indent(s)}\n`).join("")
       + `\n\nbegin([${[...ports]}], [${[...sensors].map(([p, kind]) => `("${kind}", ${p})`)}], [${stacks.map((_, i) => "stack" + i)}], ${settings.timer ? 30000 : 0})\n`;

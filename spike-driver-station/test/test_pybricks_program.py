@@ -110,6 +110,18 @@ assert [c[2] for c in of(w, 4)] == [-60, 100, -45, 0] and abs(w.pos[4]) <= 6 and
 w = run([*idle, *stream(1300, 3500, 3, 1, shots=8, angle=315)], "MMM-MM")
 t = [c[0] for c in of(w, 4)]
 assert [c[2] for c in of(w, 4)] == [100, -45, 0] and abs(w.pos[4]) <= 6 and 313 <= t[1] - t[0] <= 330, (w.calls, w.pos)
+# The same, but it finishes the circle: never backwards, and the next shots start from the full turn.
+for a in (315, -315):
+    s = 1 if a > 0 else -1
+    w = run([*idle, *stream(1300, 3000, 3, 1, shots=8, angle=a, back=129), *stream(3000, 5000, 4, 1, shots=9, angle=a, back=129)], "MMM-MM", until=5500)
+    c = [x[2] * s for x in of(w, 4)]
+    assert c[0] == 100 and c[-1] == 0 and min(c) == 0 and c.count(100) == 2 and abs(w.pos[4] * s - 720) <= 12, (w.calls, w.pos)
+# L1 in the middle of a shot finishes the circle too; at the start position it does nothing.
+w = run([*idle, (1300, pkt(3, 1, shots=8, angle=315, back=129)), *stream(1400, 4000, 4, 1, shots=9, angle=0, back=129), *stream(4000, 4500, 4, 1, shots=10, angle=0, back=129)], "MMM-MM", until=4600)
+assert min(x[2] for x in of(w, 4)) == 0 and abs(w.pos[4] - 360) <= 12 and of(w, 4)[-1][0] < 4000, (w.calls, w.pos)
+# Without a rotation sensor it goes by time.
+w = run([*idle, *stream(1300, 3500, 3, 1, shots=8, angle=315, back=129)], "MMM-DM")
+assert min(x[2] for x in of(w, 4)) == 0 and of(w, 4)[-1][2] == 0 and abs(w.pos[4] - 360) <= 50, (w.calls, w.pos)
 # STOP during the wind-up.
 w = run([*idle, (1300, pkt(4, 1, shots=8, back=19)), (1350, pkt(5, 0, shots=8))], "MMM-MM")
 assert [c[2] for c in of(w, 4)] == [-60, 0], w.calls

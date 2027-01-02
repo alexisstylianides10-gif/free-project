@@ -50,9 +50,11 @@ const server = http.createServer((q, r) => {
     async () => { const r = await run(program([turn(90)]), ["swap"]); assert.match(r.said, /^!The robot turned the wrong way/); },
     async () => { const r = await run(program([fwd(20), B("shoot")]), ["jam"], { comeBack: false }); assert.match(r.said, /stuck/); near(r.angles[4], 315, 25, "goes on after a jam, 315 degrees clockwise"); },
     // R1 twice and back; the motor blocks use the motor's own direction.
-    async () => { const r = await run(program([B("shoot"), B("shoot"), B("shooter_reset")]), [], { comeBack: false }); near(r.angles[4], 0, 12, "shooter home"); },
-    async () => { const r = await run(program([B("shoot")])); near(r.angles[4], 0, 12, "shoot comes back by itself"); },
-    async () => { const r = await run(program([B("shoot")]), [], { windup: 180, comeBack: true, angle: 150 }); near(r.angles[4], 0, 12, "shooter with wind-up returns"); },
+    async () => { const r = await run(program([B("shoot"), B("shoot"), B("shooter_reset")]), [], { comeBack: false, around: false }); near(r.angles[4], 0, 12, "shooter home"); },
+    async () => { const r = await run(program([B("shoot"), B("shoot")])); near(r.angles[4], 720, 30, "each shot finishes its circle"); },
+    async () => { const r = await run(program([B("shoot")]), [], { shooterRev: true }); near(r.angles[4], -360, 30, "the circle in reverse"); },
+    async () => { const r = await run(program([B("shoot")]), [], { around: false }); near(r.angles[4], 0, 12, "shoot turns back"); },
+    async () => { const r = await run(program([B("shoot")]), [], { windup: 180, comeBack: true, around: false, angle: 150 }); near(r.angles[4], 0, 12, "shooter with wind-up returns"); },
     async () => { const r = await run(program([B("motor_speed", { PORT: "4" }, { N: 50 }), B("motor_for", { PORT: "4", DIR: "1", UNIT: "rot" }, { N: 2 }), B("motor_for", { PORT: "5", DIR: "-1", UNIT: "deg" }, { N: 90 })])); near(r.angles[4], 720, 6, "E clockwise"); near(r.angles[5], -90, 6, "F counterclockwise"); },
     // Several motors in one block, at the same time.
     async () => { const r = await run(program([B("motor_speed", { PORT: "2,4,5" }, { N: 50 }), B("motor_for", { PORT: "4,5", DIR: "1", UNIT: "rot" }, { N: 1 }), B("motor_for", { PORT: "2,4,5", DIR: "-1", UNIT: "s" }, { N: 1 }), B("motor_start", { PORT: "2,4", DIR: "1" }), B("wait_for", {}, { N: 1 }), B("motor_stop", { PORT: "2,4" })]));

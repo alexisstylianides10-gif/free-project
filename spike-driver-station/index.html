@@ -136,7 +136,7 @@ from hub import port
 
 # Packet in:  0x44, sequence, enabled, six signed power bytes (ports A-F, -100..100),
 #             shooter port (255 = none), shot counter, signed 16-bit angle (0 = go back to the start),
-#             return flag + 2 * (wind-up angle / 10)
+#             1 = go back after a shot, 128 = by finishing the circle, + 2 * (wind-up angle / 10)
 # Packet out: 0x52, sequence, bit mask of ports with no working motor
 PORTS = (port.A, port.B, port.C, port.D, port.E, port.F)
 WATCHDOG_MS = 400
@@ -164,8 +164,9 @@ async def main():
     current = [0] * 6
     missing = 0
     shots = home = None
-    phase = 0  # 0 resting, 1 kicking, 2 returning, 3 winding up
+    phase = 0  # 0 resting, 1 kicking, 2 returning, 3 winding up, 4 finishing the circle
     since = wind = angle = sign = shooter = start = 0
+    goal = way = v = was = seen = push = 0
     last = time.ticks_ms()
     while True:
         got = fresh
@@ -207,21 +208,30 @@ async def main():
                     if angle > 32767:
                         angle -= 65536
                     # start: where this shot began; home: where the shooter was before the first one
-                    start = motor.relative_position(PORTS[shooter])
+                    was = start = motor.relative_position(PORTS[shooter])
                     if home is None:
                         home = start
-                    out = start - home
+                    around = p[13] & 128
+                    # In a circle, every full turn is the start position again.
+                    near = home + 360 * round((start - home) / 360) if around else home
+                    out = start - near
                     if p[13] & 1:
-                        start = home
+                        start = near
                     missing &= ~(1 << shooter)
-                    since = time.ticks_ms()
+                    since = seen = time.ticks_ms()
+                    v = push = 0
                     if angle:
-                        sign = 1 if angle > 0 else -1
+                        sign = way = 1 if angle > 0 else -1
                         angle = abs(angle)
-                        wind = (p[13] >> 1) * 10
+                        wind = (p[13] >> 1 & 63) * 10
+                        goal = start - (-angle // 360) * 360 * sign
                         motor.set_duty_cycle(PORTS[shooter], -sign * 6000 if wind else sign * 10000)
                         phase = 3 if wind else 1
-                    elif abs(out) > 5:
+                    elif around and way and abs(out) > 10:
+                        sign = way
+                        goal = near + (360 * sign if out * sign > 0 else 0)
+                        phase = 4
+                    elif abs(out) > (10 if around else 5):
                         sign = 1 if out > 0 else -1
                         motor.set_duty_cycle(PORTS[shooter], -sign * 4000)
                         phase = 2
@@ -229,14 +239,25 @@ async def main():
                         motor.stop(PORTS[shooter])
                         phase = 0
             if phase:
-                moved = (motor.relative_position(PORTS[shooter]) - (home if phase == 2 else start)) * sign
+                at = motor.relative_position(PORTS[shooter])
+                dt = time.ticks_diff(time.ticks_ms(), seen)
+                if dt > 0:
+                    v += ((at - was) * sign * 1000 / dt - v) * 0.3
+                    was = at
+                    seen = time.ticks_ms()
+                left = (goal - at) * sign
+                moved = (at - (home if phase == 2 else start)) * sign
                 elapsed = time.ticks_diff(time.ticks_ms(), since)
                 if phase == 3 and (moved <= -wind or elapsed > WIND_LIMIT_MS):
                     motor.set_duty_cycle(PORTS[shooter], sign * 10000)
                     phase = 1
                     since = time.ticks_ms()
                 elif phase == 1 and (moved >= angle or elapsed > KICK_LIMIT_MS):
-                    if p[13] & 1:
+                    if p[13] & 129 == 129:
+                        phase = 4
+                        since = time.ticks_ms()
+                        push = 100
+                    elif p[13] & 1:
                         motor.set_duty_cycle(PORTS[shooter], -sign * 4000)
                         phase = 2
                         since = time.ticks_ms()
@@ -246,6 +267,17 @@ async def main():
                 elif phase == 2 and (moved <= 5 or elapsed > RETURN_LIMIT_MS):
                     phase = 0
                     motor.stop(PORTS[shooter])
+                elif phase == 4:
+                    # On in the same direction. Brake in time, then creep to the start position.
+                    power = 0 if v * v / 10000 >= left else 45 if left > 60 else 30
+                    if left <= 3 or elapsed > RETURN_LIMIT_MS:
+                        phase = power = 0
+                    if power != push or not phase:
+                        push = power
+                        if power:
+                            motor.set_duty_cycle(PORTS[shooter], sign * power * 100)
+                        else:
+                            motor.stop(PORTS[shooter])
         except OSError:
             phase = 0
             missing |= 1 << shooter
@@ -262,7 +294,7 @@ except Exception as e:
 </script>
 
 <!-- Compiled from pybricks_hub.py by build_pybricks.py. -->
-<script type="text/plain" id="pybricks-program">bQsAAF9fbWFpbl9fAE0GAB9xBR5weWJyaWNrc19odWIucHkADxBQcmltZUh1YgAacHlicmlja3MuaHVicwASUFVQRGV2aWNlACRweWJyaWNrcy5pb2RldmljZXMACFBvcnQAJnB5YnJpY2tzLnBhcmFtZXRlcnMADkRDTW90b3IACk1vdG9yACZweWJyaWNrcy5wdXBkZXZpY2VzABJTdG9wV2F0Y2gACHdhaXQAHHB5YnJpY2tzLnRvb2xzAAhwb2xsAA51c2VsZWN0AApzdGRpbgAIdXN5cwACQQACQgACQwACRAACRQACRgAQcmVnaXN0ZXIAAlgAAlcACHRpbWUAAlIABGRjAApicmFrZQACTQAKYW5nbGUADmJhdHRlcnkADnZvbHRhZ2UAAlQAeQpzcGVlZAAJgVEUZmluZF9tb3RvcgAIaW5mbwCBN3sKcmVzZXQADHNpZ25lZAAWcmVhZF9wYWNrZXQADGJ1ZmZlcgCBexQ8bGlzdGNvbXA+AApQT1JUUwAWV0FUQ0hET0dfTVMAGldJTkRfTElNSVRfTVMAGktJQ0tfTElNSVRfTVMAHlJFVFVSTl9MSU1JVF9NUwAGaHViAApjbG9jawAQa2V5Ym9hcmQADG1vdG9ycwAGaWRzAApraW5kcwAMZXJyb3JzAA5hdHRlbXB0AAh0dXJuAIF3AmkACGxpbmUADHBhY2tldAAOY3VycmVudAAObWlzc2luZwAKc2hvdHMACGhvbWUACnBoYXNlAApzaW5jZQAId2luZAAIc2lnbgAOc2hvb3RlcgCCJQZmYXIACGxhc3QADGxvb2tlZAAMcmVwb3J0AAhzYWlkAAZub3cABmdvdAACcAAKYWxpdmUADGFjdGl2ZQAGbWF4AAZtaW4ACnBvd2VyAGEGb3V0AHMOZWxhcHNlZAAKbW92ZWQACndvdW5kAAxraWNrZWQAEHJldHVybmVkAIIvCnBhcnRzAAJhAAJzAIF5CGxvc3QAgVdJgUOBPQJ2AAhiaXRzAG8LBgAABQwlZDolZDpYOiVkOjAABQ4lZDolZDolczolZDolZAAGAQoABgFEAOpkRMQEAYALLCwsMjIsTDwlJSVFJiYmSScnKGeEGCYiJyYpMSZ7ZCCEEiQjJyMmIy8jIytLICgmJCQmMSQpJDFKJx8kKyIpJSROKipQVSMkJCMqJCkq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</script>
+<script type="text/plain" id="pybricks-program">VQ0AAF9fbWFpbl9fAE0GAB98Bh5weWJyaWNrc19odWIucHkADxBQcmltZUh1YgAacHlicmlja3MuaHVicwASUFVQRGV2aWNlACRweWJyaWNrcy5pb2RldmljZXMACFBvcnQAJnB5YnJpY2tzLnBhcmFtZXRlcnMADkRDTW90b3IACk1vdG9yACZweWJyaWNrcy5wdXBkZXZpY2VzABJTdG9wV2F0Y2gACHdhaXQAHHB5YnJpY2tzLnRvb2xzAAhwb2xsAA51c2VsZWN0AApzdGRpbgAIdXN5cwACQQACQgACQwACRAACRQACRgAQcmVnaXN0ZXIAAlgAAlcACHRpbWUAAlIABGRjAApicmFrZQACTQAKYW5nbGUADmJhdHRlcnkADnZvbHRhZ2UAAlQAeQpzcGVlZAAJgVEUZmluZF9tb3RvcgAIaW5mbwCBN3sKcmVzZXQADHNpZ25lZAAWcmVhZF9wYWNrZXQADGJ1ZmZlcgCBexQ8bGlzdGNvbXA+AApQT1JUUwAWV0FUQ0hET0dfTVMAGldJTkRfTElNSVRfTVMAGktJQ0tfTElNSVRfTVMAHlJFVFVSTl9MSU1JVF9NUwAGaHViAApjbG9jawAQa2V5Ym9hcmQADG1vdG9ycwAGaWRzAApraW5kcwAMZXJyb3JzAA5hdHRlbXB0AAh0dXJuAIF3AmkACGxpbmUADHBhY2tldAAOY3VycmVudAAObWlzc2luZwAKc2hvdHMACGhvbWUACnBoYXNlAApzaW5jZQAId2luZAAIc2lnbgAOc2hvb3RlcgAIZ29hbAAGd2F5AAJ2AAZ3YXMACHNlZW4ACHB1c2gACHJlc3QAgiUGZmFyAAhsYXN0AAxsb29rZWQADHJlcG9ydAAIc2FpZAAGbm93AAZnb3QAAnAACmFsaXZlAAxhY3RpdmUABm1heAAGbWluAApwb3dlcgBhDGFyb3VuZAAGb3V0AIINCG5lYXIAcw5lbGFwc2VkAARhdAAIbGVmdAAKbW92ZWQACndvdW5kAAxraWNrZWQAEHJldHVybmVkAIIvCnBhcnRzAAJhAAJzAIF5CGxvc3QAgVdJgUOBPQhiaXRzAG8LBgAACAMwLjMFDCVkOiVkOlg6JWQ6MAAFDiVkOiVkOiVzOiVkOiVkAAYBCgAGAUQAgYUURIAGAYALLCwsMjIsTDwlJSVFJiYmSScnKGeEGCYiJyYpMSZ7ZCCEEiQjJyMmIy81IyMrSyAoJiQkJjEkKSQxSicfJCsiKSUkTioqUFUjJCQjKiQpKiY7JiklMiokKy4mRD4nKCQqJyYlLygtMys8NTQkNyYxLC9JKiclJysrJz0kJCo0Ly5wMTIvMyowIycsLC4jJCcoLyNGIy0qJi1HPy0pKyQkUVUjTCRVOCQyJylbJioiK1QjHyZNOCskMyYrIyYogBACKgEbAxwCFgJZgBAEKgEbBRwEFgRZgBAGKgEbBxwGFgZZgBAIEAkqAhsKHAgWCBwJFglZgBALEAwqAhsNHAsWCxwMFgxZgBAOKgEbDxwOFg5ZgBAQKgEbERwQFhBZEQYTEhEGExMRBhMUEQYTFREGExYRBhMXKgYWMiKDEBYzIoRYFjQiiTAWNSKRGBY2EQI0ABY3EQs0ABY4EQ40ABY5ETkUGBEQNgFZUSsBhvQWOoArAYb0FjsQGSsBhvQWPIArAYb0Fj0yABYogFcWPhY/QnURQBAaNAFZgEJXVxZBEToRQVVR3kRJESgRQRE+NAJZgeVXhtdDJFkRPoHlFj4RDCKBejQBWRE+hNdETRE4FBs2ACKXONdDuH8yARYtMgIWLiMAF0JRFkOAKwGG9BZEgBZFUVcWRhZHgBZIgFcWSVcWSlcWIFcWSxZMgFcWTVcWTlcWT1cWUFcWUVcWUhZTgBZUgBZVETgUGzYAVxZWFlcRViKDdPNXFlgWWRE4FBs2ABZaES40ABZbEVtEShFbFkMRWhZWQl4RQ1HeRFgRWhFZ8yKDENtETRFaFlkRQBAcNAFZQkARQxZcEVxR3tNGCBFaEVbzETPXFl0RXUYEEVyBVRZegEKFgVcWQRFeRFwRXyL/HBFgIoBkES0RXIIRQfJViDQCNAI0AkJBgBZhEWERRBFBVdxE0oBIPRE6EUFVUd5ERRFiNABlEWFEThE6EUFVFB0RYTYBWUJKEToRQVUUHjYAWRFFgRFB8NLiFkURYRFEEUFWShNXEWLfRExZEUWBEUHw4BZFSgFdgeVXhtdD9X5ZSNAHEV5DXhFIRE2AFkgROhFMVRQeNgBZEVxERhFciVUWRkK9gxFciVURRtxEs4MRXIlVFkYRSIDZQ0wRXIpVEVyLVe1DmYMRXIhVhtdEkIMRXIhVFkwROhFMVVHeREURYjQAZREtEVyKVRFci1WI8O2QNAIWIBFcjFUigQDvFmMRVRZkETwRTFUQH9lEyYAROhFMVRQgNgBXFlAWVBFHUd5ERBFUFkcRY0RWEUcigmgRZRFUEUfzIoJo9zQB9PJCQhFHFmYRVBFm8xZkEVyMVYHvREQRZhZUEUWBEUzw0uIWRRFaVxZJFlGAVxZPFlIRIETrgBEggNhEQ4FCQX9XFksWThFnESA0ARYgEVyMVYHxIj/vivQWShFUESDRIoJo9iKCaPQRS/TzFk0RINEigmj4gvQWUxE6EUxVFB0RSkRIEUvRIjz0QkYRSyKAZPQ2AVkRSkRDg0JBgRZIQoGBEWNEeRFORHURPBFMVRAf2URrEWcRZDQBithEYRFOFksRZhFkEUv0gNhESCKCaBFL9EJBgPIWTYQWSELEgBFnEWQ0ARFjREOKQkGF2ERgEWSA2ERDgUJBfxZLEToRTFUUHRFL0a30NgFZghZIQlMRSERPEToRTFUUHjYAWYAWSEJAQkARSETqgxFaEUnzFmgRPBFMVRAf2USCgRE6EUxVFCA2ABZpEVoRUdhEZRFPEWkRUPMRS/Qih2j0EVoRUfP3EU/zIwH05RZPEWkWUBFaFlERTRFp8xFL9BZqEWkRSILZREQRR0JCEVTzEUv0FmsRaxFK0dpFBRFoETTYFmwRaxEg20UFEWgRNdgWbRFrhdpFBRFoETbYFm5CxYARaBFgETQRSoX0g/Y0AtsWbBFoEWARNRFKESDynvI0AtsWbRFoEVPXREUigFpCQYAWahFoEWARNhFnEVU0AYL0NALbFm4RSIPZRF4RbERaEToRTFUUHRFLIoBk9DYBWYEWSBFaFklC7YERSIHZRN2AEW1E2IARVRFLESCe8vTlFlURXIxVIoEB7yKBAdlEToQWSBFaFkkigGQWUkJtEVyMVYHvRFgROhFMVRQdEUvRrfQ2AVmCFkgRWhZJQk2AFkgROhFMVRQeNgBZQomBEUiC2URXEW5EU4BXFkgWVRE6EUxVFB42AFlC7IARSITZROWAEU8RT/QigM4Q9xFq20RDgEJLEWoiPNhEQ61CQZ4WYRFqg9pDRxFoETbYREmAVxZIVxZVFmERYRFS3ENEEUhDYxFhFlIRYURREToRTFUUHRFLEWH0NgFZQkoROhFMVRQeNgBZQkBKFlcRYt9ET1mAFkgRRYERTPDgFkVKAV0RW0RVEUAQFhFcgFURRRE3EyEUIjYANARZEVtEuoERSIDZRLOBEVoRWPMig3TbRKeBEVoWWBAjEW8RNxMhFCI2ADQBKwIWcIBC+YBXFkEROhFBVVHeRFsRcBQkIwIRQRE7EUFVET0RQVUqA/g2AVlC0ICAVxZxFnIRPBFBVRAf2URkSBgROhFBVRQgNgAWcRE6EUFVFCU2ABZySgpXEWLfRENZSgFdEXAUJCMDEUEROxFBVRE8EUFVEXERcioF+DYBWYHlV4bXQ4F/WRFAECYUJxFwNgE0AVkRXkPXgBFIgNlE0IARWhFX8yKEWNtExIAyAxFzhjQBNAEWdBF0RG0RKBF0ET8RdRF0NAH4VRE+NAJZET+B5RY/ET8RdRF0NAHbREmAFj8RPoHlFj4ROBQbNgAWVxEMhTQBWULxc1FjBIww+gIqKEE+gCUiIilVYx8jIislTR8rKCJPUcJIFxIEEjKwVTQBwrIUKTYAECpVEjuwVkoKVxJ230RDWUoBXRAfEgkqAhAVEggqAioCUbGD10RDgUJBgi4CVV9LTTACw8RIFLQSMrBVNAESOrBWsxI8sFZRY0owVxJ230RpxUkftRMrRFQSd7UTK4BVEng0AkRHtRMrgFVCQX8SPbBWUVHFKAVdSgFdQrF/skRZsYTZRFRICLIULDYAWUoKVxJ230RDWUoBXVFjgTAiCi1PeYBHsLGB8/FERrCBsfDzY7Bjh1w8IC6ASyAgIiMqJjYiVSMmKjJRwELYgBIQEy8UMIE2AcGxIwTZRHYSdRJCNAGb2URmEkJRgS4CVSMF2URaSA4yABJzgZuCNAM0AcBKClcSet9EQ1lKAV0jABdCQlISdRJCNAGo10RIEkKx5RdCQkASORQOgDYBQ55/sGMBggBZCDF7gFMrALBfSxPBEngSQrGxgvIuAlWQNAIvFEIrY4FYQQgxe4D/KwCwX0sOwRI6sVVR3kQ1sS8UQjBj</script>
 
 <script>
 "use strict";
@@ -673,11 +705,11 @@ class PybricksHub extends Hub {
 
 /* ---------- Robot configuration ---------- */
 const $ = id => document.getElementById(id);
-const VERSION = 25;
+const VERSION = 26;
 const PORT_NAMES = ["A", "B", "C", "D", "E", "F"];
 const MOTOR_PORTS = [2, 4, 5]; // C, E and F: the ports that the motor menus offer
 const MOTORS = { left: "Left drive", right: "Right drive", att1: "Collector 1", att2: "Collector 2", shooter: "Shooter" };
-const config = { left: 2, leftRev: true, right: 5, rightRev: false, att1: -1, att1Rev: false, att2: -1, att2Rev: true, shooter: 4, shooterRev: false, angle: 315, windup: 0, comeBack: true, power: 70, slot: 19, timer: true };
+const config = { left: 2, leftRev: true, right: 5, rightRev: false, att1: -1, att1Rev: false, att2: -1, att2Rev: true, shooter: 4, shooterRev: false, angle: 315, windup: 0, comeBack: true, around: true, power: 70, slot: 19, timer: true };
 try {
   const saved = n => JSON.parse(localStorage.getItem("spike-ds-" + n) || "null");
   let old = saved(2);
@@ -951,7 +983,7 @@ function sendDrive(powers) {
   seq = (seq + 1) & 255;
   sentAt.set(seq, performance.now());
   return hub.tunnel([0x44, seq, powers ? 1 : 0, ...lastPowers.map(p => p & 255),
-    config.shooter & 255, shots, ...Protocol.u16(resetting ? 0 : config.shooterRev ? -config.angle : config.angle), (config.comeBack ? 1 : 0) | (config.windup / 10) << 1]);
+    config.shooter & 255, shots, ...Protocol.u16(resetting ? 0 : config.shooterRev ? -config.angle : config.angle), (config.comeBack ? 1 : 0) | (config.around ? 128 : 0) | (config.windup / 10) << 1]);
 }
 
 const INIT_RETRIES = 2;
@@ -1229,6 +1261,10 @@ function buildConfig() {
   back.type = "checkbox"; back.checked = config.comeBack;
   back.onchange = () => { config.comeBack = back.checked; saveConfig(); };
   bl.className = "check wide"; bl.append(back, "Shooter returns by itself after each shot"); box.append(bl);
+  const round = document.createElement("input"), rl = document.createElement("label");
+  round.type = "checkbox"; round.checked = config.around;
+  round.onchange = () => { config.around = round.checked; saveConfig(); };
+  rl.className = "check wide"; rl.append(round, "Return by finishing the circle, not by turning back"); box.append(rl);
   const slot = document.createElement("select");
   slot.append(...Array.from({ length: 20 }, (_, i) => new Option("Slot " + i, i)));
   slot.value = config.slot;
